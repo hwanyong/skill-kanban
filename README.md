@@ -495,7 +495,7 @@ The design and verification notes are in [`docs/session-flow-view.md`](docs/sess
 
 - Claude Code 2.1.312 or later (the hooks module API was checked against this version)
 - Node.js 21 or later on `PATH` (`Object.groupBy`)
-- Only to start `service:` tagged cards: the executor. For agy, codex and gemini, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (commit 72729b7 or later; the claude-peer 0.1.1 on npm does not have the `card` command)
+- Only to start `service:` tagged cards: the executor. For agy, codex and gemini, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (commit ec94467 or later; the claude-peer 0.1.1 on npm does not have the `card` command)
 - Nothing else to install: no Docker, no database, no npm packages. `git` is used only when the project is a git repository (cards tracked by git move with `git mv`).
 - Developed on macOS. Other platforms have not been verified.
 

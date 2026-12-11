@@ -492,7 +492,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 - Claude Code 2.1.312 이상(hooks 모듈 API 를 이 판에서 확인했다)
 - `PATH` 에 있는 Node.js 21 이상(`Object.groupBy`)
-- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex · gemini 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(커밋 72729b7 이후. npm 의 claude-peer 0.1.1 에는 `card` 명령이 없다)
+- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex · gemini 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(커밋 ec94467 이후. npm 의 claude-peer 0.1.1 에는 `card` 명령이 없다)
 - 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드는 `git mv` 로 옮긴다).
 - macOS 에서 개발했다. 다른 플랫폼에서는 확인하지 않았다.
 

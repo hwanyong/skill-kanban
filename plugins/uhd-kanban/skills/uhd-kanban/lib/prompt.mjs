@@ -24,11 +24,13 @@ const cliFor = (skillRoot) => `node ${join(skillRoot, 'bin', 'uhd-kanban.mjs')}`
 // 글로브 문법으로는 「길이가 정해지지 않은 숫자」를 적을 수 없다. 아카이브한 카드(`<YYYY-MM-DD>-k<id>-…`)와는 맞지 않는다.
 const cardGlob = (project, card) => join(project.root, BOARD_DIR, '*', `${'[0-9]'.repeat(project.config.order.width)}-k${card.id}-*.md`)
 
-export const startPrompt = (project, card, { skillRoot, reportTo }) => {
+// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않는다.
+export const startPrompt = (project, card, { skillRoot, reportTo, service }) => {
   const main = parseComments(card.body).main.trim()
   if (main == '') throw new ProjectError(t('prompt.emptyBody', { id: card.id }))
   const cli = cliFor(skillRoot)
-  return translator(project.locale)('prompt.start', {
+  const text = translator(project.locale)
+  return text('prompt.start', {
     main,
     id: card.id,
     glob: cardGlob(project, card),
@@ -36,6 +38,7 @@ export const startPrompt = (project, card, { skillRoot, reportTo }) => {
     cli,
     reportTo,
     session: sessionName(card.id),
+    delivery: text(service == null ? 'prompt.deliverySendMessage' : 'prompt.deliveryTurn'),
     finish: finishLine(project, card, cli),
   })
 }

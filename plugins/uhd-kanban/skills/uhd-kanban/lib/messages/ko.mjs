@@ -177,13 +177,16 @@ export default {
   // prompt.mjs. 카드 세션이 읽는 글이다. 첫 문장 「이 작업은 uhd-kanban 카드 k<id> 다」는 delegate 스킬의 description 이 카드 세션을 가르는 문장이라 바꾸지 않는다.
   'prompt.emptyBody': ({ id }) => `k${id} 의 본문이 비어 프롬프트로 쓸 것이 없다`,
   'prompt.finish': ({ cli, id, status }) => `\n- \`[result]\` 를 남긴 뒤 마지막으로 \`${cli} move k${id} ${status}\` 로 카드를 ${status} 열로 옮긴다. 검토에서 고칠 것이 나오면 메인 세션이 카드를 다시 이 세션에 맡긴다.`,
-  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, finish }) => `${main}
+  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish }) => `${main}
 
 ---
 이 작업은 uhd-kanban 카드 k${id} 다. 카드 파일은 ${glob} 이고 프로젝트 루트는 ${root} 다.
 - 단계를 하나 마칠 때마다 \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<한 일 · 다음 할 일>"\` 로 남긴다. 세션이 중단되면 이 코멘트에서 이어 간다.
-- 물을 것이 있으면 \`--kind question\`, 끝나면 \`--kind result\` 로 남긴다. 고를 것이 있는 질문은 본문에 무엇을 정해야 하는지 · 선택지 2~4개(각각 결과와 대가) · 권장안과 이유 · 답이 올 때까지 멈추는 일을 적는다. 받는 쪽은 이 코멘트만 읽고 고른다. \`progress\` · \`question\` · \`result\` 는 \`--to\` 가 무엇이든 메인 세션이 받는다(\`user\` 에게 넘기는 것은 메인 세션의 일이다). 명령이 낸 SendMessage 줄은 보드 모니터 mod 가 그 명령이 끝난 자리에서 보내고 명령 결과 뒤에 보낸 줄을 알린다. 보냈다고 알린 줄은 다시 보내지 않는다. 알림이 없거나 보내지 못했다고 알린 줄만 SendMessage 도구로 보낸다.${finish}
+- 물을 것이 있으면 \`--kind question\`, 끝나면 \`--kind result\` 로 남긴다. 고를 것이 있는 질문은 본문에 무엇을 정해야 하는지 · 선택지 2~4개(각각 결과와 대가) · 권장안과 이유 · 답이 올 때까지 멈추는 일을 적는다. 받는 쪽은 이 코멘트만 읽고 고른다. \`progress\` · \`question\` · \`result\` 는 \`--to\` 가 무엇이든 메인 세션이 받는다(\`user\` 에게 넘기는 것은 메인 세션의 일이다).${delivery}${finish}
 - \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.`,
+  // prompt.start 의 delivery. Claude Code 카드 세션은 명령이 낸 SendMessage 줄을 보내고, 실행기 카드 세션(service: 태그)은 SendMessage 줄을 받지 않는다(comment.mjs).
+  'prompt.deliverySendMessage': ' 명령이 낸 SendMessage 줄은 보드 모니터 mod 가 그 명령이 끝난 자리에서 보내고 명령 결과 뒤에 보낸 줄을 알린다. 보냈다고 알린 줄은 다시 보내지 않는다. 알림이 없거나 보내지 못했다고 알린 줄만 SendMessage 도구로 보낸다.',
+  'prompt.deliveryTurn': ' 이 세션의 comment 명령은 SendMessage 줄을 내지 않는다. 메인 세션에 따로 메시지를 보내지 않는다. 메인 세션은 보드의 코멘트를 읽는다. 메인 세션이 이 카드 앞으로 남긴 코멘트는 턴이 끝나면 다음 입력으로 온다.',
   'prompt.resume': ({ cli, session, glob, finish }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
 \`${cli} inbox ${session} --all\` 과 카드 파일 ${glob} 의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${finish}`,
   // 코멘트 kind 의 표시 이름. 카드 파일에는 id 를 쓰고 사람에게 보일 때만 이 이름을 함께 적는다(i18n.mjs 의 kindText).
