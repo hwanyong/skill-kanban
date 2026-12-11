@@ -38,12 +38,12 @@ const lastTurn = (path) => {
 export const cardTranscript = (card, lists) => (card.data.session ? executorFor(card).transcriptPath(card.data.session, lists) : null)
 
 // 카드의 session 을 실행기의 세션 목록과 대화 기록으로 판정한다. recover 와 board 가 같은 판정을 쓴다. lists 는 sessionLists 의 값이다.
-// 반환: { verdict, executor, session, transcript, cwd, toolPending }. verdict 는 실행기 classify 의 값이거나, 카드에 session 이 없으면 none. toolPending 은 lastTurn 의 값이다.
+// 반환: { verdict, executor, session, transcript, cwd, toolPending }. verdict 는 실행기 classify 의 값이거나, 카드에 session 이 없으면 none(executor 는 null). toolPending 은 lastTurn 의 값이다.
 // cwd 는 대화 기록의 마지막 cwd 이고, 그 디렉터리가 없으면(worktree 를 지웠다) null 이다.
 export const cardSession = (card, lists) => {
-  const executor = executorFor(card)
   const sessionId = card.data.session
-  if (!sessionId) return { verdict: 'none', executor, session: null, transcript: null, cwd: null, toolPending: false }
+  if (!sessionId) return { verdict: 'none', executor: null, session: null, transcript: null, cwd: null, toolPending: false }
+  const executor = executorFor(card)
   const session = sessionById(lists(executor), sessionId)
   const transcript = cardTranscript(card, lists)
   const turn = lastTurn(transcript)

@@ -7,12 +7,13 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameS
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { callerSessionId, claudeConfigDir, readAgents, sessionById } from './agents.mjs'
+import { BOARD_FORMAT, LEGACY_FORMAT } from './format.mjs'
 
 export const SETTINGS_DIR = '.uhd-kanban'
 export const BOARD_DIR = 'kanban'
 
-// 보드 형식(config.json 의 format, 규칙은 project.mjs 의 BOARD_FORMAT)마다 프로필 표 파일의 이름.
-const PROFILES_NAMES = { 1: 'profiles.json', 2: 'profiles.v2.json' }
+// 보드 형식(config.json 의 format, 규칙은 format.mjs)마다 프로필 표 파일의 이름.
+const PROFILES_NAMES = { [LEGACY_FORMAT]: 'profiles.json', [BOARD_FORMAT]: 'profiles.v2.json' }
 
 // `.uhd-kanban/` 아래 설정 파일의 경로.
 export const configFile = (root) => join(root, SETTINGS_DIR, 'config.json')

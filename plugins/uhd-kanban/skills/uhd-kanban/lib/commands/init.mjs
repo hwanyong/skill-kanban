@@ -1,4 +1,4 @@
-// 프로젝트 루트에 `.uhd-kanban/`(config.json · profiles.v2.json · .gitignore)과 `kanban/` 을 만든다. 보드 형식은 BOARD_FORMAT(project.mjs)이다.
+// 프로젝트 루트에 `.uhd-kanban/`(config.json · profiles.v2.json · .gitignore)과 `kanban/` 을 만든다. 보드 형식은 BOARD_FORMAT(format.mjs)이다.
 // 이미 `.uhd-kanban/` 이 있으면 아무것도 바꾸지 않고 종료 코드 1 로 끝난다.
 // 보드가 겹치게 되면(root.mjs 의 overlappingBoards) 아무것도 바꾸지 않고 종료 코드 1 로 끝난다. 보드는 가장 가까운 것이 쓰이므로 겹치면 어느 보드를 쓰는지가 부른 디렉터리에 따라 갈린다.
 // git worktree 안이고 주 worktree 쪽에 보드가 있으면(root.mjs 의 shadowingBoard) 아무것도 바꾸지 않고 종료 코드 1 로 끝난다. uk 는 git worktree 안에서 주 worktree 의 보드를 쓰므로 여기 만든 보드는 쓰이지 않는다.
@@ -12,7 +12,8 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { UsageError, VALUE, cardId, stringFlag } from '../args.mjs'
 import { LOCALES, envLocale, t, translator } from '../i18n.mjs'
-import { BOARD_FORMAT, formatConfig, idStart, loadProject, readJson } from '../project.mjs'
+import { BOARD_FORMAT } from '../format.mjs'
+import { formatConfig, idStart, loadProject, readJson } from '../project.mjs'
 import { BOARD_DIR, SETTINGS_DIR, configFile, ignoreFile, overlappingBoards, profilesFile, shadowingBoard } from '../root.mjs'
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).

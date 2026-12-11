@@ -13,7 +13,7 @@ import { USER } from '../comments.mjs'
 import { editBoard } from '../edit.mjs'
 import { forceNote, startedNote, t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
-import { CALLER_EXECUTOR, sessionLists } from '../executors/index.mjs'
+import { CALLER_EXECUTOR, executorFor, sessionLists } from '../executors/index.mjs'
 import { runSpec } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
 import { UNLIMITED, maxParallel } from '../project.mjs'
@@ -30,6 +30,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   const force = flags.force == true
   return editBoard(async ({ project, board }) => {
     const card = findCard(board, id)
+    const executor = executorFor(card)
     const spec = runSpec(card, project)
     const settings = sessionSettings(project, spec)
     const status = project.config.run.status
@@ -43,7 +44,6 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const from = reportName(project, callers) ?? USER
     const name = sessionName(id)
     const prompt = startPrompt(project, card, { skillRoot, reportTo: from })
-    const { executor } = previous
     const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings }
     if (flags['dry-run'] == true) {
       console.log(`(dry-run) ${executor.command(launch)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)

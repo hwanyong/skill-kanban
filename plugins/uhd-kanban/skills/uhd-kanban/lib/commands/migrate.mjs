@@ -1,4 +1,4 @@
-// 옛 보드를 지금 형식(project.mjs 의 BOARD_FORMAT)으로 바꾼다.
+// 옛 보드를 지금 형식(format.mjs 의 BOARD_FORMAT)으로 바꾼다.
 // 바꾸는 것:
 // 1. 0.4.0 까지 만든 보드: 코멘트 kind 를 한국어 낱말에서 영어 id 로 바꾸고 config.json 에 locale 을 넣는다.
 //    config.json 의 comments.kinds(LEGACY_KINDS 표 · RUN_KINDS 에 없는 것을 더한다) · locale(없으면 ko),
@@ -18,7 +18,8 @@ import { LEGACY_KINDS, RUN_KINDS, kindId } from '../kinds.mjs'
 import { withLock } from '../lock.mjs'
 import { ProjectError } from '../errors.mjs'
 import { validateProfiles } from '../profiles.mjs'
-import { BOARD_FORMAT, LEGACY_FORMAT, boardFormat, findRoot, formatConfig, readJson, validateConfig } from '../project.mjs'
+import { BOARD_FORMAT, LEGACY_FORMAT, boardFormat } from '../format.mjs'
+import { findRoot, formatConfig, readJson, validateConfig } from '../project.mjs'
 import { BOARD_DIR, SETTINGS_DIR, configFile, profilesFile } from '../root.mjs'
 import { SWITCH } from '../args.mjs'
 
@@ -33,7 +34,7 @@ const profilesMove = (root) => {
   if (existsSync(from) && existsSync(to)) throw new ProjectError(t('migrate.profilesBoth', { from, to }))
   if (!existsSync(from) && !existsSync(to)) throw new ProjectError(t('migrate.profilesMissing', { from, to }))
   if (!existsSync(from)) return null
-  const problems = validateProfiles(readJson(from))
+  const problems = validateProfiles(readJson(from), BOARD_FORMAT)
   if (problems.length > 0) throw new ProjectError(t('project.invalid', { path: from, problems }))
   return { from, to }
 }

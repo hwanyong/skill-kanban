@@ -1,4 +1,5 @@
 // `.uhd-kanban/profiles.v2.json`(형식 1 보드는 profiles.json)은 카드 태그의 프로필 이름(`model:deep`)을 실제 값(`--model opus`)으로 바꾸는 표다.
+// models · effort 는 Claude Code 카드의 표이고, services.<이름> 은 service: 태그 카드의 표다(serviceProblems).
 // 모델 이름이 바뀌면 이 표만 고친다. 카드의 태그는 그대로 둔다.
 // models.<프로필>.cli 는 `claude --model` 값, agent 는 Agent 도구의 model 값, ultracode 는 그 모델에서 ultracodeKeywordTrigger 가
 // 걸리는 것을 확인했는지다(true 확인함 · false 걸리지 않음 · null 재지 않음). null 인 프로필에는 run 이 ultracode 카드를 띄우지 않는다.
@@ -11,7 +12,9 @@ import { relative } from 'node:path'
 import { t } from './i18n.mjs'
 import { hasTriggerLine, bareBodyKeywordLines } from './ultracode.mjs'
 import { ProjectError } from './errors.mjs'
+import { hasServices } from './format.mjs'
 import { ID } from './ids.mjs'
+import { SERVICE_EXECUTORS, SERVICE_TAG } from './services.mjs'
 
 const MODEL_TAG = 'model:'
 const EFFORT_TAG = 'effort:'
@@ -19,7 +22,26 @@ const ULTRACODE_TAG = 'ultracode'
 
 const isNullableString = (value) => value == null || (typeof value == 'string' && value != '')
 
-export const validateProfiles = (profiles) => {
+const isObject = (value) => value != null && typeof value == 'object' && !Array.isArray(value)
+
+const isLevelList = (list) => Array.isArray(list) && list.every((level) => typeof level == 'string' && level != '')
+
+// services: 서비스 이름(lib/services.mjs 의 SERVICE_EXECUTORS) → { models: { <프로필>: <그 서비스에 넘길 모델 값> }, effort: [<그 서비스가 받는 effort 값>] }.
+// 프로필 이름은 models 와 같은 규칙이다. 모델 값 · effort 값은 실행기가 바꾸지 않고 서비스에 넘기므로 여기서 맞는 값만 둔다.
+// effort 가 빈 배열이면 그 서비스의 카드는 effort: 태그를 쓰지 못한다(gemini 는 effort 플래그가 없다).
+const serviceProblems = (services, format) => {
+  if (services === undefined) return []
+  if (!hasServices(format)) return [t('profiles.servicesFormat', { format })]
+  if (!isObject(services)) return [t('profiles.services')]
+  return Object.entries(services).flatMap(([name, table]) => [
+    ...(Object.hasOwn(SERVICE_EXECUTORS, name) ? [] : [t('profiles.serviceName', { name, known: Object.keys(SERVICE_EXECUTORS) })]),
+    ...(isObject(table?.models) && Object.entries(table.models).every(([profile, value]) => ID.test(profile) && typeof value == 'string' && value != '') ? [] : [t('profiles.serviceModels', { name })]),
+    ...(isLevelList(table?.effort) ? [] : [t('profiles.serviceEffort', { name })]),
+  ])
+}
+
+// format 은 보드 형식이다(format.mjs). services 는 hasServices 인 형식에서만 받는다.
+export const validateProfiles = (profiles, format) => {
   const problems = []
   const models = profiles?.models
   if (models == null || typeof models != 'object' || Array.isArray(models) || Object.keys(models).length == 0) problems.push(t('profiles.models'))
@@ -31,9 +53,9 @@ export const validateProfiles = (profiles) => {
   })
   for (const key of ['cli', 'agent']) {
     const list = profiles?.effort?.[key]
-    if (!Array.isArray(list) || list.some((level) => typeof level != 'string' || level == '')) problems.push(t('profiles.effort', { key }))
+    if (!isLevelList(list)) problems.push(t('profiles.effort', { key }))
   }
-  return problems
+  return [...problems, ...serviceProblems(profiles?.services, format)]
 }
 
 // 메시지에 적는 프로필 표 파일. 보드 형식마다 이름이 다르다(root.mjs 의 profilesFile).
@@ -41,17 +63,39 @@ export const profilesName = (project) => relative(project.root, project.profiles
 
 const tagValues = (tags, prefix) => (tags ?? []).filter((tag) => tag.startsWith(prefix)).map((tag) => tag.slice(prefix.length))
 
-// 카드 하나의 model · effort · ultracode 태그를 검사한다. main 은 `## Comments` 앞의 본문이다.
+// 카드의 service: 태그 값. 없으면 null 이고 그 카드는 Claude Code 로 띄운다. 둘 이상이면 tagProblems 가 위반으로 알리므로 첫 값을 쓴다.
+export const serviceOf = (card) => tagValues(card.data.tags, SERVICE_TAG)[0] ?? null
+
+// model: · effort: 태그를 대조할 표. Claude Code 카드는 models · effort.cli 이고, 서비스 카드는 services.<이름> 이다.
+// models 의 값은 모델 값(없으면 그 프로필로 띄우지 않는다), where 는 메시지에 적는 표의 위치다.
+const claudeTable = (profiles) => ({ models: Object.fromEntries(Object.entries(profiles.models).map(([name, profile]) => [name, profile?.cli ?? null])), effort: profiles.effort.cli, where: { models: 'models', effort: 'effort.cli' } })
+const serviceTable = (profiles, service) => ({ ...profiles.services[service], where: { models: `services.${service}.models`, effort: `services.${service}.effort` } })
+
+// service: 태그를 검사하고 model: · effort: 를 대조할 표를 고른다. 태그가 틀려 표를 고를 수 없으면 table 은 null 이다.
+const tagTable = (data, project) => {
+  const services = tagValues(data.tags, SERVICE_TAG)
+  if (services.length == 0) return { table: claudeTable(project.profiles), problems: [] }
+  const [service] = services
+  const problems = [
+    ...(services.length > 1 ? [t('tags.serviceCount', { count: services.length })] : []),
+    ...((data.tags ?? []).includes(ULTRACODE_TAG) ? [t('tags.serviceUltracode', { service })] : []),
+  ]
+  if (!Object.hasOwn(SERVICE_EXECUTORS, service)) return { table: null, problems: [...problems, t('tags.serviceUnknown', { service, known: Object.keys(SERVICE_EXECUTORS) })] }
+  if (!hasServices(project.format)) return { table: null, problems: [...problems, t('tags.serviceFormat', { service, format: project.format })] }
+  if (!Object.hasOwn(project.profiles.services ?? {}, service)) return { table: null, problems: [...problems, t('tags.serviceNoTable', { service, file: profilesName(project) })] }
+  return { table: serviceTable(project.profiles, service), problems }
+}
+
+// 카드 하나의 service · model · effort · ultracode 태그를 검사한다. main 은 `## Comments` 앞의 본문이다.
 export const tagProblems = (data, main, project) => {
-  const { profiles } = project
   const file = profilesName(project)
-  const problems = []
+  const { table, problems } = tagTable(data, project)
   const models = tagValues(data.tags, MODEL_TAG)
   const efforts = tagValues(data.tags, EFFORT_TAG)
   if (models.length > 1) problems.push(t('tags.modelCount', { count: models.length }))
-  models.filter((name) => !Object.hasOwn(profiles.models, name) || profiles.models[name] == null).forEach((name) => problems.push(t('tags.modelUnknown', { name, known: Object.keys(profiles.models), file })))
+  if (table) models.filter((name) => !Object.hasOwn(table.models, name) || table.models[name] == null).forEach((name) => problems.push(t('tags.modelUnknown', { name, known: Object.keys(table.models), file, where: table.where.models })))
   if (efforts.length > 1) problems.push(t('tags.effortCount', { count: efforts.length }))
-  efforts.filter((level) => !profiles.effort.cli.includes(level)).forEach((level) => problems.push(t('tags.effortUnknown', { level, file })))
+  if (table) efforts.filter((level) => !table.effort.includes(level)).forEach((level) => problems.push(t('tags.effortUnknown', { level, file, where: table.where.effort })))
   const tagged = (data.tags ?? []).includes(ULTRACODE_TAG)
   const triggered = hasTriggerLine(main)
   if (tagged && !triggered) problems.push(t('tags.ultracodeNoLine'))
@@ -63,7 +107,19 @@ export const tagProblems = (data, main, project) => {
 // run 이 쓰는 값. 태그가 규칙에 맞는다는 것은 readBoard 가 이미 확인했다. 여기서는 실행할 수 있는지만 본다.
 // model: 태그가 없으면 model 이, effort: 태그가 없으면 effort 가 null 이다. 실행기가 그 값을 넘기지 않아 서비스가 자기 기본값으로 띄운다.
 // ultracode 가 걸리는지는 모델마다 확인한 값이라, 모델을 모르는 기본값으로는 ultracode 카드를 띄우지 않는다.
+// 서비스 카드의 run 값. 모델 값은 services.<이름>.models 에 있고, ultracode 와 Claude Code settings 파일은 쓰지 않는다(tagProblems 가 ultracode 태그를 거른다).
+const serviceSpec = (card, project, service) => {
+  const table = serviceTable(project.profiles, service)
+  const [profileName = null] = tagValues(card.data.tags, MODEL_TAG)
+  const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
+  const model = profileName == null ? null : table.models[profileName]
+  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
+  return { service, ultracode: false, model, effort, label, settings: null }
+}
+
 export const runSpec = (card, project) => {
+  const service = serviceOf(card)
+  if (service != null) return serviceSpec(card, project, service)
   const { profiles } = project
   const file = profilesName(project)
   const [profileName = null] = tagValues(card.data.tags, MODEL_TAG)
@@ -75,5 +131,5 @@ export const runSpec = (card, project) => {
   const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
   const model = profile?.cli ?? null
   const label = `model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
-  return { ultracode, model, effort, label, settings: profile?.settings ?? null }
+  return { service: null, ultracode, model, effort, label, settings: profile?.settings ?? null }
 }
