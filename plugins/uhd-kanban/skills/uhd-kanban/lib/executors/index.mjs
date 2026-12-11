@@ -7,11 +7,12 @@ import { isSessionId } from '../outbox.mjs'
 import { serviceOf } from '../profiles.mjs'
 import { EXECUTOR_NAMES, SERVICE_EXECUTORS } from '../services.mjs'
 import * as claudeCode from './claude-code.mjs'
+import * as claudePeer from './claude-peer.mjs'
 import { contractExecutor } from './contract.mjs'
 
 // 실행기 이름 → 모듈. lib/services.mjs 의 SERVICE_EXECUTORS 가 이 이름을 가리킨다. 실행 파일 이름은 docs/executor-contract.md 머리 표의 값이다.
-// 계약 실행기(claude-peer · peer-bridge)는 지금 세션 상태 읽기만 한다. 띄우기(launch)는 그 실행기의 CLI 가 정해진 뒤 더한다.
-const EXECUTORS = Object.fromEntries([claudeCode, contractExecutor({ name: 'claude-peer', bin: 'claude-peer' }), contractExecutor({ name: 'peer-bridge', bin: 'pbridge' })].map((executor) => [executor.name, executor]))
+// peer-bridge 는 지금 세션 상태 읽기만 한다(lib/executors/contract.mjs). 띄우기(launch)는 `pbridge card` 가 구현된 뒤 더한다.
+const EXECUTORS = Object.fromEntries([claudeCode, claudePeer, contractExecutor({ name: 'peer-bridge', bin: 'pbridge' })].map((executor) => [executor.name, executor]))
 
 // 이 CLI 를 부른 Claude Code 세션(메인 세션 · Claude Code 카드 세션)의 실행기. 그 세션의 이름은 이 실행기의 세션 목록에서 찾는다(lib/sessions.mjs 의 currentSessionName).
 export const CALLER_EXECUTOR = claudeCode

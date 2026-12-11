@@ -1,8 +1,11 @@
 // 코멘트 kind 는 카드 파일의 머리 줄 `### c<n> [<kind>]` 에 기록하는 영어 id 다(형식은 ids.mjs 의 ID). 보드의 locale 과 무관하게 같은 값을 쓴다.
 // 사람에게 보일 때의 이름은 messages/<locale>.mjs 의 `kind.<id>` 가 갖는다(i18n.mjs 의 kindText).
 
+// run · recover 가 세션을 띄운 기록으로 카드에 쓰는 kind(lib/assign.mjs). 그 세션에 할 말이 아니므로 `inbox --turn` 이 실행기 카드 세션에 넘기지 않는다.
+export const ASSIGN_KIND = 'assign'
+
 // run · recover 가 카드에 쓰거나 세션에 쓰라고 하는 kind. comments.kinds 에 있어야 한다.
-export const RUN_KINDS = ['assign', 'progress', 'question', 'result']
+export const RUN_KINDS = [ASSIGN_KIND, 'progress', 'question', 'result']
 
 // 카드 세션이 메인 세션에 보고하는 kind. 이 kind 의 코멘트는 --to 가 무엇이든 등록된 메인 세션이 받는다(main.mjs 의 recipientsOf).
 export const REPORT_KINDS = ['progress', 'question', 'result']

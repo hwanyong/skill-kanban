@@ -20,8 +20,8 @@ import { runSpec, serviceOf } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
 import { maxParallel } from '../project.mjs'
 import { resumePrompt } from '../prompt.mjs'
-import { saveSessionSettings, sessionSettings } from '../session-settings.mjs'
 import { cardSession, hasRoom, runningCards, sessionName } from '../sessions.mjs'
+import { turnCommand } from '../turns.mjs'
 
 // 이어 가지 않는 판정. 메시지는 recover.<판정> 키에 있다.
 const SKIPPED = ['live', 'pending', 'done', 'unknown']
@@ -37,7 +37,7 @@ const movable = (project, board, card, status) => {
   }
 }
 
-// card 의 실행 인자(profiles.mjs 의 runSpec)와 --settings 인자(session-settings.mjs 의 sessionSettings).
+// card 의 실행 인자(profiles.mjs 의 runSpec)와 실행 설정(그 카드 실행기의 launchSettings).
 // 프로필이나 settings 가 틀린 카드는 그 카드 하나의 실패로 보고 다음 카드로 넘어가려고 오류 문구를 돌려준다.
 // 세션을 띄운 서비스(session_service, 없으면 Claude Code)와 지금 service: 태그가 다르면 이어 가지 않는다. 이어 가기는 띄운 실행기만 할 수 있다.
 // 같으면 executorFor 의 실행기가 그 세션을 띄운 실행기이고, 그 실행기로 띄우지 못하면 executorFor 가 던진다.
@@ -46,9 +46,9 @@ const specOf = (project, card) => {
   const current = serviceOf(card)
   if (recorded != current) return { problem: t('recover.serviceChanged', { recorded, current, id: card.id }) }
   try {
-    executorFor(card)
+    const executor = executorFor(card)
     const spec = runSpec(card, project)
-    return { spec, settings: sessionSettings(project, spec) }
+    return { spec, settings: executor.launchSettings(project, spec) }
   } catch (error) {
     if (!(error instanceof ProjectError)) throw error
     return { problem: error.message }
@@ -115,18 +115,17 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         continue
       }
       if (!counted) running += 1
-      const launch = { name: sessionName(card.id), resume: sessionId, model: spec.model, effort: spec.effort, settings }
+      const launch = { name: sessionName(card.id), resume: sessionId, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, card.id) }
       const tr = translator(project.locale)
-      const why = verdict == 'restart' ? tr('recover.whyRestart', { startedAt: executor.startedAt(session), toolPending: found.toolPending }) : session ? `state ${session.state}${found.verdict == 'done' ? ', --force' : ''}` : tr('recover.whyMissing')
+      const why = verdict == 'restart' ? tr('recover.whyRestart', { startedAt: executor.startedAt(session), toolPending: found.toolPending }) : session ? `state ${session.state}${found.verdict == 'done' ? ', --force' : ''}` : tr('recover.whyMissing', { list: executor.cli.list })
       counts.resumed += 1
       if (dryRun) {
-        console.log(`(dry-run) k${card.id} ${why} → ${cwd == project.root ? '' : `cd ${relative(project.root, cwd)}; `}${verdict == 'restart' ? `${executor.stopCommand(session)}; ` : ''}${executor.command(launch)}${card.status == status ? '' : ` · ${card.status} → ${status}`}`)
+        console.log(`(dry-run) k${card.id} ${why} → ${cwd == project.root ? '' : `cd ${relative(project.root, cwd)}; `}${verdict == 'restart' ? `${executor.stopCommand(session)}; ` : ''}${executor.command(launch, cwd)}${card.status == status ? '' : ` · ${card.status} → ${status}`}`)
         continue
       }
       if (verdict == 'restart') executor.stop(session)
-      saveSessionSettings(settings)
       const { shortId, session: resumed } = await launchCard(project, callers, executor, launch, resumePrompt(project, card, { skillRoot }), cwd)
-      const text = tr('recover.assigned', { why, sessionId, resumed: resumed?.sessionId ?? `${shortId}(${tr('recover.notFound')})` })
+      const text = tr('recover.assigned', { why, resume: executor.cli.resume, sessionId, resumed: resumed?.sessionId ?? `${shortId}(${tr('recover.notFound', { list: executor.cli.list })})` })
       const moved = assignCard(project, current, card, status, { executor, service: spec.service, from, text, session: resumed })
       console.log(`k${card.id} ${t('recover.resumed', { why })}: ${shortId} ${resumed?.sessionId ?? ''}${moved ? ` ${card.status} → ${status}: ${relative(project.root, moved.path)}${startedNote(moved.started)}` : ''}`)
     }

@@ -1,7 +1,7 @@
 // 카드 본문을 프롬프트로 카드의 실행기(lib/executors/index.mjs)로 세션을 띄우고, 카드를 run.status 열로 옮기고, session 에 세션 id 를 적는다.
 // 카드 세션이 보고할 이름은 lib/main.mjs 의 reportName 이다. 등록된 메인 세션이 부르면 역할 이름 main 이다.
-// 모델 · effort 는 카드의 model: · effort: 태그를 프로필 표(profiles.v2.json, 형식 1 보드는 profiles.json)로 바꾼 값이다. 태그가 없으면 claude 의 기본값이다. 세션 이름은 k<id> 다.
-// 프로필의 settings 나 config.json 의 run.settings 가 가리키는 settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs 의 sessionSettings).
+// 모델 · effort 는 카드의 model: · effort: 태그를 프로필 표(profiles.v2.json, 형식 1 보드는 profiles.json)로 바꾼 값이다. 태그가 없으면 그 서비스의 기본값이다. 세션 이름은 k<id> 다.
+// run.env 와 settings 파일을 넘기는 방법은 실행기의 launchSettings · launch 가 갖는다. Claude Code 는 settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs).
 // [assign] 코멘트에 model · effort 와 함께 그 settings 파일 경로를 적는다.
 // uhd-kanban run <k id> [--dry-run] [--force]   --force 는 의존성 검사를 건너뛴다.
 
@@ -18,8 +18,8 @@ import { runSpec } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
 import { UNLIMITED, maxParallel } from '../project.mjs'
 import { startPrompt } from '../prompt.mjs'
-import { saveSessionSettings, sessionSettings } from '../session-settings.mjs'
 import { RUNNING_VERDICTS, cardSession, hasRoom, runningCards, sessionName } from '../sessions.mjs'
+import { turnCommand } from '../turns.mjs'
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { 'dry-run': SWITCH, force: SWITCH }, positional: 1 }
@@ -32,7 +32,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const card = findCard(board, id)
     const executor = executorFor(card)
     const spec = runSpec(card, project)
-    const settings = sessionSettings(project, spec)
+    const settings = executor.launchSettings(project, spec)
     const status = project.config.run.status
     const blocking = card.status == status ? [] : checkMove(project, board, card, status, { force })
     const lists = sessionLists({ all: true })
@@ -44,15 +44,14 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const from = reportName(project, callers) ?? USER
     const name = sessionName(id)
     const prompt = startPrompt(project, card, { skillRoot, reportTo: from })
-    const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings }
+    const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id) }
     if (flags['dry-run'] == true) {
-      console.log(`(dry-run) ${executor.command(launch)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)
+      console.log(`(dry-run) ${executor.command(launch, project.root)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)
       return 0
     }
-    saveSessionSettings(settings)
     const { shortId, session } = await launchCard(project, callers, executor, launch, prompt, project.root)
-    if (!session) throw new ProjectError(t('run.notFound', { shortId }))
-    const text = translator(project.locale)('run.assigned', { session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}` })
+    if (!session) throw new ProjectError(t('run.notFound', { shortId, list: executor.cli.list, stop: executor.cli.stop }))
+    const text = translator(project.locale)('run.assigned', { launch: executor.cli.launch, session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}` })
     const moved = assignCard(project, board, card, status, { executor, service: spec.service, from, text, session, force })
     const path = moved?.path ?? card.path
     console.log(`k${id} ${shortId} ${session.sessionId} ${relative(project.root, path)}${forceNote(blocking)}${startedNote(moved?.started ?? [])}`)

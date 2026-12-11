@@ -2,18 +2,19 @@
 
 import { moveCard, updateCard } from './cards.mjs'
 import { appendComment } from './comments.mjs'
+import { ASSIGN_KIND } from './kinds.mjs'
 import { claimMain } from './main.mjs'
 import { sessionName } from './sessions.mjs'
 import { now } from './time.mjs'
 
-// 카드 세션을 띄우고, 띄운 세션 항목을 { shortId, session } 으로 돌려준다. 찾지 못하면 session 은 null 이다.
-// spec 은 실행기의 launch 가 받는 값({ name, resume, model, effort, settings })이고 callers 는 CALLER_EXECUTOR 의 세션 목록이다.
+// 카드 세션을 띄우고, 띄운 세션 항목을 { shortId, session } 으로 돌려준다. 찾지 못하면 session 은 null 이다. launch 의 반환값은 그 실행기의 spawned 만 읽는다.
+// spec 은 실행기의 launch 가 받는 값({ name, resume, model, effort, settings, turn }, settings 는 실행기의 launchSettings 값, turn 은 lib/turns.mjs 의 turnCommand 값)이고 callers 는 CALLER_EXECUTOR 의 세션 목록이다.
 // claimMain 은 launch 가 성공한 뒤에만 부른다. 띄우지 못하면 launch 가 던지므로 main.json 이 생기지 않는다.
 // claimMain 이 main.mjs 에 있는 것은 main.mjs 가 sessions.mjs 를 import 하기 때문이다. sessions.mjs 에서 부르면 import 가 순환한다.
 export const launchCard = async (project, callers, executor, spec, prompt, cwd) => {
-  const shortId = executor.launch(spec, prompt, cwd)
+  const launched = executor.launch(spec, prompt, cwd)
   claimMain(project, callers)
-  return { shortId, session: await executor.spawned(shortId) }
+  return { shortId: launched.shortId, session: await executor.spawned(launched) }
 }
 
 // 띄운 세션을 카드에 적는다. [assign] 코멘트를 붙이고, session · session_started_at 을 적고, 카드가 status 열에 없으면 그 열로 옮긴다.
@@ -24,7 +25,7 @@ export const launchCard = async (project, callers, executor, spec, prompt, cwd) 
 export const assignCard = (project, board, card, status, { executor, service, from, text, session, force = false }) => {
   const record = service == null ? { session_executor: undefined, session_service: undefined } : { session_executor: executor.name, session_service: service }
   const changes = session ? { session: session.sessionId, session_started_at: executor.recordedStart(session), ...record } : {}
-  const { body } = appendComment(card.body, { kind: 'assign', from, to: [sessionName(card.id)], at: now(), text })
+  const { body } = appendComment(card.body, { kind: ASSIGN_KIND, from, to: [sessionName(card.id)], at: now(), text })
   if (card.status == status) {
     updateCard(card, changes, body)
     return null

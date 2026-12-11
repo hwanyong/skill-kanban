@@ -9,6 +9,10 @@ import { TURNS_NAME } from './root.mjs'
 
 const turnsFile = (project, sessionId) => join(project.settingsPath, TURNS_NAME, `${sessionId}.json`)
 
+// 실행기에 between-turns 명령으로 넘기는 argv. 실행기가 셸 없이 실행하므로 node 와 uk 모두 절대 경로다.
+// node 는 지금 uk 를 실행한 것(process.execPath)이라 카드 세션의 PATH 와 상관없이 같은 node 로 돈다.
+export const turnCommand = (skillRoot, id) => [process.execPath, join(skillRoot, 'bin', 'uhd-kanban.mjs'), 'inbox', `k${id}`, '--turn']
+
 export const commentKey = (card, comment) => `k${card.id}:c${comment.n}`
 
 // 반환: 그 세션에 넘긴 코멘트 key 의 Set. 파일이 없으면 빈 Set.

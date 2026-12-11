@@ -77,9 +77,9 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 | `failed` | 오류로 끝났다 | `error` · `rate_limited` |
 | `stopped` | stop 명령으로 멈췄다 | `stopped` |
 
-- **감독 프로세스가 사라진 항목.** 감독 프로세스가 강제 종료되면 상태 파일이 `working` · `idle` 로 남는다. `cards` CLI 는 같은 host 의 항목마다 pid 가 살아 있는지 확인하고, 사라졌으면 state `failed` · exitReason `error` · detail `process_gone` 으로 낸다.
+- **감독 프로세스가 사라진 항목.** 감독 프로세스가 강제 종료되면 상태 파일이 `working` · `idle` 로 남는다. `cards` CLI 는 같은 host 의 항목마다 pid 가 살아 있는지 확인한다. state 가 `working` · `idle` 인데 pid 가 살아 있지 않으면 상태 파일을 한 번 더 읽고 판정한다. 다시 읽어도 `working` · `idle` 이면 state `failed` · exitReason `error` · detail `process_gone` 으로 낸다. 다시 읽는 것은 감독 프로세스가 최종 상태를 쓰고 끝나는 순간에 읽으면 실제로는 `blocked` 인 세션을 `failed` · `process_gone` 으로 냈기 때문이다(2026-12-10 claude-peer 의 빨리 끝나는 시험 3회 중 2회 재현, claude-peer k50 에서 고쳤다).
 - **다른 host 의 항목.** 보드는 SMB 로 Mac 두 대가 공유한다. pid 확인은 같은 기계에서만 맞으므로, 2.1절의 같은 기계 판정에 들지 않는 항목은 확인하지 않고 기록 그대로 낸다. uk 는 그 항목을 `unknown` 으로 판정한다.
-- **between-turns 가 없는 실행기.** 첫 턴이 끝나면 `done` · `finished` 다. claude-peer 는 status 로 `busy` · null 만 쓰고 `idle` 로 남지 않는다.
+- **between-turns 명령 없이 띄운 세션.** 첫 턴이 끝나면 `done` · `finished` 다. between-turns 명령과 함께 띄운 세션은 그 명령이 종료 코드 0 · 빈 stdout 으로 끝나면(6절) 두 실행기(peer-bridge · claude-peer) 모두 state `idle` · status `idle` 로 남는다. 코멘트는 턴이 끝날 때 between-turns 명령으로만 전달되고 턴 도중에는 전달되지 않는다.
 
 ## 4. 대화 기록 JSONL
 
@@ -109,15 +109,23 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 
 ## 6. between-turns 명령의 종료 코드
 
-`pbridge card launch --between-turns '<JSON 배열 argv>'` 로 준 명령은 턴이 끝날 때마다 셸 없이 실행된다. uk 는 그 자리에 `uk inbox k<id> --turn` 을 넘긴다. pbridge 는 그 명령의 결과를 아래대로 처리한다(계약 2 의 원본은 peer-bridge 다).
+`pbridge card launch --between-turns '<JSON 배열 argv>'` 와 `claude-peer card --between-turns '<JSON 배열 argv>'` 로 준 명령은 턴이 끝날 때마다 `--cwd` 디렉터리에서, 서비스 프로세스와 같은 env 로, 셸 없이 실행된다. uk 는 그 cwd 에서 보드를 찾는다(linked worktree 이면 주 worktree 의 보드). uk 는 그 자리에 `uk inbox k<id> --turn` 을 넘기고, argv 의 첫 값은 uk 를 실행한 node 의 절대 경로(`process.execPath`), 둘째 값은 `bin/uhd-kanban.mjs` 의 절대 경로다(`lib/turns.mjs` 의 `turnCommand`). 두 실행기는 그 명령의 결과를 아래대로 처리한다. 계약 2 의 원본은 peer-bridge 이고, claude-peer 는 2026-12-10 의 k50 · k51 에서 같게 했다.
 
-| 결과 | pbridge 의 처리 |
+| 결과 | 실행기의 처리 |
 |---|---|
 | 종료 코드 0, stdout 있음 | 그 stdout 을 다음 user 턴으로 보낸다 |
 | 종료 코드 0, 빈 stdout | status `idle` 로 `--idle-poll` 초 뒤 다시 실행한다. `--idle-timeout` 이 지나면 state `done` · exitReason `idle_timeout` |
 | 종료 코드 4 | state `done` · exitReason `finished` |
-| 그 밖의 종료 코드(1 · 2 · 3 포함), 실행 파일 없음, 시그널로 끝남 | state `failed` · exitReason `error` · detail `between_turns_exit_<코드>: <stderr 첫 줄>`. 다시 실행하지 않는다 |
+| 그 밖의 종료 코드(1 · 2 · 3 포함), 실행 파일 없음, 시그널로 끝남 | state `failed` · exitReason `error` · detail `between_turns_exit_<코드\|시그널 이름\|ENOENT>: <stderr 첫 줄>`. 실행 파일이 없으면 `ENOENT` 다. 다시 실행하지 않는다 |
+| 한 번의 실행이 `--between-turns-timeout` 초(기본 120)를 넘음 | 그 명령의 프로세스 그룹에 SIGTERM 을 보내고 5초 뒤 SIGKILL 을 보낸다. state `failed` · exitReason `error` · detail `between_turns_timeout_<초>s: <stderr 첫 줄>`. 다시 실행하지 않는다 |
 
+- stderr 첫 줄이 비면 detail 에서 `: ` 부터 빼고 `between_turns_exit_<코드|시그널 이름|ENOENT>` · `between_turns_timeout_<초>s` 만 적는다.
+- between-turns 명령은 자기 프로세스 그룹으로 띄우고, 시간 제한을 넘으면 그 그룹에 신호를 보낸다. win32 에는 프로세스 그룹 kill 이 없으므로 그 명령 프로세스에만 보낸다.
+- `--between-turns-timeout` · `--idle-poll` · `--idle-timeout` 은 1 이상 2147483 이하의 정수 초다. 그 밖이면 띄우기 명령이 종료 코드 2 로 끝난다. 2147483 초는 2^31-1 ms 이고 Node `setTimeout` 이 받는 최대값이다. 값을 줄이지 않고 거절한다(2026-12-10 Node 26.10.0 실측: 2147483648 ms 를 주면 `TimeoutOverflowWarning` 을 내고 1 ms 로 바꿔 바로 실행했다).
+- stop 명령은 실행 중인 between-turns 명령이 있으면 그 프로세스 그룹에도 SIGTERM 을 보내고, 5초 뒤에도 남아 있으면 SIGKILL 을 보낸다(시간 초과와 같은 단계).
+- 한계: 실행기 프로세스 자체가 SIGKILL 로 끝나면 신호를 보낼 프로세스가 없어 between-turns 명령이 남을 수 있다.
+- `uk inbox k<id> --turn` 은 그 세션에 아직 넘기지 않은 코멘트 중 `[assign]` 을 뺀 것을 낸다. `[assign]` 은 run · recover 가 세션을 띄운 기록이라 넘기면 띄울 때마다 그 기록만 든 턴이 한 번 더 돈다.
+- 시간 제한은 명령 한 번의 실행에만 건다. 빈 stdout 뒤 `--idle-poll` 초를 기다리는 시간은 들지 않는다. `uk inbox --turn` 은 보드 lock 을 최대 30초 기다린다(`lib/lock.mjs` 의 `WAIT_MS`).
 - 4 를 쓰는 것은 uk 의 기존 종료 코드(0 · 1 위반 · 2 사용법 · 3 보드 없음)와 겹치지 않게 하려는 것이다. 보드 없음(3)이나 `UK_SESSION_ID` 없음(2)이 정상 종료나 무한 재시도로 기록되지 않는다.
 - 보드 lock 대기 시간 초과 같은 일시적 실패도 `failed` 로 끝나고, uk 의 판정(5절)에서 `resume` 이 되어 `uk recover` 가 이어 간다.
 
@@ -125,6 +133,9 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 
 - `pbridge card launch` · `pbridge card stop` · `pbridge cards` 의 인자와 종료 코드는 peer-bridge 가 원본을 갖는다(계약 2).
 - `claude-peer card` · `claude-peer stop` · `claude-peer cards` 의 인자는 claude-peer 가 원본을 갖는다.
+- 두 실행기의 띄우기 명령은 같은 인자를 받기로 했다(2026-12-10): `--name k<id>` · `--prompt-file` · `--cwd` · `--model` · `--effort` · `--resume` · `--env-json` · `--between-turns` · `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` · `--json`. pbridge 만 `--service` 를 더 받는다. `--env-json` 은 JSON 객체 하나가 든 파일의 경로이고(값은 문자열 또는 null, null 이면 지운다), 그 파일에 그룹 · 다른 사용자 권한 비트(`mode & 0o077`)가 하나라도 있으면 종료 코드 2 다(0600 · 0400 은 통과, win32 는 검사하지 않는다). `--json` 의 stdout 은 `{"sessionId","shortId","statePath","transcriptPath"}` 한 줄이다.
+- 실행기 인자 이름은 Node 실행 옵션과 겹치지 않게 한다. 2026-12-10 Node 26.10.0 실측: 스크립트 경로 뒤에 둔 `--env-file <없는 경로>` 를 Node 가 가져가 스크립트가 시작되기 전에 stderr 에 `node: <경로>: not found` 를 내고 종료 코드 9 로 끝났다(shebang 으로 실행해도 같다). 파일이 있으면 스크립트는 돌지만 그 변수는 읽히지 않았다. `--env-file-if-exists <없는 경로>` 는 stderr 에 `<경로> not found. Continuing without it.` 를 내고 스크립트를 실행했다. `--env-json` 은 Node 가 가져가지 않고 스크립트의 argv 에 그대로 있었다.
+- uk 가 `claude-peer card` 에 넘기는 인자: `--name` · `--prompt-file` · `--cwd` · `--model`(태그가 있을 때) · `--effort`(태그가 있을 때) · `--resume`(recover) · `--env-json`(`run.env` 가 있을 때) · `--between-turns` · `--json`. `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` 은 실행기의 기본값을 쓴다. `--resume` 으로 띄운 세션은 이전 세션의 between-turns 를 물려받지 않으므로 recover 도 `--between-turns` 를 넘긴다. 프롬프트 파일과 env 파일은 권한 0700 임시 디렉터리 안에 0600 으로 쓰고 띄우기 명령이 반환하면 지운다. 반환값은 `--json` 의 한 줄이고 `plugins/uhd-kanban/skills/uhd-kanban/lib/executors/claude-peer.mjs` 한 곳에서만 읽는다. `pbridge card launch` 로 띄우는 코드는 2026-12-10 에 아직 없다.
 - 실행기가 카드 세션 프로세스의 env 에 `UK_SESSION_ID`(그 세션의 `sessionId`) · `UK_EXECUTOR`(executor 값)를 넣고 `CLAUDE_CODE_SESSION_ID` 를 지운다. `sessionId` 는 실행기가 만들고, uk 는 띄우기 명령의 반환값에서 읽어 카드 frontmatter 의 `session` 에 적는다. uk 의 명령은 `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 대신 그 값으로 부른 세션을 안다.
 - `UK_SESSION_ID` 가 있으면 UUID 여야 하고 `UK_EXECUTOR` 는 `peer-bridge` · `claude-peer` 중 하나여야 한다(`lib/executors/index.mjs` 의 `callerOf`). 아니면 `uk comment` · `uk inbox --turn` 이 종료 코드 1 로 끝난다. `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 가 남아 있어도 uk 는 그 값으로 세션 이름 · 메인 세션 · 보드를 찾지 않는다.
 - 실행기 카드 세션이 부른 `uk comment` 는 `SendMessage to=` 줄을 stdout 에 내지 않는다. 그 줄은 `claude agents --json` 목록의 세션이 SendMessage 도구로 보내는 줄이고, 실행기 카드 세션은 그 목록에 없다. 같은 이유로 그 세션의 이름을 찾지 못하므로 `--from k<id>` 를 준다. 없으면 종료 코드 2 다.

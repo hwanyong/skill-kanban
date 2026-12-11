@@ -1,6 +1,6 @@
 // 실행기 상태 계약 v1(docs/executor-contract.md)을 따르는 실행기의 세션 상태 읽기.
 // 읽는 것은 실행 파일의 `cards --json [--all]` 출력과 그 항목의 transcriptPath 가 가리키는 JSONL 뿐이다(1절). 실행 파일이 없거나 출력이 계약과 다르면 명시적으로 실패한다.
-// 반환하는 값은 lib/executors/claude-code.mjs 의 export 중 판정에 쓰는 것(name · sessions · classify · unknownNote · transcriptPath · transcriptMissing)이다.
+// 반환하는 값은 lib/executors/claude-code.mjs 의 export 중 판정에 쓰는 것(name · cli.list · sessions · classify · unknownNote · transcriptPath · transcriptMissing)이다.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -94,19 +94,21 @@ const classify = (session) => {
 
 // name 은 1절 머리 표의 executor 값, bin 은 그 실행 파일이다.
 export const contractExecutor = ({ name, bin }) => {
+  const list = `${bin} cards --json --all`
   const executor = {
     name,
+    cli: { list },
     sessions: ({ all = false } = {}) => readSessions(name, bin, all),
     classify,
     // classify 가 unknown 을 낸 세션을 recover 가 이어 가지 않는 이유. 다른 기계의 항목과 계약에 없는 state 를 가른다.
-    unknownNote: (session) => (sameHost(session.host) ? t('executors.unknownState', { state: JSON.stringify(session.state), command: `${bin} cards --json --all` }) : t('executors.otherHost', { host: session.host })),
+    unknownNote: (session) => (sameHost(session.host) ? t('executors.unknownState', { state: JSON.stringify(session.state), command: list }) : t('executors.otherHost', { host: session.host })),
     // 대화 기록(jsonl)의 경로. 세션 항목의 transcriptPath 이고, 항목이 없거나 값이 null 이거나 그 파일이 없으면 null 이다. lists 는 lib/executors/index.mjs 의 sessionLists 값이다.
     transcriptPath: (sessionId, lists) => {
       const path = sessionById(lists(executor), sessionId)?.transcriptPath ?? null
       return path != null && existsSync(path) ? path : null
     },
     // transcriptPath 가 null 일 때 recover 가 출력하는 이유.
-    transcriptMissing: (sessionId) => t('executors.transcriptMissing', { sessionId, command: `${bin} cards --json --all` }),
+    transcriptMissing: (sessionId) => t('executors.transcriptMissing', { sessionId, command: list }),
   }
   return executor
 }

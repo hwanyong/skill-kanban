@@ -4,7 +4,8 @@
 // 읽은 표시를 따로 저장하지 않는다. 카드 파일이 유일한 기록이다. --turn 만 넘긴 코멘트를 세션마다 기록한다(lib/turns.mjs).
 // lock 안에서 읽는다. 남이 쓰는 중에 읽으면 renumber 의 임시 이름(.renumber-k<id>.md)과 반쯤 쓴 파일을 위반으로 보고 ENOENT 로 죽었다(2026-11-11 실측: renumber 반복 중 check 80번 중 66번 거짓 위반, board --json 100번 중 2번 ENOENT).
 // --json: 사람이 읽는 줄 대신 JSON 하나를 낸다. 형식은 INBOX_SCHEMA 의 판이다. 다른 프로그램(claude-peer 등)이 이 출력을 읽는다.
-// --turn: 실행기(peer-bridge)의 between-turns 명령으로 부른다(docs/executor-contract.md 6절). 환경 변수 UK_SESSION_ID 의 세션에 아직 넘기지 않은 코멘트만 내고 기록한다.
+// --turn: 실행기(peer-bridge · claude-peer)의 between-turns 명령으로 부른다(docs/executor-contract.md 6절). 환경 변수 UK_SESSION_ID 의 세션에 아직 넘기지 않은 코멘트만 내고 기록한다.
+// [assign] 코멘트(run · recover 가 세션을 띄운 기록)는 넘기지 않는다. 넘기면 띄울 때마다 그 기록만 든 턴이 한 번 더 돈다.
 //   넘길 것이 없으면 stdout 이 비어 실행기가 기다린다. 카드가 run.status 열을 떠났고 넘길 것도 없으면 TURN_FINISHED 로 끝나 실행기가 세션을 끝낸다.
 // uhd-kanban inbox [<이름>] [--all] [--kind a,b] [--json]   이름을 주지 않으면 이 세션의 이름. --all 은 답한 코멘트와 아카이브한 카드까지 낸다. --kind 는 그 kind 의 코멘트만 낸다.
 // uhd-kanban inbox k<id> --turn [--kind a,b]
@@ -15,6 +16,7 @@ import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
 import { parseComments } from '../comments.mjs'
 import { viewBoard } from '../edit.mjs'
 import { kindText, t } from '../i18n.mjs'
+import { ASSIGN_KIND } from '../kinds.mjs'
 import { addressNames } from '../main.mjs'
 import { assertKind, loadProject } from '../project.mjs'
 import { currentSessionName, isCardSessionName } from '../sessions.mjs'
@@ -52,7 +54,7 @@ const runTurn = async (project, name, kinds) => {
   if (executor == null) throw new UsageError(t('inbox.turnNoSession', { value: executorSessionId() ?? '' }))
   const board = await viewBoard(project)
   const delivered = deliveredComments(project, sessionId)
-  const items = inboxItems(board.cards, addressNames(project, name), kinds, false).filter(({ card, comment }) => !delivered.has(commentKey(card, comment)))
+  const items = inboxItems(board.cards, addressNames(project, name), kinds, false).filter(({ card, comment }) => comment.kind != ASSIGN_KIND && !delivered.has(commentKey(card, comment)))
   if (items.length == 0) {
     const card = board.cards.find((item) => item.id == cardId(name))
     if (card?.status == project.config.run.status) return 0

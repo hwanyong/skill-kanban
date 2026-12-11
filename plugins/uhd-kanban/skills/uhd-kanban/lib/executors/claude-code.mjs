@@ -1,7 +1,8 @@
 // Claude Code 실행기. 카드 세션을 `claude --bg` 로 띄우고 `claude agents --json` 으로 상태를 읽는다.
 // 실행기 모듈은 같은 이름의 export 를 갖는다(lib/executors/index.mjs 가 고른다):
-// name · sessions(목록) · command(dry-run 줄) · launch(띄우기) · spawned(띄운 세션 항목) · stopCommand · stop · classify(판정) ·
-// recordedStart(카드의 session_started_at) · startedAt · transcriptPath · transcriptMissing(대화 기록이 없을 때의 이유) · unknownNote(unknown 판정의 이유).
+// name · sessions(목록) · launchSettings(project, spec: 실행 설정) · command(spec, cwd: dry-run 줄) · launch(띄우기, { shortId, sessionId } 반환) · spawned(launch 의 반환값으로 띄운 세션 항목) · stopCommand · stop · classify(판정) ·
+// recordedStart(카드의 session_started_at) · startedAt · transcriptPath · transcriptMissing(대화 기록이 없을 때의 이유) · unknownNote(unknown 판정의 이유) ·
+// cli(메시지 · 코멘트에 적는 명령 이름: launch · resume · list · stop).
 // Claude Code 가 아닌 서비스의 실행기는 docs/executor-contract.md 의 계약으로 읽는다(lib/executors/contract.mjs). 이 실행기는 그 계약을 쓰지 않고 claude CLI 를 직접 부른다.
 // 2026-10-29 실측(2.1.312): `claude agents --json` 의 항목마다 pid · id(짧은 id) · cwd · kind · startedAt · sessionId · name · status · state 가 있다. pid · status 는 프로세스가 있을 때만 있다.
 
@@ -12,9 +13,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { claudeConfigDir, readAgents } from '../agents.mjs'
 import { t } from '../i18n.mjs'
 import { ProjectError } from '../errors.mjs'
+import { saveSessionSettings, sessionSettings } from '../session-settings.mjs'
 import { isoSeconds } from '../time.mjs'
 
 export const name = 'claude-code'
+
+// run · recover 의 메시지와 [assign] 코멘트에 적는 명령 이름.
+export const cli = { launch: 'claude --bg', resume: 'claude --bg --resume', list: 'claude agents --json --all', stop: 'claude stop' }
 
 // all 이면 끝난 백그라운드 세션까지 낸다(`--all`).
 export const sessions = ({ all = false } = {}) => {
@@ -27,7 +32,11 @@ export const sessions = ({ all = false } = {}) => {
 // 2026-10-29 실측(2.1.312): `claude --bg --dangerously-skip-permissions` 로 띄운 세션의 대화 기록에 permissionMode bypassPermissions 가 적혔다.
 const BACKGROUND_ARGS = ['--bg', '--dangerously-skip-permissions']
 
-// spec: { name, resume, model, effort, settings }. resume 은 이어 갈 session id(없으면 새 세션), settings 는 lib/session-settings.mjs 의 sessionSettings 값이다.
+// 카드 하나의 실행 설정. settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs). 파일은 launch 가 쓰므로 dry-run 은 쓰지 않는다.
+export const launchSettings = (project, spec) => sessionSettings(project, spec)
+
+// spec: { name, resume, model, effort, settings, turn }. resume 은 이어 갈 session id(없으면 새 세션), settings 는 launchSettings 의 값이다.
+// turn(between-turns 명령 argv)은 쓰지 않는다. Claude Code 카드 세션은 코멘트를 SendMessage 로 받는다.
 // model · effort 가 없으면 그 플래그를 넘기지 않는다. claude 가 자기 기본값으로 띄운다.
 const launchArgs = ({ name: sessionName, resume, model, effort, settings }) => [
   ...(resume ? ['--resume', resume] : []),
@@ -41,14 +50,15 @@ const launchArgs = ({ name: sessionName, resume, model, effort, settings }) => [
 export const command = (spec) => `claude ${[...BACKGROUND_ARGS, ...launchArgs(spec)].join(' ')} <${t('run.prompt')}>`
 
 // `claude --bg` 를 실행하고 세션의 짧은 id 를 돌려준다. 2026-10-29 실측: stdout 에 `claude stop <짧은 id>` 줄이 있다.
-// 띄우지 못하면(예: `Workspace not trusted`) stdout · stderr 를 오류 메시지에 그대로 넣는다.
+// 띄우지 못하면(예: `Workspace not trusted`) stdout · stderr 를 오류 메시지에 그대로 넣는다. 반환: { shortId, sessionId }. sessionId 는 출력에 없어 null 이고 spawned 가 찾는다.
 // 프롬프트는 `--` 뒤에 둔다. 카드 본문이 `-` 로 시작하면(마크다운 목록) claude 가 그 줄을 옵션으로 읽는다.
 export const launch = (spec, prompt, cwd) => {
+  saveSessionSettings(spec.settings)
   const result = spawnSync('claude', [...BACKGROUND_ARGS, ...launchArgs(spec), '--', prompt], { cwd, encoding: 'utf8' })
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
   const match = /claude stop (\S+)/.exec(output)
   if (result.status != 0 || !match) throw new ProjectError(t('sessions.launchFailed', { status: result.status, output }))
-  return match[1]
+  return { shortId: match[1], sessionId: null }
 }
 
 // 짧은 id 로 세션 항목을 찾는다. 항목의 id 와 같거나 sessionId 가 그것으로 시작하면 같은 세션으로 본다.
@@ -61,7 +71,7 @@ const SPAWN_WAIT_MS = 10 * 1000
 const SPAWN_POLL_MS = 250
 
 // 띄운 세션 항목. pid 가 생길 때까지 기다리고, SPAWN_WAIT_MS 안에 생기지 않으면 pid 없는 항목을 그대로 돌려준다. 목록에 없으면 null.
-export const spawned = async (shortId) => {
+export const spawned = async ({ shortId }) => {
   const deadline = Date.now() + SPAWN_WAIT_MS
   for (;;) {
     const session = findSession(sessions({ all: true }), shortId)
@@ -71,7 +81,7 @@ export const spawned = async (shortId) => {
 }
 
 // stop 이 실행하는 명령을 recover 의 dry-run 출력에 적는 문자열.
-export const stopCommand = (session) => `claude stop ${session.id}`
+export const stopCommand = (session) => `${cli.stop} ${session.id}`
 
 export const stop = (session) => {
   const result = spawnSync('claude', ['stop', session.id], { encoding: 'utf8' })

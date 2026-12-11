@@ -28,7 +28,7 @@ export const maxParallel = (config) => config.run.max_parallel ?? DEFAULT_MAX_PA
 // Claude Code 카드 세션은 자기 보드 모니터 mod 가 outbox 를 꺼내 보낸다. 실행기 카드 세션에는 그 mod 가 없어, 누가 꺼낼지가 정해질 때까지 이 값으로 가른다.
 export const executorOutbox = (config) => config.run.executor_outbox ?? false
 
-// run · recover 가 카드 세션에 넣는 환경 변수(이름 → 값). 키가 없으면 넣지 않는다. 넣는 방법은 lib/session-settings.mjs 의 sessionSettings 가 갖는다.
+// run · recover 가 카드 세션에 넣는 환경 변수(이름 → 값). 키가 없으면 넣지 않는다. 넣는 방법은 카드 실행기의 launchSettings · launch 가 갖는다(lib/executors/).
 export const runEnv = (config) => config.run.env ?? {}
 
 // 새 카드에 줄 가장 작은 id. 이 키보다 먼저 만든 보드의 config.json 에는 ids 가 없으므로 없으면 1 이다.

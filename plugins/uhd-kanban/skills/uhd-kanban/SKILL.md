@@ -189,6 +189,8 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 **gateway 검사.** `uk run` 을 실행한 셸(메인 세션의 Bash 도구 환경)에 `ANTHROPIC_` 으로 시작하고 `BASE_URL` 로 끝나는 변수나 `CLAUDE_CODE_USE_` 로 시작하는 변수가 있는데, 카드 세션이 읽을 settings(`--settings` 값 · `~/.claude/settings.json` · `.claude/settings.json` · `.claude/settings.local.json` · `/Library/Application Support/ClaudeCode/managed-settings.json`) 어디에도 그런 변수가 없으면 `run` 은 띄우지 않고 종료 코드 1 로 끝난다. `recover` 는 그 카드를 실패로 센다. 그대로 띄우면 Claude Code 가 모델 요청 전에 세션을 crashed 로 끝내기 때문이다(2026-11-25 실측, Claude Code 2.1.331: `~/.claude/daemon.log` 에 「No LLM gateway: session stopped」). 메인 세션이 이 거절을 받으면 메인 세션을 어느 settings 파일로 띄웠는지 사용자에게 묻고, 답한 경로를 `run.settings` 에 적는다. API 토큰이 든 값은 `run.env` 에 적지 않는다. `config.json` 은 git 이 추적한다.
 
+**`service:claude-peer` 카드.** 위 settings 파일 · `--settings` · gateway 검사는 Claude Code 카드 세션에만 쓴다. `run` · `recover` 는 `run.env` 를 JSON 파일로 써서 `claude-peer card --env-json <경로>` 로 넘긴다(값을 인자로 넘기지 않는다). `run.settings` 와 프로필의 settings 는 이 카드에 쓰지 않는다. 카드 본문 프롬프트도 파일로 `--prompt-file` 에 넘긴다. 두 파일은 0700 임시 디렉터리 안에 0600 으로 쓰고 `claude-peer card` 가 반환하면 지운다(`lib/executors/claude-peer.mjs`). 턴이 끝날 때마다 claude-peer 가 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴으로 넘긴다(`--between-turns`). `[assign]` 코멘트는 넘기지 않는다.
+
 ### 동시 실행
 
 카드를 함께 돌릴지는 세 가지로 정한다. 도구가 막는 것은 앞의 두 가지이고, 작업 충돌은 카드를 나누는 쪽(`../delegate/SKILL.md` 「차례」 1)이 판정한다.
