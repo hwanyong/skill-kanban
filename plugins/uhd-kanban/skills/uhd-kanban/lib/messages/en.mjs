@@ -236,6 +236,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'migrate.summary': ({ cards, total, headers, config }) => `Changed ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'changed' : 'unchanged'}`,
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) Would change ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'would change' : 'unchanged'}`,
   'migrate.format': ({ from, to, profiles, next }) => `Format ${from} → ${to}: moved ${profiles} to ${next}`,
+  'migrate.services': ({ path }) => `Added the services table (values from templates/profiles.json) to ${path}`,
+  'migrate.servicesDry': ({ path }) => `(dry-run) Would add the services table (values from templates/profiles.json) to ${path}`,
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) Format ${from} → ${to}: would move ${profiles} to ${next}`,
   'migrate.profilesBoth': ({ from, to }) => `Both ${from} and ${to} exist, so the profile table cannot be chosen. Nothing was changed. Delete the one not in use and run again`,
   'migrate.profilesMissing': ({ from, to }) => `Neither ${from} nor ${to} exists. Nothing was changed`,

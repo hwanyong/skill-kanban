@@ -234,6 +234,8 @@ export default {
   'migrate.summary': ({ cards, total, headers, config }) => `카드 ${total}개 중 ${cards}개의 머리 줄 ${headers}줄을 바꿨다 · config.json ${config ? '바꿨다' : '그대로다'}`,
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) 카드 ${total}개 중 ${cards}개의 머리 줄 ${headers}줄을 바꾼다 · config.json ${config ? '바꾼다' : '그대로다'}`,
   'migrate.format': ({ from, to, profiles, next }) => `형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮겼다`,
+  'migrate.services': ({ path }) => `${path} 에 services 표(templates/profiles.json 의 값)를 더했다`,
+  'migrate.servicesDry': ({ path }) => `(dry-run) ${path} 에 services 표(templates/profiles.json 의 값)를 더한다`,
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) 형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮긴다`,
   'migrate.profilesBoth': ({ from, to }) => `${from} 와 ${to} 가 둘 다 있어 어느 것이 프로필 표인지 정할 수 없다. 아무것도 바꾸지 않았다. 쓰지 않는 쪽을 지운 뒤 다시 실행한다`,
   'migrate.profilesMissing': ({ from, to }) => `${from} 도 ${to} 도 없다. 아무것도 바꾸지 않았다`,

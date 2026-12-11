@@ -107,7 +107,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | 명령 | 하는 일 |
 |---|---|
 | `uk init [--dir <경로>] [--locale ko\|en] [--id-start <k id>]` | `.uhd-kanban/`(config.json · profiles.json)과 `kanban/` 을 만든다. `--id-start` 는 첫 카드 번호이고 config.json 의 `ids.start` 에 적는다(없으면 1. 옛 보드의 카드 번호가 문서에 남아 있는 새 보드에서 그 번호와 겹치지 않게 쓴다). `--locale` 이 없으면 그때의 환경 변수(`LC_ALL` → `LC_MESSAGES` → `LANG` 중 처음 비지 않은 값. `ko` 로 시작하면 `ko`, 아니면 `en`)로 정해 config.json 에 적는다. 이미 있거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있거나(그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다), 홈 디렉터리이거나, git worktree 안이고 주 worktree 에 보드가 있으면 바꾸지 않고 종료 코드 1 |
-| `uk migrate [--dry-run]` | 0.4.0 까지 만든 보드의 코멘트 kind 를 영어 id 로 바꾸고 config.json 에 `"locale": "ko"` 를 넣는다. 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다 |
+| `uk migrate [--dry-run]` | 옛 보드를 지금 형식(형식 2)으로 바꾼다. 0.4.0 까지 만든 보드의 코멘트 kind 를 영어 id 로 바꾸고 config.json 에 `"locale": "ko"` 를 넣는다. `.uhd-kanban/profiles.json` 을 `.uhd-kanban/profiles.v2.json` 으로 옮기고 config.json 에 `"format": 2` 를 적는다. 그 표에 `services` 가 없으면 `templates/profiles.json` 의 `services` 를 더한다. 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다 |
 | `uk locale` | 이 디렉터리에서 쓸 출력 언어(`ko` · `en`)를 낸다 |
 | `uk check` | config.json · profiles.json 과 모든 카드를 검증한다. 파일은 바꾸지 않는다. `planned` 인데 `run.status` 열의 소속 카드가 있는 milestone 과, `active` 인데 소속 카드가 모두 끝난 milestone 을 stderr 로 알린다. 이 보드가 홈 디렉터리이거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있으면(`lib/root.mjs` 의 `overlappingBoards`. 그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다) 그것도 stderr 로 알린다. 두 알림 모두 종료 코드를 바꾸지 않는다 |
 | `uk new --type <type> --title <제목> [--status <status>] [--priority medium] [--tags a,b] [--depends k1,k2] [--collection k1] [--body-file <경로>] [자리]` | 카드를 만든다. `--status` 가 없으면 `initial` 의 열에 둔다 |
