@@ -31,6 +31,7 @@ const COMMANDS = {
   'message-log': 'message-log.mjs',
   migrate: 'migrate.mjs',
   locale: 'locale.mjs',
+  skill: 'skill.mjs',
 }
 
 // 제목 · 코멘트 · 파일 이름은 다른 사람이 만든 카드 파일에서 온다. 명령마다 console 을 따로 부르므로 모든 출력이 지나는 write 에서 제어 문자를 뺀다.

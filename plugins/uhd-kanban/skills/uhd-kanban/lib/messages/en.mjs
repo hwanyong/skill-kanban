@@ -311,6 +311,18 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'recover.resumed': ({ why }) => `resumed (${why})`,
   'recover.summary': ({ total, live, pending, done, unknown, resumed, waiting, failed }) => `${count(total, 'card')} · running ${live} · restarting ${pending} · finished ${done} · unknown state ${unknown} · resumed ${resumed} · waiting for a slot ${waiting} · cannot resume ${failed}`,
   'recover.summaryDry': ({ total, live, pending, done, unknown, resumed, waiting, failed }) => `${count(total, 'card')} · running ${live} · restarting ${pending} · finished ${done} · unknown state ${unknown} · would resume ${resumed} · waiting for a slot ${waiting} · cannot resume ${failed}`,
+  // skill.mjs
+  'skill.target': ({ target }) => `Only antigravity is supported as target: ${target}`,
+  'skill.scope': ({ value, scopes }) => `scope must be one of ${scopes.join(', ')}: ${value}`,
+  'skill.scopeAndDir': 'Cannot pass both --scope and --dir',
+  'skill.badFrom': ({ name }) => `Invalid --from name (cannot be user, main, k<id>, or contain whitespace, commas, =, [ or ]): ${name}`,
+  'skill.locale': ({ value, locales }) => `locale must be one of ${locales.join(', ')}: ${value}`,
+  'skill.unmanaged': ({ path }) => `Refusing to overwrite or remove unmanaged file not created by uhd-kanban skill: ${path}`,
+  'skill.notInstalled': ({ path }) => `No uhd-kanban skill installed at ${path}`,
+  'skill.installed': ({ path, from, locale }) => `Installed Antigravity skill at ${path} (--from ${from}, locale=${locale})`,
+  'skill.updated': ({ path, from, locale }) => `Updated Antigravity skill at ${path} (--from ${from}, locale=${locale})`,
+  'skill.removed': ({ path }) => `Removed Antigravity skill from ${path}`,
+
   // bin/uhd-kanban.mjs
   'bin.unknown': ({ name }) => `Unknown command: ${name}`,
   'usage': ({ unlimited }) => `Usage: uhd-kanban <command> [arguments]
@@ -335,6 +347,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
   migrate [--dry-run]   converts an old board to the current format: profiles.json → profiles.v2.json and format in config.json; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
   locale                prints the output language (ko · en) used in this directory
+  skill antigravity [--scope global|project] [--dir <path>] [--from <name>] [--locale ko|en] [--remove]   install, update, or remove the Antigravity uhd-kanban skill
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)
   --help · -h           on any command, prints this usage and changes nothing. Flags and arguments a command does not take are refused before it runs (exit code 2)`,
 }
