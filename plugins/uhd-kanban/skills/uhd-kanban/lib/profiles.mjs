@@ -14,7 +14,7 @@ import { hasTriggerLine, bareBodyKeywordLines } from './ultracode.mjs'
 import { ProjectError } from './errors.mjs'
 import { hasServices } from './format.mjs'
 import { ID } from './ids.mjs'
-import { SERVICE_EXECUTORS, SERVICE_TAG } from './services.mjs'
+import { PROVIDER_SERVICES, SERVICE_EXECUTORS, SERVICE_TAG } from './services.mjs'
 
 const MODEL_TAG = 'model:'
 const EFFORT_TAG = 'effort:'
@@ -29,13 +29,20 @@ const isLevelList = (list) => Array.isArray(list) && list.every((level) => typeo
 // services: 서비스 이름(lib/services.mjs 의 SERVICE_EXECUTORS) → { models: { <프로필>: <그 서비스에 넘길 모델 값> }, effort: [<그 서비스가 받는 effort 값>] }.
 // 프로필 이름은 models 와 같은 규칙이다. 모델 값 · effort 값은 실행기가 바꾸지 않고 서비스에 넘기므로 여기서 맞는 값만 둔다.
 // effort 가 빈 배열이면 그 서비스의 카드는 effort: 태그를 쓰지 못한다(gemini 는 effort 플래그가 없다).
+// services.<이름>.models.<프로필> 의 값: { model, provider }. model 은 그 서비스에 넘길 모델 값이고, provider 는 PROVIDER_SERVICES 의 서비스만 적는다(없어도 된다).
+// provider id 는 TOML bare key 글자(영문자 · 숫자 · _ · -)다. pbridge 가 그 밖의 id 를 종료 코드 2 로 거절하므로(docs/executor-contract.md 7절) 보드를 읽을 때 먼저 알린다.
+const SERVICE_MODEL_KEYS = ['model', 'provider']
+const PROVIDER_ID = /^[A-Za-z0-9_-]+$/
+const isServiceModel = (value) => isObject(value) && Object.keys(value).every((key) => SERVICE_MODEL_KEYS.includes(key)) && typeof value.model == 'string' && value.model != '' && (value.provider === undefined || (typeof value.provider == 'string' && PROVIDER_ID.test(value.provider)))
+
 const serviceProblems = (services, format) => {
   if (services === undefined) return []
   if (!hasServices(format)) return [t('profiles.servicesFormat', { format })]
   if (!isObject(services)) return [t('profiles.services')]
   return Object.entries(services).flatMap(([name, table]) => [
     ...(Object.hasOwn(SERVICE_EXECUTORS, name) ? [] : [t('profiles.serviceName', { name, known: Object.keys(SERVICE_EXECUTORS) })]),
-    ...(isObject(table?.models) && Object.entries(table.models).every(([profile, value]) => ID.test(profile) && typeof value == 'string' && value != '') ? [] : [t('profiles.serviceModels', { name })]),
+    ...(isObject(table?.models) && Object.entries(table.models).every(([profile, value]) => ID.test(profile) && isServiceModel(value)) ? [] : [t('profiles.serviceModels', { name })]),
+    ...Object.entries(isObject(table?.models) ? table.models : {}).filter(([, value]) => value?.provider !== undefined && !PROVIDER_SERVICES.includes(name)).map(([profile]) => t('profiles.serviceProvider', { name, profile, services: PROVIDER_SERVICES })),
     ...(isLevelList(table?.effort) ? [] : [t('profiles.serviceEffort', { name })]),
   ])
 }
@@ -112,9 +119,11 @@ const serviceSpec = (card, project, service) => {
   const table = serviceTable(project.profiles, service)
   const [profileName = null] = tagValues(card.data.tags, MODEL_TAG)
   const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
-  const model = profileName == null ? null : table.models[profileName]
-  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
-  return { service, ultracode: false, model, effort, label, settings: null }
+  const entry = profileName == null ? null : table.models[profileName]
+  const model = entry?.model ?? null
+  const provider = entry?.provider ?? null
+  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''}${provider ? ` provider=${provider}` : ''} effort=${effort ?? t('run.default')}`
+  return { service, ultracode: false, model, provider, effort, label, settings: null }
 }
 
 export const runSpec = (card, project) => {
