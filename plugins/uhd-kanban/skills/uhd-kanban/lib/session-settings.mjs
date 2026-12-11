@@ -1,5 +1,5 @@
 // run · recover 가 카드 세션에 넘기는 `--settings` 값을 만든다.
-// 값은 두 곳에서 온다. ① settings 파일: 카드의 model: 프로필에 settings 가 있으면 그것(profiles.json), 없으면 config.json 의 run.settings.
+// 값은 두 곳에서 온다. ① settings 파일: 카드의 model: 프로필에 settings 가 있으면 그것(프로필 표), 없으면 config.json 의 run.settings.
 // ② config.json 의 run.env. 파일의 env 위에 run.env 를 덮어 JSON 하나로 합친다.
 // `--settings` 는 값을 하나만 받는 옵션이라 두 번 주면 마지막 값만 남는다(2.1.331 실행 파일의 `.option("--settings <file-or-json>", …)`). 그래서 합친다.
 // 합친 JSON 은 인자로 넘기지 않고 SNAPSHOT_DIR 아래 파일(권한 0600)로 써서 그 경로를 넘긴다. 토큰이 든 JSON 을 인자로 넘기면
@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path'
 import { claudeConfigDir } from './agents.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
+import { profilesName } from './profiles.mjs'
 import { runEnv } from './project.mjs'
 
 const SETTINGS_FLAG = '--settings'
@@ -76,10 +77,10 @@ const loadedEnv = (path) => {
 const gatewayNames = (env) => Object.keys(env).filter((name) => GATEWAY_NAME.test(name) && env[name] != null && env[name] != '')
 
 // uk 를 실행한 셸(메인 세션의 Bash 도구)에 gateway 가 있는데 카드 세션이 읽을 settings 어디에도 없으면 띄우지 않는다.
-const assertGateway = (shellEnv, envs, root) => {
+const assertGateway = (shellEnv, envs, project) => {
   const shell = gatewayNames(shellEnv)
   if (shell.length == 0 || envs.some((env) => gatewayNames(env).length > 0)) return
-  throw new ProjectError(t('settings.gatewayMissing', { names: shell, files: loadedSettingsFiles(root) }))
+  throw new ProjectError(t('settings.gatewayMissing', { names: shell, files: loadedSettingsFiles(project.root), profiles: profilesName(project) }))
 }
 
 // 카드 하나의 settings. spec 은 profiles.mjs 의 runSpec 값이고 shellEnv 는 gateway 를 비교할 셸 환경이다.
@@ -89,7 +90,7 @@ export const sessionSettings = (project, spec, shellEnv = process.env) => {
   const source = spec.settings ?? project.config.run.settings ?? null
   const base = source == null ? {} : readSettingsFile(settingsPath(project.root, source))
   const env = { ...(base.env ?? {}), ...runEnv(project.config) }
-  assertGateway(shellEnv, [env, ...loadedSettingsFiles(project.root).map(loadedEnv)], project.root)
+  assertGateway(shellEnv, [env, ...loadedSettingsFiles(project.root).map(loadedEnv)], project)
   const settings = Object.keys(env).length == 0 ? base : { ...base, env }
   if (Object.keys(settings).length == 0) return { source, args: [], json: null }
   const json = JSON.stringify(settings)

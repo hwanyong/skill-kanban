@@ -1,6 +1,6 @@
 // 카드 본문을 프롬프트로 `claude --bg` 세션을 띄우고, 카드를 run.status 열로 옮기고, session 에 세션 id 를 적는다.
 // 카드 세션이 보고할 이름은 lib/main.mjs 의 reportName 이다. 등록된 메인 세션이 부르면 역할 이름 main 이다.
-// 모델 · effort 는 카드의 model: · effort: 태그를 profiles.json 으로 바꾼 값이다. 태그가 없으면 claude 의 기본값이다. 세션 이름은 k<id> 다.
+// 모델 · effort 는 카드의 model: · effort: 태그를 프로필 표(profiles.v2.json, 형식 1 보드는 profiles.json)로 바꾼 값이다. 태그가 없으면 claude 의 기본값이다. 세션 이름은 k<id> 다.
 // 프로필의 settings 나 config.json 의 run.settings 가 가리키는 settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs 의 sessionSettings).
 // [assign] 코멘트에 model · effort 와 함께 그 settings 파일 경로를 적는다.
 // uhd-kanban run <k id> [--dry-run] [--force]   --force 는 의존성 검사를 건너뛴다.
@@ -29,7 +29,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   const force = flags.force == true
   return editBoard(async ({ project, board }) => {
     const card = findCard(board, id)
-    const spec = runSpec(card, project.profiles)
+    const spec = runSpec(card, project)
     const settings = sessionSettings(project, spec)
     const status = project.config.run.status
     const blocking = card.status == status ? [] : checkMove(project, board, card, status, { force })

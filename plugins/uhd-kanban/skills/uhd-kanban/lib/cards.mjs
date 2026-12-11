@@ -99,7 +99,7 @@ export const writeCard = (path, data, body) => {
 
 // 쓰기 전에 태그 규칙을 본다. readBoard 가 다음에 위반으로 보고할 카드를 쓰지 않는다.
 export const assertTags = (project, data, body) => {
-  const problems = tagProblems(data, parseComments(body).main, project.profiles)
+  const problems = tagProblems(data, parseComments(body).main, project)
   if (problems.length > 0) throw new ProjectError(t('cards.badTags', { id: data.id, problems }))
 }
 

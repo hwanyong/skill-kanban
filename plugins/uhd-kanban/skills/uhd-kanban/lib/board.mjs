@@ -47,7 +47,7 @@ const checkData = (project, data, card, column, problems) => {
   if (data.collection != null && (!Array.isArray(data.collection) || data.collection.some((id) => !Number.isInteger(id)))) add(t('card.collection'))
   historyProblems(project, data, column).forEach(add)
   commentProblems(card.body, project.config.comments.kinds).forEach(add)
-  if (data.tags == null || isTagList(data.tags)) tagProblems(data, parseComments(card.body).main, project.profiles).forEach(add)
+  if (data.tags == null || isTagList(data.tags)) tagProblems(data, parseComments(card.body).main, project).forEach(add)
 }
 
 const readCard = (project, path, relPath, name, column, problems) => {

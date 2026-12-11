@@ -40,7 +40,7 @@ const movable = (project, board, card, status) => {
 // 프로필이나 settings 가 틀린 카드는 그 카드 하나의 실패로 보고 다음 카드로 넘어가려고 오류 문구를 돌려준다.
 const specOf = (project, card) => {
   try {
-    const spec = runSpec(card, project.profiles)
+    const spec = runSpec(card, project)
     return { spec, settings: sessionSettings(project, spec) }
   } catch (error) {
     if (!(error instanceof ProjectError)) throw error

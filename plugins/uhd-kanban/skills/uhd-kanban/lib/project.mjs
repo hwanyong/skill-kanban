@@ -1,6 +1,6 @@
 // 프로젝트 루트를 찾고 `.uhd-kanban/config.json` 을 읽어 검증한다. 루트를 찾는 규칙은 root.mjs 가 갖는다.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCALES, configLocale, kindText, t } from './i18n.mjs'
 import { NoProjectError, ProjectError } from './errors.mjs'
@@ -12,6 +12,15 @@ import { BOARD_DIR, SETTINGS_DIR, configFile, findCallerRootOrNull, profilesFile
 // order.width(파일 이름의 순서 번호 자릿수)의 범위.
 const MIN_ORDER_WIDTH = 3
 const MAX_ORDER_WIDTH = 8
+
+// 보드 형식의 판. config.json 의 format 이고, 없으면 LEGACY_FORMAT 이다(이 키보다 먼저 만든 보드).
+// 형식 2 의 프로필 표는 profiles.v2.json 이다(root.mjs 의 profilesFile). 이름을 바꾼 것은 0.23.1 까지의 uk 가 형식 2 보드에서 명시적으로 실패하게 하려는 것이다.
+// 그 판들은 config.json 의 모르는 키를 검사하지 않아 format 만으로는 거부하지 않고, service: 태그를 무시한 채 claude 로 띄운다.
+// profiles.json 이 없으면 그 판의 loadProject 가 project.badJson 으로 끝난다. guard 는 config.json 만 보므로(findRoot) 그 판에서도 동작한다.
+// 옛 보드를 형식 2 로 바꾸는 것은 uk migrate 다. 형식 1 보드는 지금처럼 읽는다.
+export const BOARD_FORMAT = 2
+export const LEGACY_FORMAT = 1
+export const boardFormat = (config) => config.format ?? LEGACY_FORMAT
 
 // monitor.interval_seconds 의 하한. 갱신마다 `claude agents --json` 과 node 프로세스가 하나씩 돈다.
 const MIN_MONITOR_SECONDS = 10
@@ -166,6 +175,9 @@ const kindProblems = (kinds) => {
 // 문제를 하나씩 멈추지 않고 모두 모아 한 번에 알린다.
 export const validateConfig = (config) => {
   const problems = []
+  const format = config?.format
+  if (format !== undefined && (!Number.isInteger(format) || format < LEGACY_FORMAT)) problems.push(t('config.format', { value: JSON.stringify(format) }))
+  else if (format > BOARD_FORMAT) problems.push(t('config.formatNewer', { value: format, supported: BOARD_FORMAT }))
   const columns = Array.isArray(config?.columns) ? config.columns : []
   if (columns.length == 0) problems.push(t('config.columnsEmpty'))
   const dirs = new Set()
@@ -221,14 +233,22 @@ export const loadProject = (cwd = process.cwd()) => {
   const config = readJson(configPath)
   const problems = validateConfig(config)
   if (problems.length > 0) throw new ProjectError(t('project.invalid', { path: configPath, problems }))
-  const profilesPath = profilesFile(root)
+  const format = boardFormat(config)
+  // 형식 2 보드에 profiles.json 이 남아 있으면 0.23.1 까지의 uk 가 그 파일로 보드를 읽는다(BOARD_FORMAT 주석).
+  const legacyProfiles = profilesFile(root, LEGACY_FORMAT)
+  if (format != LEGACY_FORMAT && existsSync(legacyProfiles)) throw new ProjectError(t('project.legacyProfiles', { path: legacyProfiles, format, current: profilesFile(root, format) }))
+  const profilesPath = profilesFile(root, format)
+  // migrate 는 프로필 표를 옮긴 뒤 config.json 에 format 을 적는다. 그 사이에 끊기면 형식 1 인데 profiles.v2.json 만 있다.
+  if (!existsSync(profilesPath) && existsSync(profilesFile(root, BOARD_FORMAT))) throw new ProjectError(t('project.migrateUnfinished', { path: profilesFile(root, BOARD_FORMAT) }))
   const profiles = readJson(profilesPath)
   const profileProblems = validateProfiles(profiles)
   if (profileProblems.length > 0) throw new ProjectError(t('project.invalid', { path: profilesPath, problems: profileProblems }))
   return {
     root,
     config,
+    format,
     profiles,
+    profilesPath,
     locale: configLocale(config),
     boardPath: join(root, BOARD_DIR),
     settingsPath: join(root, SETTINGS_DIR),

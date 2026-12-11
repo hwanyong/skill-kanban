@@ -8,6 +8,8 @@ export default {
   'project.noRoot': ({ cwd, settings }) => `${cwd} 위에 ${settings}/config.json 이 없다. 프로젝트 루트에서 uhd-kanban init 을 실행한다`,
   'project.badJson': ({ path, message }) => `${path} 를 JSON 으로 읽을 수 없다: ${message}`,
   'project.invalid': ({ path, problems }) => `${path} 가 규칙에 맞지 않는다:${list(problems)}`,
+  'project.migrateUnfinished': ({ path }) => `${path} 가 있는데 config.json 에 format 이 없다. uk migrate 가 끝나지 않았다. uk migrate 를 다시 실행한다`,
+  'project.legacyProfiles': ({ path, format, current }) => `${path} 가 있다. 형식 ${format} 보드의 프로필 표는 ${current} 이고 이 파일을 두지 않는다. 이 파일이 있으면 0.23.1 까지의 uk 가 보드를 읽어 service: 태그를 무시하고 claude 로 띄운다. 내용이 ${current} 에 있는지 확인한 뒤 이 파일을 지운다`,
   'config.columnsEmpty': 'columns 가 비었거나 배열이 아니다',
   'config.columnDir': ({ at, dir }) => `${at}.dir 는 <숫자>-<영소문자> 형식이다: ${dir}`,
   'config.columnStatus': ({ at, status }) => `${at}.status 는 영소문자 · 숫자 · - 로 쓴다: ${status}`,
@@ -18,6 +20,8 @@ export default {
   'config.orderWidth': ({ min, max, value }) => `order.width 는 ${min} ~ ${max} 의 정수다: ${value}`,
   'config.orderStep': ({ value }) => `order.step 은 1 이상의 정수다: ${value}`,
   'config.idStart': ({ value }) => `ids 는 { "start": <1 이상의 정수> } 다. 없으면 첫 카드 번호가 1 이다: ${value}`,
+  'config.format': ({ value }) => `format 은 1 이상의 정수다. 없으면 1 이다: ${value}`,
+  'config.formatNewer': ({ value, supported }) => `이 보드는 형식 ${value} 이고 이 uhd-kanban 은 형식 ${supported} 까지 읽는다. uhd-kanban 을 새 판으로 올린다`,
   'config.statusList': ({ key }) => `${key} 는 status 이름 배열이다`,
   'config.unknownStatus': ({ key, status }) => `${key} 의 ${status} 는 columns 에 없는 status 다`,
   'config.abandonedResolved': ({ status }) => `dependencies.abandoned 의 ${status} 가 dependencies.resolved 에도 있다`,
@@ -86,15 +90,15 @@ export default {
   'profiles.settings': ({ name }) => `models.${name}.settings 는 Claude Code settings 파일 경로(빈 문자열이 아닌 문자열)다`,
   'profiles.effort': ({ key }) => `effort.${key} 는 effort 값 배열이다`,
   'tags.modelCount': ({ count }) => `model: 태그가 ${count}개다`,
-  'tags.modelUnknown': ({ name, known }) => `model:${name} 은 profiles.json 의 models 에 없다(있는 것: ${known.join(', ')})`,
+  'tags.modelUnknown': ({ name, known, file }) => `model:${name} 은 ${file} 의 models 에 없다(있는 것: ${known.join(', ')})`,
   'tags.effortCount': ({ count }) => `effort: 태그가 ${count}개다`,
-  'tags.effortUnknown': ({ level }) => `effort:${level} 은 profiles.json 의 effort.cli 에 없다`,
+  'tags.effortUnknown': ({ level, file }) => `effort:${level} 은 ${file} 의 effort.cli 에 없다`,
   'tags.ultracodeNoLine': 'ultracode 태그가 있는데 본문 첫 줄이 ultracode 가 아니다',
   'tags.ultracodeNoTag': '본문 첫 줄이 ultracode 인데 ultracode 태그가 없다',
   'tags.bareKeyword': ({ line }) => `본문 ${line}번째 줄의 ultracode 가 감싸지 않았다. 트리거가 아니면 백틱 · [ ] · 따옴표로 감싼다`,
-  'run.profileNoCli': ({ profile }) => `model:${profile} 은 claude CLI 로 띄우지 않는 프로필이다(profiles.json 의 cli 가 null)`,
+  'run.profileNoCli': ({ profile, file }) => `model:${profile} 은 claude CLI 로 띄우지 않는 프로필이다(${file} 의 cli 가 null)`,
   'run.ultracodeNoModel': ({ id }) => `k${id} 는 ultracode 카드인데 model: 태그가 없다. ultracode 는 모델마다 확인한 값이므로 uhd-kanban set k${id} --add-tag model:<프로필> 로 단다`,
-  'run.ultracodeUnverified': ({ profile, cli, value }) => `model:${profile}(${cli}) 에서 ultracode 가 걸리는지 확인하지 않았다(profiles.json 의 ultracode 가 ${value}). 확인한 뒤 true 로 고친다`,
+  'run.ultracodeUnverified': ({ profile, cli, value, file }) => `model:${profile}(${cli}) 에서 ultracode 가 걸리는지 확인하지 않았다(${file} 의 ultracode 가 ${value}). 확인한 뒤 true 로 고친다`,
   'run.default': '기본값',
   // board.mjs
   'card.idMismatch': ({ value, id }) => `frontmatter id ${value} 가 파일 이름의 k${id} 와 다르다`,
@@ -136,7 +140,7 @@ export default {
   'settings.unreadable': ({ path, code }) => `카드 세션에 넘길 settings 파일을 읽지 못했다(${code}): ${path}`,
   'settings.invalidJson': ({ path, message }) => `카드 세션에 넘길 settings 파일이 JSON 이 아니다(${message}): ${path}`,
   'settings.shape': ({ path }) => `카드 세션에 넘길 settings 파일은 JSON 객체이고 env 는 객체다: ${path}`,
-  'settings.gatewayMissing': ({ names, files }) => `이 셸에 LLM gateway 변수 ${names.join(' · ')} 가 있는데 카드 세션이 읽을 settings 어디에도 gateway 가 없다. 띄우면 Claude Code 가 모델 요청 전에 세션을 끝낸다(daemon.log 의 「No LLM gateway」). 메인 세션과 같은 settings 파일 경로를 .uhd-kanban/config.json 의 run.settings(보드 전체)나 .uhd-kanban/profiles.json 의 models.<프로필>.settings(그 model: 태그의 카드)에 적는다. 본 곳: --settings 값 · ${files.join(' · ')}`,
+  'settings.gatewayMissing': ({ names, files, profiles }) => `이 셸에 LLM gateway 변수 ${names.join(' · ')} 가 있는데 카드 세션이 읽을 settings 어디에도 gateway 가 없다. 띄우면 Claude Code 가 모델 요청 전에 세션을 끝낸다(daemon.log 의 「No LLM gateway」). 메인 세션과 같은 settings 파일 경로를 .uhd-kanban/config.json 의 run.settings(보드 전체)나 ${profiles} 의 models.<프로필>.settings(그 model: 태그의 카드)에 적는다. 본 곳: --settings 값 · ${files.join(' · ')}`,
   'sessions.launchFailed': ({ status, output }) => `claude --bg 가 세션을 띄우지 못했다(종료 코드 ${status}):\n${output}`,
   'sessions.stopFailed': ({ shortId, status, output }) => `claude stop ${shortId} 가 종료 코드 ${status} 로 끝났다:\n${output}`,
   // prompt.mjs. 카드 세션이 읽는 글이다. 첫 문장 「이 작업은 uhd-kanban 카드 k<id> 다」는 delegate 스킬의 description 이 카드 세션을 가르는 문장이라 바꾸지 않는다.
@@ -181,6 +185,9 @@ export default {
   'inbox.noName': '이 세션의 이름을 claude agents --json 에서 찾지 못했다. inbox <이름> 으로 준다',
   'inbox.boardProblems': ({ count }) => `보드에 규칙 위반 ${count}건이 있다. uhd-kanban check 로 확인한다`,
   'inbox.answered': '답함',
+  'inbox.turn': ({ name, count }) => `보드에서 ${name} 앞으로 온 새 코멘트 ${count}개(uk inbox ${name} --turn)`,
+  'inbox.turnNoSession': ({ value }) => `--turn 은 환경 변수 UK_SESSION_ID(실행기가 넣는 session id, UUID)가 있어야 한다: ${JSON.stringify(value)}`,
+  'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn 은 카드 세션 이름 k<id> 를 받고 --all · --json 과 함께 쓰지 않는다',
   'inbox.summary': ({ name, count }) => `${name} 앞으로 온 답하지 않은 코멘트 ${count}개`,
   'inbox.summaryAll': ({ name, count }) => `${name} 앞으로 온 코멘트 ${count}개`,
   'main.none': '메인 세션이 등록되지 않았다. 메인 세션에서 uhd-kanban main --set 을 실행한다',
@@ -196,6 +203,10 @@ export default {
   'migrate.config': ({ before, after, locale }) => `config.json: locale ${locale} · comments.kinds ${before.join(', ')} → ${after.join(', ')}`,
   'migrate.summary': ({ cards, total, headers, config }) => `카드 ${total}개 중 ${cards}개의 머리 줄 ${headers}줄을 바꿨다 · config.json ${config ? '바꿨다' : '그대로다'}`,
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) 카드 ${total}개 중 ${cards}개의 머리 줄 ${headers}줄을 바꾼다 · config.json ${config ? '바꾼다' : '그대로다'}`,
+  'migrate.format': ({ from, to, profiles, next }) => `형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮겼다`,
+  'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) 형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮긴다`,
+  'migrate.profilesBoth': ({ from, to }) => `${from} 와 ${to} 가 둘 다 있어 어느 것이 프로필 표인지 정할 수 없다. 아무것도 바꾸지 않았다. 쓰지 않는 쪽을 지운 뒤 다시 실행한다`,
+  'migrate.profilesMissing': ({ from, to }) => `${from} 도 ${to} 도 없다. 아무것도 바꾸지 않았다`,
   'args.priority': ({ values }) => `--priority 는 ${values.join(' · ')} 중 하나다`,
   'note.renumbered': ({ count }) => `(열을 다시 매김: ${count}개)`,
   'note.forced': ({ ids }) => `(--force: ${ids.join(', ')} 미완료)`,
@@ -274,7 +285,8 @@ export default {
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
   comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
-  inbox [<이름>] [--all] [--kind a,b]
+  inbox [<이름>] [--all] [--kind a,b] [--json]
+  inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. UK_SESSION_ID 세션에 넘기지 않은 코멘트를 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. 이름이 없으면 이 세션
   run <k id> [--dry-run] [--force]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지
   recover [<k id>…] [--dry-run] [--force]   세션이 멈춘 카드를 claude --bg --resume 으로 이어 간다. --force 는 끝난 세션도
@@ -283,7 +295,7 @@ export default {
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
   outbox [--session <id>]   카드 세션이 보낼 메시지를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
-  migrate [--dry-run]   0.4.0 까지 만든 보드의 코멘트 kind 를 영어 id 로 바꾸고 config.json 에 locale 을 넣는다
+  migrate [--dry-run]   옛 보드를 지금 형식으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)
   --help · -h           어느 명령에 붙여도 이 사용법만 내고 아무것도 바꾸지 않는다. 명령이 받지 않는 플래그 · 인자는 실행 전에 거절한다(종료 코드 2)`,

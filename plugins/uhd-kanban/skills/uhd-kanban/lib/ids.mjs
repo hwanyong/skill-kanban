@@ -1,4 +1,4 @@
-// config.json 의 status · type · comments.kinds · archive.dir · 열 dir 의 이름 부분, profiles.json 의 프로필 이름,
+// config.json 의 status · type · comments.kinds · archive.dir · 열 dir 의 이름 부분, 프로필 표(profiles.v2.json · profiles.json)의 프로필 이름,
 // status_history 항목의 status 가 따르는 id 규칙(영소문자 · 숫자 · -, 영소문자로 시작).
 // 사람에게 보이는 설명은 messages/<locale>.mjs 의 config.columnStatus 등이 같은 규칙으로 적는다.
 

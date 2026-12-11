@@ -10,6 +10,8 @@ export default {
   'project.noRoot': ({ cwd, settings }) => `No ${settings}/config.json above ${cwd}. Run uhd-kanban init in the project root`,
   'project.badJson': ({ path, message }) => `Cannot read ${path} as JSON: ${message}`,
   'project.invalid': ({ path, problems }) => `${path} breaks the rules:${list(problems)}`,
+  'project.migrateUnfinished': ({ path }) => `${path} exists but config.json has no format. uk migrate did not finish. Run uk migrate again`,
+  'project.legacyProfiles': ({ path, format, current }) => `${path} exists. The profile table of a format ${format} board is ${current} and this file must not be there. With this file, uk 0.23.1 and earlier reads the board, ignores service: tags and launches claude. Check that its content is in ${current}, then delete this file`,
   'config.columnsEmpty': 'columns is empty or not an array',
   'config.columnDir': ({ at, dir }) => `${at}.dir must be <number>-<lowercase>: ${dir}`,
   'config.columnStatus': ({ at, status }) => `${at}.status must use lowercase letters, digits and -: ${status}`,
@@ -20,6 +22,8 @@ export default {
   'config.orderWidth': ({ min, max, value }) => `order.width must be an integer from ${min} to ${max}: ${value}`,
   'config.orderStep': ({ value }) => `order.step must be an integer of 1 or more: ${value}`,
   'config.idStart': ({ value }) => `ids must be { "start": <integer of 1 or more> }. When absent the first card id is 1: ${value}`,
+  'config.format': ({ value }) => `format must be an integer of 1 or more. Without it the board is format 1: ${value}`,
+  'config.formatNewer': ({ value, supported }) => `This board is format ${value} and this uhd-kanban reads up to format ${supported}. Update uhd-kanban`,
   'config.statusList': ({ key }) => `${key} must be an array of status names`,
   'config.unknownStatus': ({ key, status }) => `${status} in ${key} is not a status in columns`,
   'config.abandonedResolved': ({ status }) => `${status} in dependencies.abandoned is also in dependencies.resolved`,
@@ -88,15 +92,15 @@ export default {
   'profiles.settings': ({ name }) => `models.${name}.settings must be the path of a Claude Code settings file (a non-empty string)`,
   'profiles.effort': ({ key }) => `effort.${key} must be an array of effort values`,
   'tags.modelCount': ({ count }) => `There are ${count} model: tags`,
-  'tags.modelUnknown': ({ name, known }) => `model:${name} is not in models of profiles.json (known: ${known.join(', ')})`,
+  'tags.modelUnknown': ({ name, known, file }) => `model:${name} is not in models of ${file} (known: ${known.join(', ')})`,
   'tags.effortCount': ({ count }) => `There are ${count} effort: tags`,
-  'tags.effortUnknown': ({ level }) => `effort:${level} is not in effort.cli of profiles.json`,
+  'tags.effortUnknown': ({ level, file }) => `effort:${level} is not in effort.cli of ${file}`,
   'tags.ultracodeNoLine': 'The card has the ultracode tag but the first body line is not ultracode',
   'tags.ultracodeNoTag': 'The first body line is ultracode but the card lacks the ultracode tag',
   'tags.bareKeyword': ({ line }) => `The ultracode on body line ${line} is not wrapped. Unless it is the trigger, wrap it in backticks, [ ] or quotes`,
-  'run.profileNoCli': ({ profile }) => `model:${profile} is a profile that the claude CLI does not launch (cli is null in profiles.json)`,
+  'run.profileNoCli': ({ profile, file }) => `model:${profile} is a profile that the claude CLI does not launch (cli is null in ${file})`,
   'run.ultracodeNoModel': ({ id }) => `k${id} is an ultracode card without a model: tag. ultracode was verified per model, so add one with uhd-kanban set k${id} --add-tag model:<profile>`,
-  'run.ultracodeUnverified': ({ profile, cli, value }) => `ultracode is not verified for model:${profile} (${cli}) (ultracode is ${value} in profiles.json). Verify it, then set it to true`,
+  'run.ultracodeUnverified': ({ profile, cli, value, file }) => `ultracode is not verified for model:${profile} (${cli}) (ultracode is ${value} in ${file}). Verify it, then set it to true`,
   'run.default': 'default',
   // board.mjs
   'card.idMismatch': ({ value, id }) => `frontmatter id ${value} differs from k${id} in the file name`,
@@ -138,7 +142,7 @@ export default {
   'settings.unreadable': ({ path, code }) => `Cannot read the settings file for card sessions (${code}): ${path}`,
   'settings.invalidJson': ({ path, message }) => `The settings file for card sessions is not JSON (${message}): ${path}`,
   'settings.shape': ({ path }) => `The settings file for card sessions must be a JSON object, and its env an object: ${path}`,
-  'settings.gatewayMissing': ({ names, files }) => `This shell has the LLM gateway variable ${names.join(', ')}, but no settings the card session reads has a gateway. Claude Code would end the session before any model request ("No LLM gateway" in daemon.log). Put the path of the main session's settings file in run.settings of .uhd-kanban/config.json (whole board) or in models.<profile>.settings of .uhd-kanban/profiles.json (cards with that model: tag). Looked at: the --settings value, ${files.join(', ')}`,
+  'settings.gatewayMissing': ({ names, files, profiles }) => `This shell has the LLM gateway variable ${names.join(', ')}, but no settings the card session reads has a gateway. Claude Code would end the session before any model request ("No LLM gateway" in daemon.log). Put the path of the main session's settings file in run.settings of .uhd-kanban/config.json (whole board) or in models.<profile>.settings of ${profiles} (cards with that model: tag). Looked at: the --settings value, ${files.join(', ')}`,
   'sessions.launchFailed': ({ status, output }) => `claude --bg did not start a session (exit code ${status}):\n${output}`,
   'sessions.stopFailed': ({ shortId, status, output }) => `claude stop ${shortId} exited with code ${status}:\n${output}`,
   // prompt.mjs. Card sessions read this text. The first sentence "This task is uhd-kanban card k<id>." is the sentence the delegate skill description uses to tell card sessions apart, so keep it as is.
@@ -182,6 +186,9 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'comment.noteNoMain': 'no main session is registered. Run uhd-kanban main --set in the main session',
   'inbox.noName': 'The name of this session was not found in claude agents --json. Give it as inbox <name>',
   'inbox.boardProblems': ({ count: n }) => `The board has ${count(n, 'rule violation')}. Run uhd-kanban check to see them`,
+  'inbox.turn': ({ name, count: n }) => `${count(n, 'new comment')} for ${name} on the board (uk inbox ${name} --turn)`,
+  'inbox.turnNoSession': ({ value }) => `--turn needs the environment variable UK_SESSION_ID (the session id the executor sets, a UUID): ${JSON.stringify(value)}`,
+  'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn takes the card session name k<id> and is not used with --all or --json',
   'inbox.answered': 'answered',
   'inbox.summary': ({ name, count: n }) => `${count(n, 'unanswered comment')} addressed to ${name}`,
   'inbox.summaryAll': ({ name, count: n }) => `${count(n, 'comment')} addressed to ${name}`,
@@ -198,6 +205,10 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'migrate.config': ({ before, after, locale }) => `config.json: locale ${locale} · comments.kinds ${before.join(', ')} → ${after.join(', ')}`,
   'migrate.summary': ({ cards, total, headers, config }) => `Changed ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'changed' : 'unchanged'}`,
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) Would change ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'would change' : 'unchanged'}`,
+  'migrate.format': ({ from, to, profiles, next }) => `Format ${from} → ${to}: moved ${profiles} to ${next}`,
+  'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) Format ${from} → ${to}: would move ${profiles} to ${next}`,
+  'migrate.profilesBoth': ({ from, to }) => `Both ${from} and ${to} exist, so the profile table cannot be chosen. Nothing was changed. Delete the one not in use and run again`,
+  'migrate.profilesMissing': ({ from, to }) => `Neither ${from} nor ${to} exists. Nothing was changed`,
   'args.priority': ({ values }) => `--priority must be one of ${values.join(' · ')}`,
   'note.renumbered': ({ count: n }) => `(column renumbered: ${count(n, 'card')})`,
   'note.forced': ({ ids }) => `(--force: ${ids.join(', ')} not finished)`,
@@ -276,7 +287,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
   comment <k id> --kind <kind> --to <name>[,<name>] [--from <name>] (--text <text> | --text-file <path>)
-  inbox [<name>] [--all] [--kind a,b]
+  inbox [<name>] [--all] [--kind a,b] [--json]
+  inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Prints comments not yet given to the UK_SESSION_ID session. Exit code 4 when the card has left the run.status column and there is nothing to print
   main [--set [<name>]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). Without a name, this session
   run <k id> [--dry-run] [--force]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited)
   recover [<k id>…] [--dry-run] [--force]   resumes stalled card sessions with claude --bg --resume. --force also resumes finished sessions
@@ -285,7 +297,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
   outbox [--session <id>]   takes the messages a card session is to send as a JSON array and deletes them. The board monitor mod calls it
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
-  migrate [--dry-run]   converts comment kinds of a board made with 0.4.0 or earlier to English ids and adds locale to config.json
+  migrate [--dry-run]   converts an old board to the current format: profiles.json → profiles.v2.json and format in config.json; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
   locale                prints the output language (ko · en) used in this directory
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)
   --help · -h           on any command, prints this usage and changes nothing. Flags and arguments a command does not take are refused before it runs (exit code 2)`,
