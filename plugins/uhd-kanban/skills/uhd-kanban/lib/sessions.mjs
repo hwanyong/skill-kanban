@@ -15,6 +15,13 @@ export const currentSessionName = (sessions) => {
 
 export const sessionName = (id) => `k${id}`
 
+// 실행기 카드 세션의 이름. 보드에서 frontmatter session 이 그 세션 id 인 카드의 sessionName 이고, 그런 카드가 없으면 null 이다.
+// Claude Code 카드 세션의 이름을 claude agents --json 에서 찾는 것과 같은 일을 보드로 한다. run · recover 가 session 을 보드 lock 안에서 적으므로 lock 안에서 부른다.
+export const executorSessionName = (board, sessionId) => {
+  const card = board.cards.find((item) => item.data.session == sessionId)
+  return card ? sessionName(card.id) : null
+}
+
 // run · recover 가 띄운 카드 세션의 이름인가. guard 가 카드 세션을 메인 세션과 가른다.
 export const isCardSessionName = (name) => /^k\d+$/.test(name ?? '')
 

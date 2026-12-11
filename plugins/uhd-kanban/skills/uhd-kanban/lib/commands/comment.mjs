@@ -5,7 +5,9 @@
 // Claude Code 카드 세션이 부르면 같은 메시지를 outbox(lib/outbox.mjs)에도 적고, 보드 모니터 mod 의 tool.call 훅이 그 Bash 호출이 끝난 자리에서 꺼내 $.session.send 로 보낸다.
 // 다른 세션이 부르면 그 줄을 읽은 AI 가 SendMessage 도구를 부른다.
 // 실행기가 띄운 카드 세션(service: 태그가 있는 카드, lib/executors/index.mjs 의 callerOf)이 부르면 SendMessage 줄을 내지 않는다. 그 세션은 claude agents --json 목록에 없다.
-// 그 세션은 이름을 claude agents 에서 찾지 못하므로 --from k<id> 를 준다. 메시지를 outbox 에도 적는 것은 config.json 의 run.executor_outbox 가 true 일 때다.
+// 그 세션의 이름은 보드에서 session 이 UK_SESSION_ID 인 카드의 이름(k<id>)이다(lib/sessions.mjs 의 executorSessionName). 메시지를 outbox 에도 적는 것은 config.json 의 run.executor_outbox 가 true 일 때다.
+// 받는 이름이 실행기 카드 세션(session_executor 가 있는 카드의 k<id>)이면 SendMessage 줄 대신 `#` 로 시작하는 안내 줄을 낸다. 그 세션은 claude agents 목록에 없어
+// SendMessage 를 받지 못하고, 코멘트는 그 세션의 턴이 끝날 때 실행기가 실행하는 uk inbox k<id> --turn 으로 받는다.
 // 훅은 Bash 결과에 `SendMessage to=` 로 시작하는 줄이 있을 때만 outbox 를 꺼낸다. 이 줄의 앞머리를 바꾸면 hooks/register.tsx 의 SEND_LINE 도 바꾼다.
 // uhd-kanban comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
 
@@ -21,7 +23,7 @@ import { ProjectError } from '../errors.mjs'
 import { appendOutbox, isSessionId } from '../outbox.mjs'
 import { assertKind, executorOutbox, loadProject } from '../project.mjs'
 import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
-import { currentSessionName, isCardSessionName } from '../sessions.mjs'
+import { currentSessionName, executorSessionName, isCardSessionName, sessionName } from '../sessions.mjs'
 
 const readText = (flags) => {
   const given = ['text', 'text-file'].filter((key) => stringFlag(flags, key) != null)
@@ -46,6 +48,9 @@ const outboxSessionId = (project, caller, sessions) => {
   return sessions != null && isSessionId(caller.sessionId) && isCardSessionName(currentSessionName(sessions)) ? caller.sessionId : null
 }
 
+// name 이 실행기 카드 세션의 이름인가. 그 카드를 실행기로 띄웠으면 frontmatter 에 session_executor 가 있다(lib/assign.mjs 의 assignCard).
+const isExecutorCard = (board, name) => board.cards.some((card) => sessionName(card.id) == name && card.data.session_executor != null)
+
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { kind: VALUE, to: VALUE, from: VALUE, text: VALUE, 'text-file': VALUE }, positional: 1 }
 
@@ -58,13 +63,16 @@ export const run = async ({ positional, flags }) => {
   const text = readText(flags).replace(/\s+$/, '')
   const caller = callerOf()
   const sessions = caller.executor == null ? trySessions() : null
-  const from = stringFlag(flags, 'from') ?? (sessions && roleName(loadProject(), currentSessionName(sessions)))
-  if (from == null) throw new UsageError(t('comment.noFrom'))
-  const badNames = [from, ...given].filter((name) => !isName(name))
+  // 실행기 카드 세션의 이름은 보드에서 찾으므로 editBoard 안에서 정한다. 그 밖에는 여기서 정한다.
+  const named = stringFlag(flags, 'from') ?? (sessions && roleName(loadProject(), currentSessionName(sessions)))
+  if (named == null && caller.executor == null) throw new UsageError(t('comment.noFrom'))
+  const badNames = [...(named == null ? [] : [named]), ...given].filter((name) => !isName(name))
   if (badNames.length > 0) throw new UsageError(t('comment.badNames', { names: badNames }))
   const problems = textProblems(text)
   if (problems.length > 0) throw new ProjectError(t('comment.badText', { problems }))
   return editBoard(async ({ project, board }) => {
+    const from = named ?? executorSessionName(board, caller.sessionId)
+    if (from == null) throw new UsageError(t('comment.noExecutorCard', { sessionId: caller.sessionId }))
     const kind = assertKind(project, flags.kind)
     const to = recipientsOf(project, { kind, from, to: given })
     const card = findCard(board, id)
@@ -73,7 +81,9 @@ export const run = async ({ positional, flags }) => {
     console.log(`k${id} c${n} ${relative(project.root, card.path)}`)
     const known = new Set((sessions ?? []).map((session) => session.name))
     const summary = `k${id} c${n} [${kind}] ${text.split('\n')[0]}`
-    const messages = to.filter((name) => name != USER).map((name) => {
+    const executorNames = to.filter((name) => isExecutorCard(board, name))
+    if (caller.executor == null) executorNames.forEach((name) => console.log(`# ${t('comment.executorRecipient', { name })}`))
+    const messages = to.filter((name) => name != USER && !executorNames.includes(name)).map((name) => {
       const target = resolveName(project, name)
       // 실행기 카드 세션은 claude agents 목록을 읽지 않으므로 받는 이름을 대조하지 않는다.
       const note = target == null ? ` # ${t('comment.noteNoMain')}` : caller.executor != null ? '' : sessions == null ? ` # ${t('comment.noteNoSessions')}` : known.has(target) ? '' : ` # ${t('comment.noteUnknown')}`
