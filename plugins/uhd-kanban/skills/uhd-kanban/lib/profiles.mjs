@@ -74,8 +74,10 @@ const tagValues = (tags, prefix) => (tags ?? []).filter((tag) => tag.startsWith(
 export const serviceOf = (card) => tagValues(card.data.tags, SERVICE_TAG)[0] ?? null
 
 // model: · effort: 태그를 대조할 표. Claude Code 카드는 models · effort.cli 이고, 서비스 카드는 services.<이름> 이다.
-// models 의 값은 모델 값(없으면 그 프로필로 띄우지 않는다), where 는 메시지에 적는 표의 위치다.
-const claudeTable = (profiles) => ({ models: Object.fromEntries(Object.entries(profiles.models).map(([name, profile]) => [name, profile?.cli ?? null])), effort: profiles.effort.cli, where: { models: 'models', effort: 'effort.cli' } })
+// models 의 값은 그 프로필의 항목(Claude Code 카드는 { cli, agent, ultracode }, 서비스 카드는 { model, provider })이고, where 는 메시지에 적는 표의 위치다.
+// 항목이 null 이면 tagProblems 가 모르는 프로필로 본다. cli 가 null 인 프로필(템플릿의 user)은 사람이 하는 카드의 태그라 받고, run 이 띄우지 않는다(runSpec 의 run.profileNoCli).
+// e396a42 에서 값을 cli 로 바꿔 model:user 가 모르는 프로필로 걸렸다(2026-12-11 switch_claude_code_api 보드의 uk check · uk new 가 종료 코드 1).
+const claudeTable = (profiles) => ({ models: profiles.models, effort: profiles.effort.cli, where: { models: 'models', effort: 'effort.cli' } })
 const serviceTable = (profiles, service) => ({ ...profiles.services[service], where: { models: `services.${service}.models`, effort: `services.${service}.effort` } })
 
 // service: 태그를 검사하고 model: · effort: 를 대조할 표를 고른다. 태그가 틀려 표를 고를 수 없으면 table 은 null 이다.
