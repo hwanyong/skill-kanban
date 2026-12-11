@@ -8,7 +8,8 @@ import { withLock } from '../lock.mjs'
 import { isMainName, readMain, writeMain } from '../main.mjs'
 import { ProjectError } from '../errors.mjs'
 import { loadProject } from '../project.mjs'
-import { currentSessionName, listSessions } from '../sessions.mjs'
+import { CALLER_EXECUTOR } from '../executors/index.mjs'
+import { currentSessionName } from '../sessions.mjs'
 
 // --set 은 깨진 main.json(JSON 오류 · name 오류)을 덮어써 고친다. 인자 없는 main 과 다른 명령은 readMain 의 오류로 끝나 깨진 파일이 드러난다.
 const previousName = (project) => {
@@ -30,7 +31,7 @@ export const run = async ({ flags }) => {
     console.log(entry ? t('main.show', { name: entry.name, session: entry.session ?? '-', at: entry.set_at ?? '-' }) : t('main.none'))
     return 0
   }
-  const sessions = listSessions()
+  const sessions = CALLER_EXECUTOR.sessions()
   const name = stringFlag(flags, 'set') ?? currentSessionName(sessions)
   if (name == null) throw new UsageError(t('main.noName'))
   if (!isMainName(name)) throw new UsageError(t('main.badName', { name }))

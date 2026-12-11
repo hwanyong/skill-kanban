@@ -19,7 +19,8 @@ import { recipientsOf, resolveName, roleName } from '../main.mjs'
 import { ProjectError } from '../errors.mjs'
 import { appendOutbox, isSessionId } from '../outbox.mjs'
 import { assertKind, loadProject } from '../project.mjs'
-import { currentSessionName, isCardSessionName, listSessions } from '../sessions.mjs'
+import { CALLER_EXECUTOR } from '../executors/index.mjs'
+import { currentSessionName, isCardSessionName } from '../sessions.mjs'
 
 const readText = (flags) => {
   const given = ['text', 'text-file'].filter((key) => stringFlag(flags, key) != null)
@@ -30,7 +31,7 @@ const readText = (flags) => {
 // 세션 목록을 못 읽어도 코멘트는 쓴다. 받는 이름을 대조하지 못했다는 것만 알린다.
 const trySessions = () => {
   try {
-    return listSessions()
+    return CALLER_EXECUTOR.sessions()
   } catch (error) {
     console.error(t('comment.agentsFailed', { message: error.message.split('\n')[0] }))
     return null

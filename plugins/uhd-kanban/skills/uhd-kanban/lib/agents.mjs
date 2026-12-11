@@ -17,5 +17,5 @@ export const callerSessionId = () => process.env.CLAUDE_CODE_SESSION_ID
 // 실행기(peer-bridge · claude-peer)가 띄운 카드 세션의 session id. uk 가 실행기에 넘기는 환경 변수다(docs/executor-contract.md 7절). 없으면 null.
 export const executorSessionId = () => process.env.UK_SESSION_ID ?? null
 
-// `claude agents --json` 의 항목을 전체 session id 로 찾는다. 없으면 null. 짧은 id 로 찾는 것은 sessions.mjs 의 findSession 이다.
+// `claude agents --json` 의 항목을 전체 session id 로 찾는다. 없으면 null. 짧은 id 로 찾는 것은 lib/executors/claude-code.mjs 의 findSession 이다.
 export const sessionById = (sessions, id) => sessions.find((session) => session.sessionId == id) ?? null

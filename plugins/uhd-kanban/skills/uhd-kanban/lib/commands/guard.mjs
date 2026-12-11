@@ -15,7 +15,8 @@ import { t } from '../i18n.mjs'
 import { ProjectError } from '../errors.mjs'
 import { findRoot } from '../project.mjs'
 import { BOARD_DIR, SETTINGS_DIR, findRootOrNull } from '../root.mjs'
-import { isCardSessionName, listSessions } from '../sessions.mjs'
+import { CALLER_EXECUTOR } from '../executors/index.mjs'
+import { isCardSessionName } from '../sessions.mjs'
 
 // 새로 만들 파일은 아직 없으므로 있는 상위 디렉터리에서 루트를 찾는다.
 const existingDir = (path) => {
@@ -52,7 +53,7 @@ export const run = async ({ positional, flags }) => {
   const [top] = relative(root, path).split(sep)
   if (top == BOARD_DIR || top == SETTINGS_DIR) return 0
   const sessionId = stringFlag(flags, 'session') ?? callerSessionId()
-  const name = sessionId ? sessionById(listSessions(), sessionId)?.name : null
+  const name = sessionId ? sessionById(CALLER_EXECUTOR.sessions(), sessionId)?.name : null
   if (isCardSessionName(name)) return 0
   // 세션을 찾지 못하면 메인 세션으로 보고 묻는다(막는 쪽). 그때는 찾지 못한 id 를 이유에 적는다.
   throw new ProjectError(name ? t('guard.denied', { name, path: relative(root, path) }) : t('guard.unknownSession', { session: sessionId ?? '-', path: relative(root, path) }))

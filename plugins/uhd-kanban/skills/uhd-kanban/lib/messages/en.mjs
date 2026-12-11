@@ -261,7 +261,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'run.assigned': ({ session, label }) => `Started with claude --bg. session=${session} ${label}`,
   'recover.live': 'running',
   'recover.pending': 'restarting (state working without pid). Run recover again shortly',
-  'recover.unknown': 'a state uhd-kanban does not know (no pid). Not resuming. Check the session with claude agents --json --all and decide; the state belongs in EXITED_VERDICTS of lib/sessions.mjs',
+  'recover.unknown': 'a state uhd-kanban does not know (no pid). Not resuming. Check the session with claude agents --json --all and decide; the state belongs in EXITED_VERDICTS of lib/executors/claude-code.mjs',
   'recover.done': 'the session finished (state done) but the card is still in the column. Read the result comment and move it to its run.finish column (or the column after review), or continue it with --force if work remains',
   'recover.noSession': ({ id }) => `k${id} cannot be resumed: session is empty. Start a new one with uhd-kanban run`,
   'recover.noTranscript': ({ id, sessionId, base }) => `k${id} cannot be resumed: transcript ${sessionId}.jsonl is not in ${base}`,

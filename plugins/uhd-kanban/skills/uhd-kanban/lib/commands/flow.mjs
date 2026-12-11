@@ -15,7 +15,8 @@ import { readMain } from '../main.mjs'
 import { readMessages } from '../message-log.mjs'
 import { lastActivityAt } from '../metrics.mjs'
 import { COLLECTION_TYPE, loadProject, maxParallel, milestoneStatuses } from '../project.mjs'
-import { RUNNING_VERDICTS, cardSession, listSessions, sessionName, transcriptPath } from '../sessions.mjs'
+import { CALLER_EXECUTOR, sessionLists } from '../executors/index.mjs'
+import { RUNNING_VERDICTS, cardSession, cardTranscript, sessionName } from '../sessions.mjs'
 import { timeOf } from '../time.mjs'
 import { SWITCH } from '../args.mjs'
 
@@ -61,8 +62,10 @@ export const run = async ({ flags }) => {
   const members = [...new Map(lanes.flatMap((lane) => lane.members).map((card) => [card.id, card])).values()]
   const logs = readMessages(project)
   const running = members.filter((card) => card.status == runStatus)
-  const sessions = running.length > 0 || logs.length > 0 ? listSessions({ all: true }) : []
-  const verdicts = new Map(running.map((card) => [card.id, cardSession(card, sessions)]))
+  const lists = sessionLists({ all: true })
+  // 메시지 기록의 세션 이름과 pid 는 이 CLI 를 부르는 쪽(CALLER_EXECUTOR)의 세션 목록에서 읽는다.
+  const sessions = running.length > 0 || logs.length > 0 ? lists(CALLER_EXECUTOR) : []
+  const verdicts = new Map(running.map((card) => [card.id, cardSession(card, lists)]))
   const main = readMain(project)
   // session id → 메시지에 적을 이름. 카드 세션은 그 카드의 k<id>, 메인 세션은 main.json 의 이름, 나머지는 claude agents --json 의 name 이다.
   const names = new Map([
@@ -91,7 +94,7 @@ export const run = async ({ flags }) => {
       commits: Array.isArray(card.data.commits) ? card.data.commits.length : 0,
       progress: lastText(comments, 'progress'),
       result: lastText(comments, 'result'),
-      transcript: text(verdict ? verdict.transcript : card.data.session ? transcriptPath(card.data.session) : null),
+      transcript: text(verdict ? verdict.transcript : cardTranscript(card, lists)),
       // 카드 파일의 절대 경로. 노드 상세의 열기 · 위치 보기 Button 이 운영체제 명령에 넘긴다. 아카이브한 카드는 archive.dir 아래 경로다.
       path: text(card.path),
     }

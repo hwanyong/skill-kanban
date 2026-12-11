@@ -17,7 +17,8 @@ import { kindText, t } from '../i18n.mjs'
 import { addressNames } from '../main.mjs'
 import { isSessionId } from '../outbox.mjs'
 import { assertKind, loadProject } from '../project.mjs'
-import { currentSessionName, isCardSessionName, listSessions } from '../sessions.mjs'
+import { CALLER_EXECUTOR } from '../executors/index.mjs'
+import { currentSessionName, isCardSessionName } from '../sessions.mjs'
 import { commentKey, deliveredComments, forgetDelivered, recordDelivered } from '../turns.mjs'
 
 // --json 출력의 판. 필드를 바꾸면 올린다.
@@ -69,7 +70,7 @@ export const run = async ({ positional, flags }) => {
   const all = flags.all == true
   const turn = flags.turn == true
   if (turn && (all || flags.json == true || !isCardSessionName(positional[0]))) throw new UsageError(t('inbox.turnUsage'))
-  const name = positional[0] ?? currentSessionName(listSessions())
+  const name = positional[0] ?? currentSessionName(CALLER_EXECUTOR.sessions())
   if (name == null) throw new UsageError(t('inbox.noName'))
   const project = loadProject()
   const kinds = listFrom(flags.kind).map((kind) => assertKind(project, kind))

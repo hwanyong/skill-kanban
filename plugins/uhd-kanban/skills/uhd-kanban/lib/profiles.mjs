@@ -61,7 +61,7 @@ export const tagProblems = (data, main, project) => {
 }
 
 // run 이 쓰는 값. 태그가 규칙에 맞는다는 것은 readBoard 가 이미 확인했다. 여기서는 실행할 수 있는지만 본다.
-// model: 태그가 없으면 `--model` 을, effort: 태그가 없으면 `--effort` 를 넘기지 않는다. claude 가 자기 기본값으로 띄운다.
+// model: 태그가 없으면 model 이, effort: 태그가 없으면 effort 가 null 이다. 실행기가 그 값을 넘기지 않아 서비스가 자기 기본값으로 띄운다.
 // ultracode 가 걸리는지는 모델마다 확인한 값이라, 모델을 모르는 기본값으로는 ultracode 카드를 띄우지 않는다.
 export const runSpec = (card, project) => {
   const { profiles } = project
@@ -74,7 +74,6 @@ export const runSpec = (card, project) => {
   if (ultracode && profile.ultracode != true) throw new ProjectError(t('run.ultracodeUnverified', { profile: profileName, cli: profile.cli, value: profile.ultracode, file }))
   const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
   const model = profile?.cli ?? null
-  const cliArgs = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])]
   const label = `model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
-  return { ultracode, cliArgs, label, settings: profile?.settings ?? null }
+  return { ultracode, model, effort, label, settings: profile?.settings ?? null }
 }
