@@ -93,6 +93,11 @@ const TEXT = {
     outboxSent: (line: string) => `보냄: ${line}`,
     outboxNotSent: (line: string, reason: string) => `보내지 못함(${reason}): ${line}`,
     outboxFailed: (message: string) => `uhd-kanban 보드 모니터 mod 가 outbox 를 꺼내지 못해 SendMessage 줄을 보내지 않았다(${message}). 그 줄을 SendMessage 도구로 보낸다.`,
+    executorPrompt: (lines: string[]) => `uhd-kanban 보드 모니터 mod 가 실행기 카드 세션이 uk comment 로 남긴 메시지를 전한다. 그 세션은 SendMessage 를 받지 못한다. 「보내지 못함」 줄만 그 SendMessage 줄을 SendMessage 도구로 보낸다.\n${lines.join('\n')}`,
+    executorReport: (from: string, text: string) => `${from}: ${text}`,
+    executorNotSent: (from: string, line: string, reason: string) => `보내지 못함(${reason}): ${from} 의 ${line}`,
+    executorFailed: (message: string) => `실행기 카드 세션의 outbox 를 꺼내지 못했다. 다음 주기에 다시 꺼낸다: ${message}`,
+    executorDropped: (reason: string) => `실행기 카드 세션의 메시지를 이 세션에 넣지 못했다(${reason}). 그 코멘트는 카드에 있고 uhd-kanban inbox 로 읽는다`,
     flowDescription: 'uhd-kanban 보드의 milestone 묶음 하나를 카드 · depends_on · 세션 판정 · 세션 사이 메시지로 pane 에 그린다',
     flowOpened: (root: string) => `${root} 의 세션 흐름을 열었다`,
     flowInGrid: (tab: string) => `세션 흐름을 pane-grid 의 배치 ${tab} 칸에 그린다. 자기 pane 은 열지 않았다`,
@@ -136,6 +141,11 @@ const TEXT = {
     outboxSent: (line: string) => `sent: ${line}`,
     outboxNotSent: (line: string, reason: string) => `not sent (${reason}): ${line}`,
     outboxFailed: (message: string) => `The uhd-kanban board monitor mod could not take the outbox, so it sent no SendMessage line (${message}). Send those lines with the SendMessage tool.`,
+    executorPrompt: (lines: string[]) => `The uhd-kanban board monitor mod passes on messages that executor card sessions left with uk comment. Those sessions cannot receive SendMessage. For a "not sent" line only, send its SendMessage line with the SendMessage tool.\n${lines.join('\n')}`,
+    executorReport: (from: string, text: string) => `${from}: ${text}`,
+    executorNotSent: (from: string, line: string, reason: string) => `not sent (${reason}): ${line} from ${from}`,
+    executorFailed: (message: string) => `Could not take the outbox of the executor card sessions. Takes it again in the next period: ${message}`,
+    executorDropped: (reason: string) => `Could not put the messages of the executor card sessions into this session (${reason}). The comments are on the cards; read them with uhd-kanban inbox`,
     flowDescription: 'Draws one milestone group of the uhd-kanban board as cards, depends_on, session verdicts and messages between sessions in a pane',
     flowOpened: (root: string) => `Opened the session flow of ${root}`,
     flowInGrid: (tab: string) => `The session flow is drawn in a cell of the pane-grid layout ${tab}, so its own pane was not opened`,
@@ -308,7 +318,8 @@ const beginTransition = async ($: EngineInterface, motion: Motion, board: Board)
 // locale 은 session.start 와, refresh 가 세션 root 나 찾은 보드가 바뀐 것을 본 때 locale 명령으로 정한다. 정하기 전에 쓰는 값은 en 이다.
 // synced: 마지막으로 syncSession 을 실행했을 때의 세션 root 와 찾은 보드의 root(보드가 없으면 null). 실행하기 전에는 null 이다.
 // boardRoot 가 undefined 이면 아직 board 를 읽지 않은 것이다. session.start 는 board 를 실행하기 전에 syncSession 을 실행하므로 보드를 모른다.
-type Polling = { timer: Timer | null; periodMs: number; locale: Locale; motion: Motion; synced: { root: string; boardRoot: string | null | undefined } | null }
+// outboxError: deliverExecutorOutbox 가 마지막으로 알린 실패 글. 같은 실패를 주기마다 다시 알리지 않으려고 두고, 꺼내기가 성공하면 null 로 돌린다.
+type Polling = { timer: Timer | null; periodMs: number; locale: Locale; motion: Motion; synced: { root: string; boardRoot: string | null | undefined } | null; outboxError: string | null }
 
 const skillArgv = ($: EngineInterface, args: string[]) => ['node', `${$.plugin.root}/${SKILL_BIN}`, ...args]
 
@@ -334,6 +345,45 @@ const deliverOutbox = async ($: EngineInterface, text: PaneText) => {
     lines.push(sent.isDelivered ? text.outboxSent(message.line) : text.outboxNotSent(message.line, sent.reason))
   }
   return text.outboxReport(lines)
+}
+
+// uk comment 의 받는 이름 main(lib/main.mjs 의 MAIN). outbox --executors 가 이 세션 앞인 항목의 to 를 이 이름으로 낸다.
+const MAIN_ROLE = 'main'
+
+// outbox --executors 가 내는 배열의 항목(lib/commands/outbox.mjs). from 은 보낸 실행기 카드 세션의 이름(k<id>)이다.
+type ExecutorMessage = OutboxMessage & { from: string }
+
+// 이 세션이 보드의 메인 세션이면 실행기 카드 세션의 outbox 를 꺼내 보낸다. 메인 세션이 아니면 명령이 [] 를 낸다. 2026-12-11 사용자 결정(claude-peer 카드 보고 경로 2번).
+// 실행기 카드 세션(claude-peer · peer-bridge 가 띄운 세션)은 Claude Code 세션이 아니라 이 mod 가 없다. 그래서 Claude Code 카드 세션의 tool.call 훅이 자기 outbox 로 하는 일을 메인 세션의 이 mod 가 주기마다 한다.
+// 이 세션 앞(to 가 main)인 것은 $.prompt.submit 으로 이 세션에 넣는다. $.session.send 는 자기 session id 를 「no live session on this machine has id …」로 거절했다(2026-12-11 Claude Code 2.1.341 실측).
+// $.prompt.submit 은 세션이 idle 이면 바로 턴을 열고, 턴이 도는 중이면 그 턴이 끝난 뒤 따로 턴을 열었다(같은 날 실측). 그래서 끝날 때까지 기다리는 동안 다음 주기가 새로 꺼낸 것은 따로 넣는다.
+// 다른 세션 앞인 것은 $.session.send 로 보내고, 보내지 못한 것만 그 prompt 에 적는다. 넣을 줄이 없으면 prompt 를 넣지 않는다.
+// 명령이 실패하면 outbox 는 그대로 남아 다음 주기에 다시 꺼낸다. 실패는 사람에게 $.ui.notify 로 알리고, 같은 글은 꺼내기가 한 번 성공할 때까지 다시 알리지 않는다.
+// 꺼낸 뒤 prompt 를 넣지 못하면(세션이 끝남 · 훅이 거절) 그 알림은 사라지지만 코멘트는 카드에 있다.
+const deliverExecutorOutbox = async ($: EngineInterface, polling: Polling) => {
+  const text = TEXT[polling.locale]
+  const ran = await runSkill($, skillArgv($, ['outbox', '--executors', '--session', await $.session.id()]), 30000).catch((error) => ({ exitCode: -1, stdout: '', stderr: String(error?.message ?? error) }))
+  if (ran.exitCode == 3) return
+  if (ran.exitCode != 0) return notifyOnce($, polling, text.executorFailed(ran.stderr.trim() || text.exitCode(ran.exitCode)))
+  polling.outboxError = null
+  const lines: string[] = []
+  for (const message of JSON.parse(ran.stdout) as ExecutorMessage[]) {
+    if (message.to == MAIN_ROLE) {
+      lines.push(text.executorReport(message.from, message.text))
+      continue
+    }
+    const sent = await $.session.send({ to: message.to, text: message.text }).catch((error) => ({ isDelivered: false as const, reason: String(error?.message ?? error) }))
+    if (!sent.isDelivered) lines.push(text.executorNotSent(message.from, message.line, sent.reason))
+  }
+  if (lines.length == 0) return
+  const submitted = await $.prompt.submit({ text: text.executorPrompt(lines) }).catch((error) => ({ drop: String(error?.message ?? error) }))
+  if (submitted.drop != null) await notifyOnce($, polling, text.executorDropped(submitted.drop))
+}
+
+const notifyOnce = async ($: EngineInterface, polling: Polling, message: string) => {
+  if (polling.outboxError == message) return
+  polling.outboxError = message
+  await $.ui.notify(message, { title: TITLE }).catch(() => null)
 }
 
 // board 를 한 번 실행한 결과. reading 은 실행하기 전의 값이라 여기서 나오지 않는다.
@@ -446,7 +496,9 @@ const schedule = ($: EngineInterface, polling: Polling, result: BoardRun | FlowR
 // flow 는 보드 모니터의 툴팁 · 상세도 쓰므로 두 view 중 하나라도 열려 있으면 실행한다.
 const isOpenView = async ($: EngineInterface, pane: string, memberId: string) => (await $.ui.panes()).some((item) => item.id == pane) || (await readPlacement($, memberId)) != undefined
 
+// 실행기 카드 세션의 outbox 는 pane 이 닫혀 있어도 꺼낸다. 기다리지 않는 것은 그 $.prompt.submit 이 이 세션의 턴이 끝날 때까지 기다릴 수 있기 때문이다.
 const tick = async ($: EngineInterface, polling: Polling) => {
+  void deliverExecutorOutbox($, polling)
   const isBoardOpen = await isOpenView($, PANE, PLUGIN)
   const results = [
     ...(isBoardOpen ? [await refresh($, polling)] : []),
@@ -705,7 +757,7 @@ const drawBoard = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
 
 // 타이머는 모듈을 다시 읽으면 엔진이 버린다. 그래서 상태도 register 가 돌 때마다 새로 만든다.
 export const register: Register = (on) => {
-  const polling: Polling = { timer: null, periodMs: 0, locale: 'en', motion: newMotion(), synced: null }
+  const polling: Polling = { timer: null, periodMs: 0, locale: 'en', motion: newMotion(), synced: null, outboxError: null }
 
   on('session.start', async ($, e, next) => {
     await syncSession($, polling, undefined)

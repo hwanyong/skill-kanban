@@ -1,6 +1,8 @@
-// 카드 세션이 보낼 메시지. uk comment 가 적고, 보드 모니터 mod 의 tool.call 훅이 uk outbox 로 꺼내 $.session.send 로 보낸다.
+// 카드 세션이 보낼 메시지. uk comment 가 적고, 보드 모니터 mod 가 uk outbox 로 꺼내 보낸다. Claude Code 카드 세션의 것은 그 세션의 mod 가 tool.call 훅에서,
+// 실행기 카드 세션의 것은 메인 세션의 mod 가 주기마다 꺼낸다(uk outbox --executors).
 // 파일은 .uhd-kanban/outbox/<session id>.jsonl 이고 줄마다 { to, text, line } 하나다.
-// to 는 SendMessage 가 받는 이름, text 는 보낼 글, line 은 uk comment 가 stdout 에 낸 `SendMessage to=… message=…` 줄이다.
+// to 는 받는 이름이다. Claude Code 카드 세션의 것은 SendMessage 가 받는 실제 이름이고, 실행기 카드 세션의 것은 코멘트의 받는 이름이라 main 이 그대로 남는다(lib/commands/comment.mjs).
+// text 는 보낼 글, line 은 uk comment 가 만든 `SendMessage to=… message=…` 줄이다(실행기 카드 세션이 부르면 stdout 에 내지 않는다).
 // 쓰기와 꺼내기는 모두 보드 lock 안에서 한다. 꺼내는 쪽이 읽는 사이에 다른 comment 가 줄을 더하면 그 줄을 잃기 때문이다.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'

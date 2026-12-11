@@ -22,6 +22,12 @@ export const executorSessionName = (board, sessionId) => {
   return card ? sessionName(card.id) : null
 }
 
+// 보드의 실행기 카드 세션. 카드를 실행기로 띄웠으면 frontmatter 에 session_executor 가 있다(lib/assign.mjs 의 assignCard).
+// 반환: [{ sessionId, name }]. 카드 차례이고, session 이 없는 카드는 뺀다. 아카이브한 카드는 보지 않는다.
+export const executorCardSessions = (board) => board.cards
+  .filter((card) => card.data.session_executor != null && card.data.session != null)
+  .map((card) => ({ sessionId: card.data.session, name: sessionName(card.id) }))
+
 // run · recover 가 띄운 카드 세션의 이름인가. guard 가 카드 세션을 메인 세션과 가른다.
 export const isCardSessionName = (name) => /^k\d+$/.test(name ?? '')
 

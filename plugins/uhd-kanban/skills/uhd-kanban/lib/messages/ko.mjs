@@ -36,7 +36,6 @@ export default {
   'config.runEnvObject': ({ value }) => `run.env 는 환경 변수 이름 → 문자열 값 객체다: ${value}`,
   'config.runEnvName': ({ name }) => `run.env 의 이름은 영문자 · 숫자 · 밑줄이고 숫자로 시작하지 않는다: ${name}`,
   'config.runEnvValue': ({ name, value }) => `run.env.${name} 의 값은 문자열이다: ${value}`,
-  'config.executorOutbox': ({ value }) => `run.executor_outbox 는 true · false 다. 없으면 false 다: ${value}`,
   'config.runSettings': ({ value }) => `run.settings 는 Claude Code settings 파일 경로(빈 문자열이 아닌 문자열)다: ${value}`,
   'config.typeStatusObject': ({ key }) => `${key} 는 type 이름 → status 이름 객체다`,
   'config.typeStatusBad': ({ key, type, status }) => `${key} 의 ${type} → ${status}: ${status} 는 type ${type} 를 받는 columns 의 status 가 아니다`,
@@ -263,6 +262,8 @@ export default {
   'check.ancestor': ({ root, ancestor }) => `이 보드(${root})는 ${ancestor} 의 보드 안에 있다. ${root} 아래에서 부른 uk 는 ${ancestor} 의 보드를 쓰지 않는다`,
   'check.children': ({ root, children }) => `이 보드(${root}) 바로 아래 디렉터리에 다른 보드가 있다: ${children.join(' · ')}. 그 디렉터리 아래에서 부른 uk 는 이 보드를 쓰지 않는다`,
   'check.problems': ({ problems }) => `규칙 위반 ${problems.length}건:${list(problems)}`,
+  'check.executorOutboxNoMain': ({ id, name }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 메인 세션이 등록되지 않아 꺼낼 세션이 없다. 메인 세션에서 uhd-kanban main --set 을 실행하면 그 세션의 보드 모니터 mod 가 꺼내 보낸다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
+  'check.executorOutboxMainGone': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 그것을 꺼낼 메인 세션 ${main} 이 claude agents --json 목록에 없다. 메인 세션을 다시 띄우거나 다른 세션에서 uhd-kanban main --set 을 실행한다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
   'check.outboxOrphan': ({ id }) => `.uhd-kanban/outbox/${id}.jsonl 에 보내지 못한 메시지가 남았는데 세션 ${id} 가 claude agents --json 목록에 없다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
   'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} 는 ${status} 인데 ${runStatus} 소속 카드가 있다: ${ids.join(', ')}. 진행 중이면 uhd-kanban move k${id} ${running}`,
   'check.milestoneFinished': ({ id, status, done, total }) => `k${id} 는 ${status} 인데 소속 카드 ${total}개가 모두 끝났다. 마쳤으면 uhd-kanban move k${id} ${done}`,
@@ -342,7 +343,7 @@ export default {
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
-  outbox [--session <id>]   카드 세션이 보낼 메시지를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다
+  outbox [--session <id>] [--executors]   카드 세션이 보낼 메시지를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다. --executors 는 메인 세션이 실행기 카드 세션의 것을 꺼낸다
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
   migrate [--dry-run]   옛 보드를 지금 형식으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다

@@ -38,7 +38,6 @@ export default {
   'config.runEnvObject': ({ value }) => `run.env must be an object of environment variable name → string value: ${value}`,
   'config.runEnvName': ({ name }) => `run.env names must be letters, digits and underscores, not starting with a digit: ${name}`,
   'config.runEnvValue': ({ name, value }) => `run.env.${name} must be a string: ${value}`,
-  'config.executorOutbox': ({ value }) => `run.executor_outbox must be true or false. Without it, false: ${value}`,
   'config.runSettings': ({ value }) => `run.settings must be the path of a Claude Code settings file (a non-empty string): ${value}`,
   'config.typeStatusObject': ({ key }) => `${key} must be an object of type name → status name`,
   'config.typeStatusBad': ({ key, type, status }) => `${key} ${type} → ${status}: ${status} is not a status in columns that accepts type ${type}`,
@@ -265,6 +264,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'check.ancestor': ({ root, ancestor }) => `This board (${root}) is inside the board of ${ancestor}. uk called below ${root} does not use the board in ${ancestor}`,
   'check.children': ({ root, children }) => `Directories right below this board (${root}) have other boards: ${children.join(' · ')}. uk called below those directories does not use this board`,
   'check.problems': ({ problems }) => `${count(problems.length, 'rule violation')}:${list(problems)}`,
+  'check.executorOutboxNoMain': ({ id, name }) => `.uhd-kanban/outbox/${id}.jsonl holds messages from executor card session ${name} that were not sent, and no main session is registered to take them. Run uhd-kanban main --set in the main session and its board monitor mod takes and sends them. To read and delete them: uhd-kanban outbox --session ${id}`,
+  'check.executorOutboxMainGone': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl holds messages from executor card session ${name} that were not sent, and main session ${main}, which takes them, is not in claude agents --json. Start the main session again or run uhd-kanban main --set in another session. To read and delete them: uhd-kanban outbox --session ${id}`,
   'check.outboxOrphan': ({ id }) => `.uhd-kanban/outbox/${id}.jsonl holds messages that were not sent, and session ${id} is not in claude agents --json. To read and delete them: uhd-kanban outbox --session ${id}`,
   'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} is ${status} but has ${runStatus} cards: ${ids.join(', ')}. If it is under way: uhd-kanban move k${id} ${running}`,
   'check.milestoneFinished': ({ id, status, done, total }) => `k${id} is ${status} but all ${count(total, 'card')} are finished. If it is complete: uhd-kanban move k${id} ${done}`,
@@ -344,7 +345,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   board [--json]        prints card counts per column and the session state of cards in the run.status column
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
-  outbox [--session <id>]   takes the messages a card session is to send as a JSON array and deletes them. The board monitor mod calls it
+  outbox [--session <id>] [--executors]   takes the messages a card session is to send as a JSON array and deletes them. The board monitor mod calls it. With --executors the main session takes those of the executor card sessions
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
   migrate [--dry-run]   converts an old board to the current format: profiles.json → profiles.v2.json and format in config.json; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
   locale                prints the output language (ko · en) used in this directory

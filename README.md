@@ -209,7 +209,7 @@ Card sessions run without permission prompts because nobody is present to answer
 
 Card sessions report back through comments. `uk comment` appends a comment and prints a `SendMessage` line for the recipient session, and `uk inbox` lists comments addressed to a session that have not been answered.
 
-`progress`, `question` and `result` go to the main session whatever `--to` says (`user` included). In a card session they are delivered without the AI calling the SendMessage tool. The card session's `uk comment` writes the same messages to `.uhd-kanban/outbox/<session id>.jsonl`, and the board monitor mod's `tool.call` hook takes them with `uk outbox` as soon as that Bash call ends and sends them with `$.session.send`. The recipient sees a cross-session message with `from-plugin="uhd-kanban"`.
+`progress`, `question` and `result` go to the main session whatever `--to` says (`user` included). In a card session they are delivered without the AI calling the SendMessage tool. The card session's `uk comment` writes the same messages to `.uhd-kanban/outbox/<session id>.jsonl`, and the board monitor mod's `tool.call` hook takes them with `uk outbox` as soon as that Bash call ends and sends them with `$.session.send`. The recipient sees a cross-session message with `from-plugin="uhd-kanban"`. How reports from executor card sessions (`service:` tag) are delivered is in the Reports item of [Running cards on services other than Claude Code](#running-cards-on-services-other-than-claude-code).
 
 Card sessions report to the role name `main`. The session name that `main` stands for is kept in one place, `.uhd-kanban/main.json`, and `uk comment` substitutes it only when it prints a `SendMessage` line. When the main session's conversation grows long, open a new session under a different name and run `uk main --set` in it. From then on, reports from card sessions that are already running come out addressed to the new session.
 
@@ -226,7 +226,7 @@ A card with a `service:<service>` tag is started by `uk run` on a service other 
 
 - **Tags.** `model:` and `effort:` tags are checked against the `services.<service>` table of `.uhd-kanban/profiles.v2.json` and passed as `--model` and `--effort`. A codex profile can also name the codex model provider: `{ "model": "<value>", "provider": "<id>" }`. In a new board's `services` table, `models` is empty for every service and `effort` has values only for claude-peer and agy. Model names differ per account, so each board fills them in. Without a `model:` tag the service's default model is used.
 - **Comment delivery.** After each turn the executor runs `uk inbox k<id> --turn` and passes the new comments addressed to that card as the input of the next turn. With nothing to pass it waits; when the card has left the `run.status` column it ends the session.
-- **Reports.** The card session's `uk comment` appends the comment to the card as for a Claude Code card. The session is not a Claude Code session, so no SendMessage reaches the main session; the main session reads the comments with `uk inbox`. In the other direction, a comment the main session leaves for that card is not sent with SendMessage either; it is passed on the next `--turn`.
+- **Reports.** The card session's `uk comment` appends the comment to the card as for a Claude Code card and writes the same messages to `.uhd-kanban/outbox/<session id>.jsonl`. The session is not a Claude Code session and has no board monitor mod, so the mod of the main session (the session registered in `.uhd-kanban/main.json`) takes them with `uk outbox --executors` every `monitor.interval_seconds`. Messages for the main session go into it with `$.prompt.submit` (shown as `Prompt from the uhd-kanban plugin`); messages for other sessions are sent with `$.session.send`, and only those that could not be sent are listed in that prompt. The recipient name `main` is resolved when the messages are taken, so the main session that takes them receives them even if the main session changed, or was first registered, after they were written. If no main session is registered or it is not in `claude agents --json`, `uk check` reports the remaining outbox. In the other direction, a comment the main session leaves for that card is not sent with SendMessage; it is passed on the next `--turn`.
 - **env.** `run.env` is written to a JSON file with mode 0600, passed with `--env-json`, and deleted after launch. `run.settings` and a profile's `settings` (Claude Code settings files) are not used.
 - **Resuming.** `uk recover` judges the session from the executor's `cards --json --all` entry and resumes it with `--resume`. A pbridge session that ended before the service created a session (for example a gemini authentication failure) cannot be resumed, so recover prints `uk run k<id>` to start a new one.
 
@@ -247,7 +247,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk set` | Changes title, priority, tags, `depends_on` or `collection` |
 | `uk archive` | Moves finished cards older than `archive.after_days` (default 7) to `kanban/archived/` |
 | `uk comment` | Appends a comment and prints the `SendMessage` line. Called from a card session, also writes the outbox |
-| `uk outbox` | Takes a card session's outbox as a JSON array and deletes it. The board monitor mod calls it |
+| `uk outbox` | Takes a card session's outbox as a JSON array and deletes it. The board monitor mod calls it. With `--executors` the main session takes the outboxes of the executor card sessions |
 | `uk message-log` | Writes one message from stdin to `.uhd-kanban/message-log/`. The board monitor mod's `session.send` hook calls it |
 | `uk inbox` | Lists unanswered comments addressed to a session. With `--turn` an executor runs it between turns to receive new comments |
 | `uk main` | Prints the main session that card sessions report to, or registers one with `--set` |
@@ -495,7 +495,7 @@ The design and verification notes are in [`docs/session-flow-view.md`](docs/sess
 
 - Claude Code 2.1.312 or later (the hooks module API was checked against this version)
 - Node.js 21 or later on `PATH` (`Object.groupBy`)
-- Only to start `service:` tagged cards: the executor. For agy, codex and gemini, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (claude-peer 0.2.0 or later; the claude-peer 0.1.1 on npm does not have the `card` command)
+- Only to start `service:` tagged cards: the executor. For agy, codex and gemini, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (claude-peer 0.2.1 or later; 0.2.1 is the first version on npm with the `card` command)
 - Nothing else to install: no Docker, no database, no npm packages. `git` is used only when the project is a git repository (cards tracked by git move with `git mv`).
 - Developed on macOS. Other platforms have not been verified.
 
@@ -503,7 +503,7 @@ The design and verification notes are in [`docs/session-flow-view.md`](docs/sess
 
 - **A control character in a card title stops board edits.** While the `title` of any card contains a control character, `uk check` reports a violation and commands that change the board refuse to run. This includes `uk set --title`, so edit `title` in that card's frontmatter directly and run `uk check` again. The title part of the file name must still match `title`.
 - **The rendered pane has not been tested with such a title.** `uk board --json` removes control characters from milestone titles, and the pane draws that value. The JSON output was verified. The pane on screen was not.
-- **`.uhd-kanban/main.json` holds a session name on this Mac.** uk creates `.uhd-kanban/.gitignore`, which keeps `main.json`, `lock/`, `lock.new-*`, `lock.old-*`, `lock.break-*`, `outbox/` and `message-log/` out of version control (the project's own `.gitignore` is not edited). Any uk command rewrites that file when it is missing or different. A `main.json` pulled from another computer names a session that does not exist on this one, so it is not tracked. `uk check` reports outbox files whose session is not in the session list and points to `uk outbox --session <id>`, which prints and deletes them.
+- **`.uhd-kanban/main.json` holds a session name on this Mac.** uk creates `.uhd-kanban/.gitignore`, which keeps `main.json`, `lock/`, `lock.new-*`, `lock.old-*`, `lock.break-*`, `outbox/` and `message-log/` out of version control (the project's own `.gitignore` is not edited). Any uk command rewrites that file when it is missing or different. A `main.json` pulled from another computer names a session that does not exist on this one, so it is not tracked. `uk check` reports outbox files whose taking session (the main session for those of executor card sessions) is not in the session list and points to `uk outbox --session <id>`, which prints and deletes them.
 - **Uncaught exceptions are not filtered.** Control characters are removed from what commands write to stdout and stderr. When a command ends with an uncaught exception, Node.js prints the error to stderr without going through that filter, so control characters in the error message are output as they are.
 
 ## FAQ
@@ -546,7 +546,7 @@ You can edit the card body (the part before `## Comments`) and then run `uk chec
 
 ### Where do card session reports go after the main session moves to a new session?
 
-To the new session, once `uk main --set` has run in it. Card prompts and comments carry the role name `main`, and `uk comment` prints the `SendMessage` line with the name in `.uhd-kanban/main.json`. Card sessions started by 0.8.1 or earlier have the old session name in their prompt, so they keep reporting to that name.
+To the new session, once `uk main --set` has run in it. Card prompts and comments carry the role name `main`, and `uk comment` prints the `SendMessage` line with the name in `.uhd-kanban/main.json`. Card sessions started by 0.8.1 or earlier have the old session name in their prompt, so they keep reporting to that name. Reports from executor card sessions (`service:` tag) get their recipient when the main session's mod takes them from the outbox, so reports left before the change and not yet taken also go to the new session.
 
 ### Does it work with git worktrees?
 

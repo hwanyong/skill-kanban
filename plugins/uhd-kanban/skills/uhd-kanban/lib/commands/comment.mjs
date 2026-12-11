@@ -5,7 +5,7 @@
 // Claude Code 카드 세션이 부르면 같은 메시지를 outbox(lib/outbox.mjs)에도 적고, 보드 모니터 mod 의 tool.call 훅이 그 Bash 호출이 끝난 자리에서 꺼내 $.session.send 로 보낸다.
 // 다른 세션이 부르면 그 줄을 읽은 AI 가 SendMessage 도구를 부른다.
 // 실행기가 띄운 카드 세션(service: 태그가 있는 카드, lib/executors/index.mjs 의 callerOf)이 부르면 SendMessage 줄을 내지 않는다. 그 세션은 claude agents --json 목록에 없다.
-// 그 세션의 이름은 보드에서 session 이 UK_SESSION_ID 인 카드의 이름(k<id>)이다(lib/sessions.mjs 의 executorSessionName). 메시지를 outbox 에도 적는 것은 config.json 의 run.executor_outbox 가 true 일 때다.
+// 그 세션의 이름은 보드에서 session 이 UK_SESSION_ID 인 카드의 이름(k<id>)이다(lib/sessions.mjs 의 executorSessionName). 메시지는 outbox 에 적고, 그 세션에는 mod 가 없으므로 메인 세션의 mod 가 uk outbox --executors 로 꺼내 보낸다.
 // 받는 이름이 실행기 카드 세션(session_executor 가 있는 카드의 k<id>)이면 SendMessage 줄 대신 `#` 로 시작하는 안내 줄을 낸다. 그 세션은 claude agents 목록에 없어
 // SendMessage 를 받지 못하고, 코멘트는 그 세션의 턴이 끝날 때 실행기가 실행하는 uk inbox k<id> --turn 으로 받는다.
 // 훅은 Bash 결과에 `SendMessage to=` 로 시작하는 줄이 있을 때만 outbox 를 꺼낸다. 이 줄의 앞머리를 바꾸면 hooks/register.tsx 의 SEND_LINE 도 바꾼다.
@@ -21,7 +21,7 @@ import { editBoard } from '../edit.mjs'
 import { recipientsOf, resolveName, roleName } from '../main.mjs'
 import { ProjectError } from '../errors.mjs'
 import { appendOutbox, isSessionId } from '../outbox.mjs'
-import { assertKind, executorOutbox, loadProject } from '../project.mjs'
+import { assertKind, loadProject } from '../project.mjs'
 import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
 import { currentSessionName, executorSessionName, isCardSessionName, sessionName } from '../sessions.mjs'
 
@@ -42,9 +42,9 @@ const trySessions = () => {
 }
 
 // outbox 에 적을 세션 id. 이 명령을 부른 세션이 카드 세션일 때만 있고, 아니면 null 이다.
-// Claude Code 카드 세션은 세션 목록의 이름(k<id>)으로 안다. 세션 목록을 못 읽었으면 카드 세션인지 몰라 null 이다. 실행기 카드 세션은 run.executor_outbox 를 따른다.
-const outboxSessionId = (project, caller, sessions) => {
-  if (caller.executor != null) return executorOutbox(project.config) ? caller.sessionId : null
+// Claude Code 카드 세션은 세션 목록의 이름(k<id>)으로 안다. 세션 목록을 못 읽었으면 카드 세션인지 몰라 null 이다. 실행기 카드 세션은 늘 그 세션의 id 다.
+const outboxSessionId = (caller, sessions) => {
+  if (caller.executor != null) return caller.sessionId
   return sessions != null && isSessionId(caller.sessionId) && isCardSessionName(currentSessionName(sessions)) ? caller.sessionId : null
 }
 
@@ -89,9 +89,11 @@ export const run = async ({ positional, flags }) => {
       const note = target == null ? ` # ${t('comment.noteNoMain')}` : caller.executor != null ? '' : sessions == null ? ` # ${t('comment.noteNoSessions')}` : known.has(target) ? '' : ` # ${t('comment.noteUnknown')}`
       const line = `SendMessage to=${target ?? name} message=${JSON.stringify(summary)}${note}`
       if (caller.executor == null) console.log(line)
-      return { to: target, text: summary, line }
+      // 실행기 카드 세션의 outbox 는 메인 세션의 mod 가 꺼낼 때 보내므로 받는 이름 main 을 실제 이름으로 바꾸지 않는다(lib/commands/outbox.mjs 의 --executors).
+      // 그래서 꺼내기 전에 메인 세션을 바꾸거나 처음 등록해도 꺼내는 메인 세션이 받는다. Claude Code 카드 세션의 outbox 는 이 Bash 호출이 끝난 자리에서 이름으로 보낸다.
+      return { to: caller.executor == null ? target : name, text: summary, line }
     })
-    const sessionId = outboxSessionId(project, caller, sessions)
+    const sessionId = outboxSessionId(caller, sessions)
     if (sessionId != null) appendOutbox(project, sessionId, messages.filter((message) => message.to != null))
     return 0
   })

@@ -24,10 +24,6 @@ export const UNLIMITED = -1
 // run · recover 가 동시에 돌리는 카드 세션의 최대 수. UNLIMITED 이면 제한이 없다.
 export const maxParallel = (config) => config.run.max_parallel ?? DEFAULT_MAX_PARALLEL
 
-// 실행기가 띄운 카드 세션(Claude Code 가 아닌 서비스)이 uk comment 로 남긴 메시지를 outbox(lib/outbox.mjs)에도 적는가. 없으면 false 다.
-// Claude Code 카드 세션은 자기 보드 모니터 mod 가 outbox 를 꺼내 보낸다. 실행기 카드 세션에는 그 mod 가 없어, 누가 꺼낼지가 정해질 때까지 이 값으로 가른다.
-export const executorOutbox = (config) => config.run.executor_outbox ?? false
-
 // run · recover 가 카드 세션에 넣는 환경 변수(이름 → 값). 키가 없으면 넣지 않는다. 넣는 방법은 카드 실행기의 launchSettings · launch 가 갖는다(lib/executors/).
 export const runEnv = (config) => config.run.env ?? {}
 
@@ -216,8 +212,6 @@ export const validateConfig = (config) => {
   // 경로가 이 Mac 의 파일을 가리키므로, 그 파일이 없는 Mac 에서도 check 와 다른 명령이 돌게 하려는 것이다.
   const settings = config?.run?.settings
   if (settings !== undefined && (typeof settings != 'string' || settings == '')) problems.push(t('config.runSettings', { value: JSON.stringify(settings) }))
-  const executorOutboxValue = config?.run?.executor_outbox
-  if (executorOutboxValue !== undefined && typeof executorOutboxValue != 'boolean') problems.push(t('config.executorOutbox', { value: JSON.stringify(executorOutboxValue) }))
   const interval = config?.monitor?.interval_seconds
   if (!Number.isInteger(interval) || interval < MIN_MONITOR_SECONDS) problems.push(t('config.interval', { min: MIN_MONITOR_SECONDS, value: interval }))
   return problems

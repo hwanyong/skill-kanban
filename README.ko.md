@@ -206,7 +206,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 카드 세션은 코멘트로 보고한다. `uk comment` 는 코멘트를 덧붙이고 받는 세션 앞으로 보낼 `SendMessage` 줄을 출력하고, `uk inbox` 는 그 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다.
 
-`progress` · `question` · `result` 는 `--to` 가 무엇이든(`user` 여도) 메인 세션이 받는다. 카드 세션에서는 AI 가 SendMessage 도구를 부르지 않아도 전달된다. 카드 세션의 `uk comment` 가 같은 메시지를 `.uhd-kanban/outbox/<session id>.jsonl` 에 적고, 보드 모니터 mod 의 `tool.call` 훅이 그 Bash 호출이 끝난 자리에서 `uk outbox` 로 꺼내 `$.session.send` 로 보낸다. 받는 쪽에는 `from-plugin="uhd-kanban"` 인 세션 간 메시지로 나온다.
+`progress` · `question` · `result` 는 `--to` 가 무엇이든(`user` 여도) 메인 세션이 받는다. 카드 세션에서는 AI 가 SendMessage 도구를 부르지 않아도 전달된다. 카드 세션의 `uk comment` 가 같은 메시지를 `.uhd-kanban/outbox/<session id>.jsonl` 에 적고, 보드 모니터 mod 의 `tool.call` 훅이 그 Bash 호출이 끝난 자리에서 `uk outbox` 로 꺼내 `$.session.send` 로 보낸다. 받는 쪽에는 `from-plugin="uhd-kanban"` 인 세션 간 메시지로 나온다. 실행기 카드 세션(`service:` 태그)의 전달은 [Claude Code 가 아닌 서비스로 카드 돌리기](#claude-code-가-아닌-서비스로-카드-돌리기) 절의 보고 항목에 있다.
 
 카드 세션이 보고하는 곳은 역할 이름 `main` 이다. `main` 이 가리키는 세션 이름은 `.uhd-kanban/main.json` 한 곳에 있고, `uk comment` 가 `SendMessage` 줄을 낼 때만 그 이름으로 바꾼다. 메인 세션의 대화가 길어지면 새 세션을 다른 이름으로 열고 그 세션에서 `uk main --set` 을 실행한다. 이미 돌고 있는 카드 세션의 보고도 그 뒤로는 새 세션 앞으로 나온다.
 
@@ -223,7 +223,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 - **태그.** `model:` · `effort:` 태그는 `.uhd-kanban/profiles.v2.json` 의 `services.<서비스>` 표로 검사하고 그 값을 `--model` · `--effort` 로 넘긴다. codex 의 프로필은 `{ "model": "<값>", "provider": "<id>" }` 처럼 codex 의 model provider 를 함께 적을 수 있다. 새 보드의 `services` 표에서 `models` 는 모든 서비스가 비어 있고 `effort` 는 claude-peer · agy 만 값이 있다. 모델 이름은 계정마다 달라서 보드마다 적는다. `model:` 태그가 없으면 서비스의 기본 모델로 띄운다.
 - **코멘트 전달.** 실행기는 턴이 끝날 때마다 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴의 입력으로 넘긴다. 넘길 것이 없으면 기다리고, 카드가 `run.status` 열을 떠났으면 세션을 끝낸다.
-- **보고.** 카드 세션의 `uk comment` 는 Claude Code 카드처럼 코멘트를 카드에 덧붙인다. 그 세션은 Claude Code 세션이 아니므로 메인 세션에 SendMessage 가 가지 않는다. 메인 세션은 `uk inbox` 로 읽는다. 반대로 메인 세션이 그 카드 앞으로 남긴 코멘트도 SendMessage 로 가지 않고 다음 `--turn` 으로 넘어간다.
+- **보고.** 카드 세션의 `uk comment` 는 Claude Code 카드처럼 코멘트를 카드에 덧붙이고 같은 메시지를 `.uhd-kanban/outbox/<session id>.jsonl` 에 적는다. 그 세션은 Claude Code 세션이 아니라 보드 모니터 mod 가 없으므로, 메인 세션(`.uhd-kanban/main.json` 에 등록된 세션)의 mod 가 `monitor.interval_seconds` 마다 `uk outbox --executors` 로 꺼낸다. 메인 세션 앞 메시지는 `$.prompt.submit` 으로 메인 세션에 넣고(`Prompt from the uhd-kanban plugin` 으로 나온다), 다른 세션 앞 메시지는 `$.session.send` 로 보내고 보내지 못한 것만 그 prompt 에 적는다. 받는 이름 `main` 은 꺼낼 때 정하므로, 꺼내기 전에 메인 세션을 바꾸거나 처음 등록해도 꺼내는 메인 세션이 받는다. 메인 세션이 등록되지 않았거나 `claude agents --json` 목록에 없으면 `uk check` 가 남은 outbox 를 알린다. 반대로 메인 세션이 그 카드 앞으로 남긴 코멘트는 SendMessage 로 가지 않고 다음 `--turn` 으로 넘어간다.
 - **env.** `run.env` 는 권한 0600 인 JSON 파일로 써서 `--env-json` 으로 넘기고 띄운 뒤 지운다. `run.settings` 와 프로필의 `settings`(Claude Code settings 파일)는 쓰지 않는다.
 - **이어 가기.** `uk recover` 는 실행기의 `cards --json --all` 항목으로 판정하고 `--resume` 으로 이어 간다. 서비스가 세션을 만들기 전에 끝난 pbridge 세션(예: gemini 인증 실패)은 이어 가지 못하므로 `uk run k<id>` 로 새로 띄우라고 출력한다.
 
@@ -244,7 +244,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 | `uk set` | 제목 · 우선순위 · 태그 · `depends_on` · `collection` 을 바꾼다 |
 | `uk archive` | 끝난 뒤 `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/` 로 옮긴다 |
 | `uk comment` | 코멘트를 덧붙이고 `SendMessage` 줄을 출력한다. 카드 세션이 부르면 outbox 에도 적는다 |
-| `uk outbox` | 카드 세션의 outbox 를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다 |
+| `uk outbox` | 카드 세션의 outbox 를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다. `--executors` 는 메인 세션이 실행기 카드 세션의 outbox 를 꺼낸다 |
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
 | `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--turn` 은 실행기가 턴 사이에 실행해 새 코멘트를 받는다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다 |
@@ -492,7 +492,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 - Claude Code 2.1.312 이상(hooks 모듈 API 를 이 판에서 확인했다)
 - `PATH` 에 있는 Node.js 21 이상(`Object.groupBy`)
-- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex · gemini 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(claude-peer 0.2.0 이상. npm 의 claude-peer 0.1.1 에는 `card` 명령이 없다)
+- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex · gemini 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(claude-peer 0.2.1 이상. npm 에 올라간 판 중 `card` 명령이 처음 든 것이 0.2.1 이다)
 - 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드는 `git mv` 로 옮긴다).
 - macOS 에서 개발했다. 다른 플랫폼에서는 확인하지 않았다.
 
@@ -500,7 +500,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 - **카드 제목에 제어 문자가 있으면 보드를 바꾸는 명령이 멈춘다.** 어느 카드든 `title` 에 제어 문자가 있으면 `uk check` 가 위반으로 알리고, 보드를 바꾸는 명령은 실행을 거절한다. `uk set --title` 도 거절하므로 그 카드의 frontmatter 에서 `title` 을 직접 고치고 `uk check` 를 다시 실행한다. 파일 이름의 제목 부분은 `title` 과 같아야 한다.
 - **그런 제목을 실제 pane 화면으로는 시험하지 않았다.** `uk board --json` 이 milestone 제목에서 제어 문자를 빼고 pane 은 그 값을 그린다. 시험한 것은 JSON 출력까지다.
-- **`.uhd-kanban/main.json` 은 이 Mac 의 세션 이름이다.** uk 가 `.uhd-kanban/.gitignore` 를 만들어 `main.json` · `lock/` · `lock.new-*` · `lock.old-*` · `lock.break-*` · `outbox/` · `message-log/` 를 추적에서 뺀다(프로젝트의 `.gitignore` 는 고치지 않는다). 그 파일이 없거나 내용이 다르면 다음 uk 실행이 다시 쓴다. 다른 컴퓨터에서 받은 `main.json` 은 그 컴퓨터에 없는 세션을 가리키므로 추적하지 않는다. `uk check` 는 `outbox/` 에 파일이 남았는데 세션 목록에 없는 세션이 있으면 알리고, 꺼내 읽고 지우는 `uk outbox --session <id>` 를 안내한다.
+- **`.uhd-kanban/main.json` 은 이 Mac 의 세션 이름이다.** uk 가 `.uhd-kanban/.gitignore` 를 만들어 `main.json` · `lock/` · `lock.new-*` · `lock.old-*` · `lock.break-*` · `outbox/` · `message-log/` 를 추적에서 뺀다(프로젝트의 `.gitignore` 는 고치지 않는다). 그 파일이 없거나 내용이 다르면 다음 uk 실행이 다시 쓴다. 다른 컴퓨터에서 받은 `main.json` 은 그 컴퓨터에 없는 세션을 가리키므로 추적하지 않는다. `uk check` 는 `outbox/` 에 파일이 남았는데 그것을 꺼낼 세션(실행기 카드 세션의 것은 메인 세션)이 세션 목록에 없으면 알리고, 꺼내 읽고 지우는 `uk outbox --session <id>` 를 안내한다.
 - **처리되지 않은 예외는 거르지 않는다.** 명령이 stdout · stderr 로 쓰는 출력에서는 제어 문자를 뺀다. 명령이 처리되지 않은 예외로 끝나면 Node.js 가 그 필터를 거치지 않고 오류를 stderr 로 내므로, 오류 메시지의 제어 문자가 그대로 나간다.
 
 ## 자주 묻는 질문
@@ -543,7 +543,7 @@ pane 의 `끝남` 은 세션 상태이고 `done` 은 카드의 열이다. 도구
 
 ### 메인 세션을 새 세션으로 바꾸면 카드 세션의 보고는 어디로 가는가?
 
-새 세션에서 `uk main --set` 을 실행한 뒤로는 새 세션 앞으로 나온다. 카드 프롬프트와 코멘트에는 역할 이름 `main` 이 적히고, `uk comment` 가 `.uhd-kanban/main.json` 의 이름으로 `SendMessage` 줄을 낸다. 0.8.1 까지 띄운 카드 세션은 프롬프트에 그때의 세션 이름이 적혀 있어 옛 이름 앞으로 보고한다.
+새 세션에서 `uk main --set` 을 실행한 뒤로는 새 세션 앞으로 나온다. 카드 프롬프트와 코멘트에는 역할 이름 `main` 이 적히고, `uk comment` 가 `.uhd-kanban/main.json` 의 이름으로 `SendMessage` 줄을 낸다. 0.8.1 까지 띄운 카드 세션은 프롬프트에 그때의 세션 이름이 적혀 있어 옛 이름 앞으로 보고한다. 실행기 카드 세션(`service:` 태그)의 보고는 메인 세션의 mod 가 outbox 에서 꺼낼 때 받는 세션을 정하므로, 바꾸기 전에 남겨 아직 꺼내지 않은 보고도 새 세션이 받는다.
 
 ### git worktree 에서도 쓸 수 있는가?
 
