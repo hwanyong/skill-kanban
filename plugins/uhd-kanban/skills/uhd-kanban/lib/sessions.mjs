@@ -1,9 +1,9 @@
-// 카드 세션의 이름과 판정. 세션을 띄우고 목록을 읽고 상태를 판정하는 것은 카드의 실행기다(lib/executors/index.mjs 의 executorFor).
+// 카드 세션의 이름과 판정. 목록을 읽고 상태를 판정하는 것은 그 세션을 띄운 실행기다(lib/executors/index.mjs 의 sessionExecutor).
 // 판정 값: live(돈다) · resume(이어 간다) · restart(stop 한 뒤 이어 간다) · pending(다시 뜨는 중) · done(끝났다) · unknown(실행기가 모르는 state) · none(카드에 session 이 없다).
 
 import { existsSync, readFileSync } from 'node:fs'
 import { callerSessionId, sessionById } from './agents.mjs'
-import { executorFor } from './executors/index.mjs'
+import { sessionExecutor } from './executors/index.mjs'
 import { UNLIMITED, maxParallel } from './project.mjs'
 
 // 이 프로세스를 띄운 세션의 이름. sessions 는 CALLER_EXECUTOR(lib/executors/index.mjs)의 목록이다. CLAUDE_CODE_SESSION_ID 가 없거나 목록에 없으면 null.
@@ -35,7 +35,7 @@ const lastTurn = (path) => {
 }
 
 // 카드의 대화 기록 경로. 카드에 session 이 없거나 기록을 찾지 못하면 null. lists 는 lib/executors/index.mjs 의 sessionLists 값이다.
-export const cardTranscript = (card, lists) => (card.data.session ? executorFor(card).transcriptPath(card.data.session, lists) : null)
+export const cardTranscript = (card, lists) => (card.data.session ? sessionExecutor(card).transcriptPath(card.data.session, lists) : null)
 
 // 카드의 session 을 실행기의 세션 목록과 대화 기록으로 판정한다. recover 와 board 가 같은 판정을 쓴다. lists 는 sessionLists 의 값이다.
 // 반환: { verdict, executor, session, transcript, cwd, toolPending }. verdict 는 실행기 classify 의 값이거나, 카드에 session 이 없으면 none(executor 는 null). toolPending 은 lastTurn 의 값이다.
@@ -43,7 +43,7 @@ export const cardTranscript = (card, lists) => (card.data.session ? executorFor(
 export const cardSession = (card, lists) => {
   const sessionId = card.data.session
   if (!sessionId) return { verdict: 'none', executor: null, session: null, transcript: null, cwd: null, toolPending: false }
-  const executor = executorFor(card)
+  const executor = sessionExecutor(card)
   const session = sessionById(lists(executor), sessionId)
   const transcript = cardTranscript(card, lists)
   const turn = lastTurn(transcript)

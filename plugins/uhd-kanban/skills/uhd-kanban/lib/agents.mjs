@@ -11,7 +11,7 @@ export const readAgents = ({ all = false } = {}) => JSON.parse(execFileSync('cla
 // Claude Code 의 설정 디렉터리. CLAUDE_CONFIG_DIR 가 있으면 그 값이고 없으면 ~/.claude 다. 대화 기록 · jobs 가 그 아래에 있다.
 export const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 
-// 실행기(peer-bridge · claude-peer)가 띄운 카드 세션의 session id 와 실행기 이름. uk 가 실행기에 넘기는 환경 변수다(docs/executor-contract.md 7절). 없으면 null.
+// 실행기(peer-bridge · claude-peer)가 띄운 카드 세션의 session id 와 실행기 이름. 실행기가 카드 세션 프로세스의 env 에 넣는 환경 변수다(docs/executor-contract.md 7절). 없으면 null.
 // 검사와 메시지는 lib/executors/index.mjs 의 callerOf 가 갖는다.
 export const executorSessionId = () => process.env.UK_SESSION_ID ?? null
 export const executorName = () => process.env.UK_EXECUTOR ?? null

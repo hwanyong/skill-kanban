@@ -1,8 +1,8 @@
 // Claude Code 실행기. 카드 세션을 `claude --bg` 로 띄우고 `claude agents --json` 으로 상태를 읽는다.
 // 실행기 모듈은 같은 이름의 export 를 갖는다(lib/executors/index.mjs 가 고른다):
 // name · sessions(목록) · command(dry-run 줄) · launch(띄우기) · spawned(띄운 세션 항목) · stopCommand · stop · classify(판정) ·
-// recordedStart(카드의 session_started_at) · startedAt · transcriptPath · transcriptsDir.
-// Claude Code 가 아닌 서비스의 실행기는 docs/executor-contract.md 의 계약으로 읽는다. 이 실행기는 그 계약을 쓰지 않고 claude CLI 를 직접 부른다.
+// recordedStart(카드의 session_started_at) · startedAt · transcriptPath · transcriptMissing(대화 기록이 없을 때의 이유) · unknownNote(unknown 판정의 이유).
+// Claude Code 가 아닌 서비스의 실행기는 docs/executor-contract.md 의 계약으로 읽는다(lib/executors/contract.mjs). 이 실행기는 그 계약을 쓰지 않고 claude CLI 를 직접 부른다.
 // 2026-10-29 실측(2.1.312): `claude agents --json` 의 항목마다 pid · id(짧은 id) · cwd · kind · startedAt · sessionId · name · status · state 가 있다. pid · status 는 프로세스가 있을 때만 있다.
 
 import { spawnSync } from 'node:child_process'
@@ -119,8 +119,11 @@ export const classify = (session, recorded, turn) => {
   return 'live'
 }
 
+// classify 가 unknown 을 낸 세션을 recover 가 이어 가지 않는 이유.
+export const unknownNote = () => t('recover.unknown')
+
 // 대화 기록의 기준 디렉터리. 프로젝트마다 그 아래에 디렉터리가 하나씩 있다.
-export const transcriptsDir = () => join(claudeConfigDir(), 'projects')
+const transcriptsDir = () => join(claudeConfigDir(), 'projects')
 
 // 대화 기록(jsonl)의 경로. <설정 디렉터리>/projects/<프로젝트>/<sessionId>.jsonl 을 한 단계만 찾는다. 없으면 null.
 // 세션 목록을 쓰지 않으므로 끝난 세션도 목록을 읽지 않고 찾는다.
@@ -130,3 +133,6 @@ export const transcriptPath = (sessionId) => {
   const dir = readdirSync(base, { withFileTypes: true }).find((entry) => entry.isDirectory() && existsSync(join(base, entry.name, `${sessionId}.jsonl`)))
   return dir ? join(base, dir.name, `${sessionId}.jsonl`) : null
 }
+
+// transcriptPath 가 null 일 때 recover 가 출력하는 이유.
+export const transcriptMissing = (sessionId) => t('sessions.transcriptMissing', { sessionId, base: transcriptsDir() })

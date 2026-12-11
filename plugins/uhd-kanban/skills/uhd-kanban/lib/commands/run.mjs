@@ -53,7 +53,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const { shortId, session } = await launchCard(project, callers, executor, launch, prompt, project.root)
     if (!session) throw new ProjectError(t('run.notFound', { shortId }))
     const text = translator(project.locale)('run.assigned', { session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}` })
-    const moved = assignCard(project, board, card, status, { executor, from, text, session, force })
+    const moved = assignCard(project, board, card, status, { executor, service: spec.service, from, text, session, force })
     const path = moved?.path ?? card.path
     console.log(`k${id} ${shortId} ${session.sessionId} ${relative(project.root, path)}${forceNote(blocking)}${startedNote(moved?.started ?? [])}`)
     return 0

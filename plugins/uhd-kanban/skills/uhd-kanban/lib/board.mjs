@@ -10,6 +10,7 @@ import { parseHistory } from './history.mjs'
 import { commentProblems, parseComments } from './comments.mjs'
 import { t } from './i18n.mjs'
 import { tagProblems } from './profiles.mjs'
+import { sessionRecordProblems } from './services.mjs'
 import { BOARD_DIR } from './root.mjs'
 
 export const PRIORITIES = ['critical', 'high', 'medium', 'low']
@@ -46,6 +47,7 @@ const checkData = (project, data, card, column, problems) => {
   if (data.depends_on != null && (!Array.isArray(data.depends_on) || data.depends_on.some((id) => !Number.isInteger(id)))) add(t('card.dependsOn'))
   if (data.collection != null && (!Array.isArray(data.collection) || data.collection.some((id) => !Number.isInteger(id)))) add(t('card.collection'))
   historyProblems(project, data, column).forEach(add)
+  sessionRecordProblems(data).forEach(add)
   commentProblems(card.body, project.config.comments.kinds).forEach(add)
   if (data.tags == null || isTagList(data.tags)) tagProblems(data, parseComments(card.body).main, project).forEach(add)
 }

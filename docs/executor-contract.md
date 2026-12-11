@@ -22,8 +22,8 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 | 필드 | 형식 | 뜻 |
 |---|---|---|
 | `schemaVersion` | 정수 `1` | 이 계약의 판. uk 는 1 이 아니면 명시적으로 실패한다 |
-| `executor` | 1절 표의 executor 값 | 이 항목을 낸 실행기 |
-| `service` | 1절 표의 service 값 | 카드 세션을 실행하는 서비스 |
+| `executor` | 문서 머리 표의 executor 값 | 이 항목을 낸 실행기 |
+| `service` | 문서 머리 표의 service 값. 그 실행기가 맡는 값이다 | 카드 세션을 실행하는 서비스 |
 | `host` | 문자열 또는 null | 감독 프로세스가 도는 기계의 id(2.1절). null 은 이 필드가 없던 상태 파일이고, 읽는 쪽의 기계로 본다 |
 | `sessionId` | UUID 문자열 | 세션 id. uk 가 카드 frontmatter 의 `session` 에 적는다. outbox · message-log 파일 이름에 쓰므로 UUID 형식이어야 한다 |
 | `shortId` | 문자열 | `sessionId` 의 앞 8자 |
@@ -42,6 +42,8 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 | `resumedFrom` | UUID 문자열 또는 null | 이어 간 이전 세션의 `sessionId` |
 | `serviceSessionId` | 문자열 또는 null | 서비스 자체의 세션 · 스레드 id. 실행기가 이어 가기에 쓴다 |
 | `costUsd` | 수 또는 null | 실행기가 잰 비용(USD). 재지 않으면 null |
+
+uk 는 항목마다 표의 필드가 모두 있는지와 값의 형식을 본다(`plugins/uhd-kanban/skills/uhd-kanban/lib/executors/contract.mjs` 의 `fieldChecks`). 값이 null 일 수 있는 필드도 키는 있어야 한다. 표에 없는 필드는 보지 않는다. 항목 하나라도 다르거나, stdout 이 JSON 배열이 아니거나, 실행 파일이 PATH 에 없거나, 종료 코드가 0 이 아니면 그 세션을 판정하는 uk 명령(`board` · `flow` · `run` · `recover`)이 종료 코드 1 로 끝난다.
 
 ### 2.1 host 값
 
@@ -93,7 +95,7 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 
 ## 5. uk 의 판정
 
-uk 는 카드 frontmatter 에 띄운 실행기와 서비스를 기록하고, 판정할 때 그 실행기의 `cards --json --all` 에서 카드의 `session` 과 같은 `sessionId` 의 항목을 찾는다.
+uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor 값) · `session_service`(service 값)를 `session` 과 함께 적는다. 두 키가 없는 카드는 Claude Code 로 띄운 카드다. 판정할 때 `session_executor` 실행기의 `cards --json --all` 에서 카드의 `session` 과 같은 `sessionId` 의 항목을 찾는다. 띄운 뒤 카드의 `service:` 태그를 바꿔도 판정은 기록된 실행기로 한다. `uk recover` 는 `session_service` 와 지금 `service:` 태그가 다르면 이어 가지 않는다. 이어 가기는 그 세션을 띄운 실행기만 할 수 있기 때문이다.
 
 | 항목 | uk 의 판정 | run.max_parallel |
 |---|---|---|
@@ -103,7 +105,7 @@ uk 는 카드 frontmatter 에 띄운 실행기와 서비스를 기록하고, 판
 | 다른 host 의 항목, 표에 없는 state | `unknown` | 센다 |
 | 목록에 없다 | `resume` | 세지 않는다 |
 
-`restart` 판정(Claude Code 데몬이 다시 띄운 세션)은 실행기 카드에 생기지 않는다.
+`restart` 판정(Claude Code 데몬이 다시 띄운 세션)은 실행기 카드에 생기지 않는다. `unknown` 이면 `uk recover` 가 다른 기계의 항목인지, 3절 표에 없는 state 인지를 출력한다.
 
 ## 6. between-turns 명령의 종료 코드
 
@@ -123,7 +125,7 @@ uk 는 카드 frontmatter 에 띄운 실행기와 서비스를 기록하고, 판
 
 - `pbridge card launch` · `pbridge card stop` · `pbridge cards` 의 인자와 종료 코드는 peer-bridge 가 원본을 갖는다(계약 2).
 - `claude-peer card` · `claude-peer stop` · `claude-peer cards` 의 인자는 claude-peer 가 원본을 갖는다.
-- uk 가 실행기에 넘기는 환경: `UK_SESSION_ID`(그 세션의 `sessionId`) · `UK_EXECUTOR`(executor 값)를 넣고 `CLAUDE_CODE_SESSION_ID` 를 지운다. uk 의 명령은 `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 대신 그 값으로 부른 세션을 안다.
+- 실행기가 카드 세션 프로세스의 env 에 `UK_SESSION_ID`(그 세션의 `sessionId`) · `UK_EXECUTOR`(executor 값)를 넣고 `CLAUDE_CODE_SESSION_ID` 를 지운다. `sessionId` 는 실행기가 만들고, uk 는 띄우기 명령의 반환값에서 읽어 카드 frontmatter 의 `session` 에 적는다. uk 의 명령은 `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 대신 그 값으로 부른 세션을 안다.
 - `UK_SESSION_ID` 가 있으면 UUID 여야 하고 `UK_EXECUTOR` 는 `peer-bridge` · `claude-peer` 중 하나여야 한다(`lib/executors/index.mjs` 의 `callerOf`). 아니면 `uk comment` · `uk inbox --turn` 이 종료 코드 1 로 끝난다. `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 가 남아 있어도 uk 는 그 값으로 세션 이름 · 메인 세션 · 보드를 찾지 않는다.
 - 실행기 카드 세션이 부른 `uk comment` 는 `SendMessage to=` 줄을 stdout 에 내지 않는다. 그 줄은 `claude agents --json` 목록의 세션이 SendMessage 도구로 보내는 줄이고, 실행기 카드 세션은 그 목록에 없다. 같은 이유로 그 세션의 이름을 찾지 못하므로 `--from k<id>` 를 준다. 없으면 종료 코드 2 다.
 - 그 메시지를 `.uhd-kanban/outbox/<UK_SESSION_ID>.jsonl` 에도 적는 것은 `.uhd-kanban/config.json` 의 `run.executor_outbox` 가 `true` 일 때다. 키가 없으면 `false` 다. 그 파일을 꺼내 메인 세션에 보내는 쪽은 아직 정하지 않았으므로, `true` 이면 `uk check` 가 그 파일을 「claude agents --json 목록에 없는 세션의 outbox」로 알린다.

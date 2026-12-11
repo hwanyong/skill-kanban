@@ -15,8 +15,8 @@ import { USER } from '../comments.mjs'
 import { editBoard } from '../edit.mjs'
 import { startedNote, t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
-import { CALLER_EXECUTOR, sessionLists } from '../executors/index.mjs'
-import { runSpec } from '../profiles.mjs'
+import { CALLER_EXECUTOR, executorFor, sessionLists } from '../executors/index.mjs'
+import { runSpec, serviceOf } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
 import { maxParallel } from '../project.mjs'
 import { resumePrompt } from '../prompt.mjs'
@@ -39,8 +39,14 @@ const movable = (project, board, card, status) => {
 
 // card 의 실행 인자(profiles.mjs 의 runSpec)와 --settings 인자(session-settings.mjs 의 sessionSettings).
 // 프로필이나 settings 가 틀린 카드는 그 카드 하나의 실패로 보고 다음 카드로 넘어가려고 오류 문구를 돌려준다.
+// 세션을 띄운 서비스(session_service, 없으면 Claude Code)와 지금 service: 태그가 다르면 이어 가지 않는다. 이어 가기는 띄운 실행기만 할 수 있다.
+// 같으면 executorFor 의 실행기가 그 세션을 띄운 실행기이고, 그 실행기로 띄우지 못하면 executorFor 가 던진다.
 const specOf = (project, card) => {
+  const recorded = card.data.session_service ?? null
+  const current = serviceOf(card)
+  if (recorded != current) return { problem: t('recover.serviceChanged', { recorded, current, id: card.id }) }
   try {
+    executorFor(card)
     const spec = runSpec(card, project)
     return { spec, settings: sessionSettings(project, spec) }
   } catch (error) {
@@ -82,12 +88,12 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
       }
       if (SKIPPED.includes(verdict)) {
         counts[verdict] += 1
-        console.log(`k${card.id} ${t(`recover.${verdict}`)}: ${sessionId} state=${session.state ?? '-'} status=${session.status ?? '-'} pid=${session.pid ?? '-'}`)
+        console.log(`k${card.id} ${verdict == 'unknown' ? executor.unknownNote(session) : t(`recover.${verdict}`)}: ${sessionId} state=${session.state ?? '-'} status=${session.status ?? '-'} pid=${session.pid ?? '-'}`)
         continue
       }
       if (!transcript) {
         counts.failed += 1
-        console.log(t('recover.noTranscript', { id: card.id, sessionId, base: executor.transcriptsDir() }))
+        console.log(t('recover.noTranscript', { id: card.id, reason: executor.transcriptMissing(sessionId) }))
         continue
       }
       const counted = verdict == 'restart' && card.status == status
@@ -121,7 +127,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
       saveSessionSettings(settings)
       const { shortId, session: resumed } = await launchCard(project, callers, executor, launch, resumePrompt(project, card, { skillRoot }), cwd)
       const text = tr('recover.assigned', { why, sessionId, resumed: resumed?.sessionId ?? `${shortId}(${tr('recover.notFound')})` })
-      const moved = assignCard(project, current, card, status, { executor, from, text, session: resumed })
+      const moved = assignCard(project, current, card, status, { executor, service: spec.service, from, text, session: resumed })
       console.log(`k${card.id} ${t('recover.resumed', { why })}: ${shortId} ${resumed?.sessionId ?? ''}${moved ? ` ${card.status} → ${status}: ${relative(project.root, moved.path)}${startedNote(moved.started)}` : ''}`)
     }
     console.log(t(dryRun ? 'recover.summaryDry' : 'recover.summary', { total: targets.length, ...counts }))

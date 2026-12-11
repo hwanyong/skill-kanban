@@ -18,7 +18,7 @@ import { now } from './time.mjs'
 // frontmatter 를 쓸 때 이 순서로 키를 적는다. 없는 키는 이름순으로 뒤에 붙는다.
 const KEY_ORDER = [
   'id', 'type', 'title', 'priority', 'tags', 'depends_on', 'owner', 'collection',
-  'created_at', 'updated_at', 'completed_at', HISTORY_KEY, 'session', 'session_started_at', 'commits', 'agent_reason',
+  'created_at', 'updated_at', 'completed_at', HISTORY_KEY, 'session', 'session_started_at', 'session_executor', 'session_service', 'commits', 'agent_reason',
   'nimbalyst_id', 'nimbalyst_status', 'nimbalyst_sessions',
 ]
 
