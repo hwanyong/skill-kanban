@@ -258,7 +258,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk flow` | Prints milestone groups, cards, `depends_on`, card sessions and messages between sessions (used by the session flow pane) |
 | `uk migrate` | Converts an older board to format 2. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |
 | `uk locale` | Prints the language used in the current directory (used by the pane) |
-| `uk skill antigravity` | Installs, updates or removes an `uhd-kanban` skill for Antigravity (`SKILL.md` and the launcher `scripts/uk.mjs`), by default in `~/.agents/skills/uhd-kanban`. It does not overwrite or remove files it did not write |
+| `uk skill` | Installs, updates or removes the `uhd-kanban` skill that Antigravity, Codex and Gemini CLI all read (`SKILL.md` and the launcher `scripts/uk.mjs`), by default in `~/.agents/skills/uhd-kanban`. It does not overwrite or remove files it did not write |
 
 Exit codes: `0` success, `1` rule violation or failure (details on stderr), `2` usage error, `3` no board above the current directory. `4` is printed only by `uk inbox --turn`, when the card has left the `run.status` column and the executor ends the session. Flags and arguments a command does not take are refused with `2` before it runs, and nothing is changed. `--help` and `-h` print the usage on any command. Full options are in [`SKILL.md`](plugins/uhd-kanban/skills/uhd-kanban/SKILL.md#명령).
 
@@ -495,7 +495,7 @@ The design and verification notes are in [`docs/session-flow-view.md`](docs/sess
 
 - Claude Code 2.1.312 or later (the hooks module API was checked against this version)
 - Node.js 21 or later on `PATH` (`Object.groupBy`)
-- Only to start `service:` tagged cards: the executor. For agy, codex and gemini, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (commit ec94467 or later; the claude-peer 0.1.1 on npm does not have the `card` command)
+- Only to start `service:` tagged cards: the executor. For agy, codex and gemini, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (claude-peer 0.2.0 or later; the claude-peer 0.1.1 on npm does not have the `card` command)
 - Nothing else to install: no Docker, no database, no npm packages. `git` is used only when the project is a git repository (cards tracked by git move with `git mv`).
 - Developed on macOS. Other platforms have not been verified.
 

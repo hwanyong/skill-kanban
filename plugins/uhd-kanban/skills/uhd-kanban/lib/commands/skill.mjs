@@ -1,25 +1,23 @@
-// Antigravity 에서 uhd-kanban 기본 기능을 쓰기 위한 전용 스킬(SKILL.md + scripts/uk.mjs)을 설치 · 갱신 · 제거한다.
+// Claude Code 가 아닌 에이전트(Antigravity · Codex · Gemini CLI)가 uhd-kanban 기본 기능을 쓰는 스킬(SKILL.md + scripts/uk.mjs)을 설치 · 갱신 · 제거한다.
+// 세 에이전트가 함께 읽는 폴더에 한 벌을 두므로, 이 세션의 이름(--from)은 설치할 때 정하지 않고 스킬을 읽는 에이전트가 고른다.
 // 기존 Claude Code 플러그인(.claude-plugin · hooks · SKILL.md)은 건드리지 않는다.
-// uhd-kanban skill antigravity [--scope global|project] [--dir <경로>] [--from <이름>] [--locale ko|en] [--remove]
+// uhd-kanban skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { SWITCH, UsageError, VALUE, stringFlag } from '../args.mjs'
-import { USER, isName } from '../comments.mjs'
 import { ProjectError } from '../errors.mjs'
 import { LOCALES, envLocale, t } from '../i18n.mjs'
 import { configFile, findRootOrNull, readJsonOrNull } from '../root.mjs'
-import { isCardSessionName } from '../sessions.mjs'
 
-const TARGET = 'antigravity'
 const SCOPES = ['global', 'project']
-const DEFAULT_FROM = 'antigravity'
 const SKILL_NAME = 'uhd-kanban'
-const SKILL_MARKER = '<!-- uhd-kanban:antigravity -->'
-const SCRIPT_MARKER = '// uhd-kanban:antigravity'
+// 이 명령이 쓴 파일의 표시. 쓸 때는 첫 값을 넣는다. 둘째 값은 0.25.0 의 `uk skill antigravity` 가 넣은 표시라서 그 파일도 이 명령이 갱신 · 제거한다.
+const SKILL_MARKERS = ['<!-- uhd-kanban:agent-skill -->', '<!-- uhd-kanban:antigravity -->']
+const SCRIPT_MARKERS = ['// uhd-kanban:agent-skill', '// uhd-kanban:antigravity']
 
-export const ARGS = { flags: { scope: VALUE, dir: VALUE, from: VALUE, locale: VALUE, remove: SWITCH }, positional: 1 }
+export const ARGS = { flags: { scope: VALUE, dir: VALUE, locale: VALUE, remove: SWITCH }, positional: 0 }
 
 const defaultLocale = () => {
   const root = findRootOrNull(process.cwd())
@@ -27,16 +25,20 @@ const defaultLocale = () => {
   return LOCALES.includes(configured) ? configured : envLocale()
 }
 
+// Antigravity · Codex · Gemini CLI 는 셋 다 ~/.agents/skills(전역)와 <프로젝트>/.agents/skills 를 읽는다.
 const resolveTargetDir = ({ scope, dir }) => {
   if (dir != null) return resolve(dir)
   const base = scope == 'project' ? (findRootOrNull(process.cwd()) ?? process.cwd()) : homedir()
   return join(base, '.agents', 'skills', SKILL_NAME)
 }
 
-const hasMarker = (path, marker) => readFileSync(path, 'utf8').includes(marker)
+const hasMarker = (path, markers) => {
+  const text = readFileSync(path, 'utf8')
+  return markers.some((marker) => text.includes(marker))
+}
 
-const assertManaged = (path, marker) => {
-  if (existsSync(path) && !hasMarker(path, marker)) throw new ProjectError(t('skill.unmanaged', { path }))
+const assertManaged = (path, markers) => {
+  if (existsSync(path) && !hasMarker(path, markers)) throw new ProjectError(t('skill.unmanaged', { path }))
 }
 
 const removeEmptyDir = (dir) => {
@@ -52,7 +54,7 @@ const launcherScript = (skillRoot) => {
   const fallbackCli = join(skillRoot, 'bin', 'uhd-kanban.mjs')
   const preferInstalled = /[/\\]plugins[/\\]cache[/\\]/.test(skillRoot)
   return `#!/usr/bin/env node
-${SCRIPT_MARKER}
+${SCRIPT_MARKERS[0]}
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -93,7 +95,9 @@ if (!cli) {
 `
 }
 
-const antigravitySkillMd = ({ launcherPath, from, locale }) => {
+// 설치하는 SKILL.md. 이 세션의 이름(--from · uk inbox 에 쓰는 이름)은 그 스킬을 읽는 에이전트가 표에서 고른다.
+// 같은 파일을 세 에이전트가 읽으므로 이름을 설치할 때 정하지 않는다.
+const agentSkillMd = ({ launcherPath, locale }) => {
   const frontmatter = `---
 name: uhd-kanban
 description: >-
@@ -101,14 +105,14 @@ description: >-
   Create, update, move, order, comment, check, archive cards, and inspect board/inbox/flow.
   Triggers: "칸반", "카드 만들어", "k123 옮겨", "보드 확인", "인박스 확인", "kanban", "create a card", "move k123", "check inbox", "board".
 ---
-${SKILL_MARKER}`
+${SKILL_MARKERS[0]}`
 
   if (locale == 'ko') {
     return `${frontmatter}
 
-# uhd-kanban (Antigravity)
+# uhd-kanban
 
-이 프로젝트의 \`kanban/\` 마크다운 칸반 보드를 읽고 조작한다. 파일 잠금(\`.uhd-kanban/lock/\`)을 사용하므로 Claude Code 세션과 동시에 보드를 다뤄도 안전하다.
+이 프로젝트의 \`kanban/\` 마크다운 칸반 보드를 읽고 조작한다. Claude Code 가 아닌 에이전트(Antigravity · Codex · Gemini CLI)가 함께 읽는 스킬이다. 파일 잠금(\`.uhd-kanban/lock/\`)을 사용하므로 Claude Code 세션과 동시에 보드를 다뤄도 안전하다.
 
 모든 명령은 아래 \`uk\` 런처로 실행한다:
 
@@ -116,15 +120,26 @@ ${SKILL_MARKER}`
 uk = node "${launcherPath}"
 \`\`\`
 
+## 이 세션의 이름
+
+\`uk comment\` 의 \`--from\` 과 \`uk inbox\` 에 쓰는 이름이다.
+
+| 이 세션 | 이름 |
+|---|---|
+| uk 가 띄운 카드 세션(셸에 \`UK_SESSION_ID\` 가 있고 프롬프트가 「이 작업은 uhd-kanban 카드 k<id> 다」로 시작한다) | \`k<id>\`. \`uk comment\` 에 \`--from\` 을 주지 않는다. uk 가 정한다 |
+| Antigravity | \`antigravity\` |
+| Codex | \`codex\` |
+| Gemini CLI | \`gemini\` |
+
 ## 필수 규칙
 
 1. **파일·열·순서·frontmatter는 반드시 \`uk\` 명령으로만 바꾼다.** 파일을 직접 옮기거나 이름을 바꾸지 않는다.
-2. **코멘트는 \`uk comment\`를 쓰고 \`--from ${from}\`을 명시한다.** Antigravity 셸에는 \`CLAUDE_CODE_SESSION_ID\`가 없으므로 \`--from\`을 생략하면 실패한다. 예외: uk 가 띄운 카드 세션(셸에 \`UK_SESSION_ID\` 가 있고 프롬프트가 「이 작업은 uhd-kanban 카드 k<id> 다」로 시작한다)에서는 \`--from\` 을 주지 않는다. uk 가 그 카드의 이름 \`k<id>\` 로 정한다.
-3. **\`uk comment\` 출력의 \`SendMessage to=...\` 줄은 무시한다.** 코멘트는 이미 카드 \`.md\`에 저장되었다. Antigravity의 \`send_message\` 도구에 \`main\`이나 \`k123\` 같은 이름을 넘기지 않는다.
-4. **\`uk inbox\`는 받는 이름을 항상 명시한다.** 예: \`uk inbox ${from}\` 또는 \`uk inbox main\`. 카드 세션은 \`uk inbox k<id>\` 다.
+2. **카드 세션이 아니면 \`uk comment\` 에 \`--from <이 세션의 이름>\` 을 준다.** 이 셸에는 \`CLAUDE_CODE_SESSION_ID\`가 없으므로 \`--from\`을 생략하면 종료 코드 2 로 끝난다.
+3. **\`uk comment\` 출력의 \`SendMessage to=...\` 줄은 무시한다.** 코멘트는 이미 카드 \`.md\`에 저장되었다. 에이전트의 메시지 도구(예: Antigravity 의 \`send_message\`)에 \`main\`이나 \`k123\` 같은 이름을 넘기지 않는다.
+4. **\`uk inbox\`는 받는 이름을 항상 명시한다.** 예: \`uk inbox <이 세션의 이름>\` 또는 \`uk inbox main\`.
 5. **카드 본문(\`## Comments\` 앞)을 직접 고쳤으면 \`uk check\`를 실행한다.** 종료 코드 0이 나와야 한다.
 6. **본문·코멘트에 \`ultracode\` 단어를 그대로 적지 않는다.** 백틱이나 따옴표로 감싸서 쓴다.
-7. **Claude Code 전용 기능 주의:** \`uk run\`·\`uk recover\`는 카드 세션(\`claude --bg\`, \`service:\` 태그 카드는 그 실행기)을 띄우는 명령이므로 사용자가 명시적으로 요청할 때만 실행한다. \`guard\`·\`outbox\`·\`message-log\`·\`main --set\`은 Claude Code 훅 내부 전용이므로 호출하지 않는다.
+7. **세션을 띄우는 명령 · 훅 내부 명령:** \`uk run\`·\`uk recover\`는 카드 세션(\`claude --bg\`, \`service:\` 태그 카드는 그 실행기)을 띄우는 명령이므로 사용자가 명시적으로 요청할 때만 실행한다. \`guard\`·\`outbox\`·\`message-log\`·\`main --set\`은 Claude Code 훅 내부 전용이므로 호출하지 않는다.
 
 ## 자주 쓰는 명령
 
@@ -141,8 +156,8 @@ uk = node "${launcherPath}"
 | \`uk move <k id> <status> [자리] [--force]\` | 카드를 다른 열로 이동 |
 | \`uk order <k id> <자리>\` | 같은 열 안에서 카드 순서 변경 |
 | \`uk renumber <status>\` | 열의 순서 번호 다시 매기기 |
-| \`uk comment <k id> --kind <kind> --to <이름>[,<이름>] --from ${from} (--text <글> \\| --text-file <경로>)\` | 카드에 코멘트 추가 (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\` 등) |
-| \`uk inbox ${from} [--all] [--kind a,b]\` | 미응답 코멘트 확인 (\`main\` 앞으로 온 코멘트는 \`uk inbox main\`) |
+| \`uk comment <k id> --kind <kind> --to <이름>[,<이름>] --from <이 세션의 이름> (--text <글> \\| --text-file <경로>)\` | 카드에 코멘트 추가 (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\` 등). 카드 세션은 \`--from\` 을 뺀다 |
+| \`uk inbox <이 세션의 이름> [--all] [--kind a,b]\` | 미응답 코멘트 확인 (\`main\` 앞으로 온 코멘트는 \`uk inbox main\`) |
 | \`uk main\` | 현재 등록된 Claude Code 메인 세션 이름 확인 |
 | \`uk archive [--dry-run]\` | 완료 후 보관 기간이 지난 카드 아카이브 |
 | \`uk locale\` | 현재 보드 출력 언어 확인 |
@@ -151,9 +166,9 @@ uk = node "${launcherPath}"
 
   return `${frontmatter}
 
-# uhd-kanban (Antigravity)
+# uhd-kanban
 
-Read and update the project's \`kanban/\` markdown board safely alongside Claude Code sessions using file locking (\`.uhd-kanban/lock/\`).
+Read and update the project's \`kanban/\` markdown board. Agents other than Claude Code (Antigravity, Codex, Gemini CLI) all read this skill. File locking (\`.uhd-kanban/lock/\`) makes it safe to work on the board alongside Claude Code sessions.
 
 Run all commands via the \`uk\` launcher:
 
@@ -161,15 +176,26 @@ Run all commands via the \`uk\` launcher:
 uk = node "${launcherPath}"
 \`\`\`
 
+## This session's name
+
+The name used for \`--from\` in \`uk comment\` and for \`uk inbox\`.
+
+| This session | Name |
+|---|---|
+| A card session started by uk (the shell has \`UK_SESSION_ID\` and the prompt starts with "This task is uhd-kanban card k<id>.") | \`k<id>\`. Do not pass \`--from\` to \`uk comment\`; uk sets it |
+| Antigravity | \`antigravity\` |
+| Codex | \`codex\` |
+| Gemini CLI | \`gemini\` |
+
 ## Required Rules
 
 1. **Always use \`uk\` commands to change frontmatter, columns, order, or filenames.** Never rename or move card files manually.
-2. **Pass \`--from ${from}\` to \`uk comment\`.** Antigravity shells lack \`CLAUDE_CODE_SESSION_ID\`, so omitting \`--from\` fails. Exception: in a card session started by uk (the shell has \`UK_SESSION_ID\` and the prompt starts with "This task is uhd-kanban card k<id>."), do not pass \`--from\`; uk uses the card's name \`k<id>\`.
-3. **Ignore \`SendMessage to=...\` lines in \`uk comment\` output.** The comment is already saved in the card \`.md\` file; never pass \`main\` or \`k123\` to Antigravity's \`send_message\` tool.
-4. **Always pass a recipient name to \`uk inbox\`.** E.g. \`uk inbox ${from}\` or \`uk inbox main\`. A card session uses \`uk inbox k<id>\`.
+2. **Outside a card session, pass \`--from <this session's name>\` to \`uk comment\`.** These shells lack \`CLAUDE_CODE_SESSION_ID\`, so omitting \`--from\` ends with exit code 2.
+3. **Ignore \`SendMessage to=...\` lines in \`uk comment\` output.** The comment is already saved in the card \`.md\` file; never pass \`main\` or \`k123\` to the agent's message tool (for example Antigravity's \`send_message\`).
+4. **Always pass a recipient name to \`uk inbox\`.** E.g. \`uk inbox <this session's name>\` or \`uk inbox main\`.
 5. **Run \`uk check\` after editing card body text** above \`## Comments\` (must exit 0).
 6. **Wrap the literal word \`ultracode\` in backticks or quotes** in bodies and comments.
-7. **Claude Code-specific commands:** \`uk run\` and \`uk recover\` start card sessions (\`claude --bg\`, or the executor for \`service:\` tagged cards), so run them only when the user explicitly asks to delegate the work to a card session. Do not call Claude Code hook internals (\`guard\`, \`outbox\`, \`message-log\`, \`main --set\`).
+7. **Session-starting and hook-internal commands:** \`uk run\` and \`uk recover\` start card sessions (\`claude --bg\`, or the executor for \`service:\` tagged cards), so run them only when the user explicitly asks to delegate the work to a card session. Do not call Claude Code hook internals (\`guard\`, \`outbox\`, \`message-log\`, \`main --set\`).
 
 ## Common Commands
 
@@ -186,17 +212,15 @@ Positions: \`--top\` · \`--bottom\` (default) · \`--before <k id>\` · \`--aft
 | \`uk move <k id> <status> [position] [--force]\` | Move card to another column |
 | \`uk order <k id> <position>\` | Reorder card within its column |
 | \`uk renumber <status>\` | Renumber sequence prefixes in a column |
-| \`uk comment <k id> --kind <kind> --to <name>[,<name>] --from ${from} (--text <text> \\| --text-file <path>)\` | Append comment (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\`, etc.) |
-| \`uk inbox ${from} [--all] [--kind a,b]\` | Check unanswered comments (use \`uk inbox main\` for main's inbox) |
+| \`uk comment <k id> --kind <kind> --to <name>[,<name>] --from <this session's name> (--text <text> \\| --text-file <path>)\` | Append comment (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\`, etc.). A card session leaves out \`--from\` |
+| \`uk inbox <this session's name> [--all] [--kind a,b]\` | Check unanswered comments (use \`uk inbox main\` for main's inbox) |
 | \`uk main\` | Show currently registered Claude Code main session |
 | \`uk archive [--dry-run]\` | Archive completed cards past retention days |
 | \`uk locale\` | Show board output locale |
 `
 }
 
-export const run = async ({ positional, flags }, { skillRoot }) => {
-  const target = positional[0]
-  if (target != TARGET) throw new UsageError(t('skill.target', { target: target ?? '-' }))
+export const run = async ({ flags }, { skillRoot }) => {
   if (flags.scope != null && flags.dir != null) throw new UsageError(t('skill.scopeAndDir'))
 
   const scope = stringFlag(flags, 'scope') ?? 'global'
@@ -212,8 +236,8 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     if (!existsSync(skillPath) && !existsSync(scriptPath)) {
       throw new ProjectError(t('skill.notInstalled', { path: targetDir }))
     }
-    assertManaged(skillPath, SKILL_MARKER)
-    assertManaged(scriptPath, SCRIPT_MARKER)
+    assertManaged(skillPath, SKILL_MARKERS)
+    assertManaged(scriptPath, SCRIPT_MARKERS)
     if (existsSync(skillPath)) unlinkSync(skillPath)
     if (existsSync(scriptPath)) unlinkSync(scriptPath)
     removeEmptyDir(scriptsDir)
@@ -222,19 +246,14 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     return 0
   }
 
-  const from = stringFlag(flags, 'from') ?? DEFAULT_FROM
-  if (!isName(from) || from == USER || from == 'main' || isCardSessionName(from)) {
-    throw new UsageError(t('skill.badFrom', { name: from }))
-  }
-
   const locale = stringFlag(flags, 'locale') ?? defaultLocale()
   if (!LOCALES.includes(locale)) {
     throw new UsageError(t('skill.locale', { value: locale, locales: LOCALES }))
   }
 
   const existed = existsSync(skillPath)
-  assertManaged(skillPath, SKILL_MARKER)
-  assertManaged(scriptPath, SCRIPT_MARKER)
+  assertManaged(skillPath, SKILL_MARKERS)
+  assertManaged(scriptPath, SCRIPT_MARKERS)
 
   mkdirSync(scriptsDir, { recursive: true })
   writeFileSync(scriptPath, launcherScript(skillRoot), 'utf8')
@@ -243,8 +262,8 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   } catch {
     // Windows 등 chmod 미지원 환경은 무시한다.
   }
-  writeFileSync(skillPath, antigravitySkillMd({ launcherPath: scriptPath, from, locale }), 'utf8')
+  writeFileSync(skillPath, agentSkillMd({ launcherPath: scriptPath, locale }), 'utf8')
 
-  console.log(t(existed ? 'skill.updated' : 'skill.installed', { path: targetDir, from, locale }))
+  console.log(t(existed ? 'skill.updated' : 'skill.installed', { path: targetDir, locale }))
   return 0
 }

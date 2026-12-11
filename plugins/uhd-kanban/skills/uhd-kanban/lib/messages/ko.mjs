@@ -313,16 +313,14 @@ export default {
   'recover.summary': ({ total, live, pending, done, unknown, resumed, waiting, failed }) => `카드 ${total}개 · 돈다 ${live} · 다시 뜨는 중 ${pending} · 끝남 ${done} · 모르는 state ${unknown} · 이어 간 것 ${resumed} · 자리를 기다린다 ${waiting} · 이어 갈 수 없다 ${failed}`,
   'recover.summaryDry': ({ total, live, pending, done, unknown, resumed, waiting, failed }) => `카드 ${total}개 · 돈다 ${live} · 다시 뜨는 중 ${pending} · 끝남 ${done} · 모르는 state ${unknown} · 이어 갈 것 ${resumed} · 자리를 기다린다 ${waiting} · 이어 갈 수 없다 ${failed}`,
   // skill.mjs
-  'skill.target': ({ target }) => `지원하는 대상은 antigravity 뿐이다: ${target}`,
   'skill.scope': ({ value, scopes }) => `scope 는 ${scopes.join(' · ')} 중 하나다: ${value}`,
   'skill.scopeAndDir': '--scope 와 --dir 은 함께 쓸 수 없다',
-  'skill.badFrom': ({ name }) => `--from 이름이 올바르지 않다(user · main · k<id> · 공백 · , · = · [ ] 는 쓸 수 없다): ${name}`,
   'skill.locale': ({ value, locales }) => `locale 은 ${locales.join(' · ')} 중 하나다: ${value}`,
   'skill.unmanaged': ({ path }) => `uhd-kanban skill 이 만든 파일이 아니어서 덮어쓰거나 지우지 않았다: ${path}`,
   'skill.notInstalled': ({ path }) => `설치된 uhd-kanban 스킬이 없다: ${path}`,
-  'skill.installed': ({ path, from, locale }) => `Antigravity 스킬을 설치했다: ${path} (--from ${from}, locale=${locale})`,
-  'skill.updated': ({ path, from, locale }) => `Antigravity 스킬을 갱신했다: ${path} (--from ${from}, locale=${locale})`,
-  'skill.removed': ({ path }) => `Antigravity 스킬을 제거했다: ${path}`,
+  'skill.installed': ({ path, locale }) => `uhd-kanban 스킬을 설치했다: ${path} (locale=${locale})`,
+  'skill.updated': ({ path, locale }) => `uhd-kanban 스킬을 갱신했다: ${path} (locale=${locale})`,
+  'skill.removed': ({ path }) => `uhd-kanban 스킬을 제거했다: ${path}`,
 
   // bin/uhd-kanban.mjs
   'bin.unknown': ({ name }) => `알 수 없는 명령이다: ${name}`,
@@ -348,7 +346,7 @@ export default {
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
   migrate [--dry-run]   옛 보드를 지금 형식으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
-  skill antigravity [--scope global|project] [--dir <경로>] [--from <이름>] [--locale ko|en] [--remove]   Antigravity 용 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
+  skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex · Gemini CLI 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)
   --help · -h           어느 명령에 붙여도 이 사용법만 내고 아무것도 바꾸지 않는다. 명령이 받지 않는 플래그 · 인자는 실행 전에 거절한다(종료 코드 2)`,
 }
