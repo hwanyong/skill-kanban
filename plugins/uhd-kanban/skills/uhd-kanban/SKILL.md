@@ -189,7 +189,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 **gateway 검사.** `uk run` 을 실행한 셸(메인 세션의 Bash 도구 환경)에 `ANTHROPIC_` 으로 시작하고 `BASE_URL` 로 끝나는 변수나 `CLAUDE_CODE_USE_` 로 시작하는 변수가 있는데, 카드 세션이 읽을 settings(`--settings` 값 · `~/.claude/settings.json` · `.claude/settings.json` · `.claude/settings.local.json` · `/Library/Application Support/ClaudeCode/managed-settings.json`) 어디에도 그런 변수가 없으면 `run` 은 띄우지 않고 종료 코드 1 로 끝난다. `recover` 는 그 카드를 실패로 센다. 그대로 띄우면 Claude Code 가 모델 요청 전에 세션을 crashed 로 끝내기 때문이다(2026-11-25 실측, Claude Code 2.1.331: `~/.claude/daemon.log` 에 「No LLM gateway: session stopped」). 메인 세션이 이 거절을 받으면 메인 세션을 어느 settings 파일로 띄웠는지 사용자에게 묻고, 답한 경로를 `run.settings` 에 적는다. API 토큰이 든 값은 `run.env` 에 적지 않는다. `config.json` 은 git 이 추적한다.
 
-**`service:claude-peer` 카드.** 위 settings 파일 · `--settings` · gateway 검사는 Claude Code 카드 세션에만 쓴다. `run` · `recover` 는 `run.env` 를 JSON 파일로 써서 `claude-peer card --env-json <경로>` 로 넘긴다(값을 인자로 넘기지 않는다). `run.settings` 와 프로필의 settings 는 이 카드에 쓰지 않는다. 카드 본문 프롬프트도 파일로 `--prompt-file` 에 넘긴다. 두 파일은 0700 임시 디렉터리 안에 0600 으로 쓰고 `claude-peer card` 가 반환하면 지운다(`lib/executors/claude-peer.mjs`). 턴이 끝날 때마다 claude-peer 가 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴으로 넘긴다(`--between-turns`). `[assign]` 코멘트는 넘기지 않는다.
+**`service:` 태그 카드(실행기 카드).** 위 settings 파일 · `--settings` · gateway 검사는 Claude Code 카드 세션에만 쓴다. `service:claude-peer` 카드는 `claude-peer card` 로, `service:agy` · `service:codex` · `service:gemini` 카드는 `pbridge card launch --service <서비스>` 로 띄운다. `run` · `recover` 는 `run.env` 를 JSON 파일로 써서 `--env-json <경로>` 로 넘긴다(값을 인자로 넘기지 않는다). `run.settings` 와 프로필의 settings 는 이 카드에 쓰지 않는다. 카드 본문 프롬프트도 파일로 `--prompt-file` 에 넘긴다. 두 파일은 0700 임시 디렉터리 안에 0600 으로 쓰고 띄우기 명령이 반환하면 지운다(`lib/executors/contract.mjs`). 턴이 끝날 때마다 실행기가 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴으로 넘긴다(`--between-turns`). `[assign]` 코멘트는 넘기지 않는다. `recover` 는 `--resume <이전 sessionId>` 로 이어 가고, 이때 서비스와 codex provider 는 실행기가 이전 세션의 값을 쓴다.
 
 ### 동시 실행
 
@@ -219,6 +219,8 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 이어 간 세션은 새 session id 로 뜬다(2026-10-29 실측, 2026-11-05 에 2.1.318 로 다시 확인). `recover` 는 대화 기록의 마지막 줄에 적힌 `cwd` 에서 `claude --bg --resume` 을 실행한다. 세션이 worktree 에서 일했으면 그 worktree 에서 이어 간다. 그 디렉터리가 없으면 프로젝트 루트에서 이어 간다. 2.1.318 에서 프로젝트 루트에서 이어 간 세션은 worktree 가 아니라 루트를 cwd 로 떴고, 대화도 루트의 프로젝트 폴더로 복사됐다. `recover` 는 카드의 `session` · `session_started_at` 을 새 값으로 고치고 `[assign]` 코멘트를 남긴다. 이어 간 세션은 카드의 마지막 `[progress]` 코멘트와 그 뒤의 코멘트부터 이어 간다.
 
 Mac 을 재부팅하면 카드 세션이 `pid` 없이 `state failed` 로 남는다(2026-11-05, Claude Code 2.1.318). 마지막 갱신이 48시간보다 오래된 세션은 `state stopped` 로 남는다. 둘 다 `--force` 없이 이어 간다.
+
+**이어 갈 수 없는 카드.** 이어 감 판정이어도 대화 기록이 없거나 실행기가 그 세션을 이어 가지 못하면 `recover` 는 띄우지 않는다. 실행기가 이어 가지 못하는 세션은 `serviceSessionId` 가 null 인 pbridge 세션이다. 서비스가 세션을 만들기 전에 끝난 세션이고, 예는 gemini 인증 실패다(`lib/executors/peer-bridge.mjs` 의 `resumeProblem`). 그 카드는 「이어 갈 수 없다」로 세고 `uhd-kanban run k<id>` 를 함께 출력한다. `run` 은 이어 감 · 끝남 판정의 카드를 새 세션으로 띄운다. 띄우기 명령이 실패한 카드(실행 파일이 PATH 에 없음 · 띄우기 명령의 종료 코드가 0 이 아님)도 「이어 갈 수 없다」로 세고 다음 카드로 넘어간다. 그런 카드가 하나라도 있으면 종료 코드 1 이다.
 
 검토에서 돌아온 카드(`in-review` 에 있고 세션은 state done)는 `uk recover --force k<id>` 로 이어 간다. `recover` 는 그 카드를 `run.status` 열로 옮긴 뒤 `session` 을 고친다. 그래야 `run.max_parallel` 이 그 세션을 센다. 옮길 수 없는 카드(type 이 그 열에 맞지 않거나 의존 카드가 끝나지 않았다)는 띄우지 않고 종료 코드 1 로 알린다.
 

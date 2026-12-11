@@ -1,7 +1,7 @@
 // Claude Code 실행기. 카드 세션을 `claude --bg` 로 띄우고 `claude agents --json` 으로 상태를 읽는다.
 // 실행기 모듈은 같은 이름의 export 를 갖는다(lib/executors/index.mjs 가 고른다):
 // name · sessions(목록) · launchSettings(project, spec: 실행 설정) · command(spec, cwd: dry-run 줄) · launch(띄우기, { shortId, sessionId } 반환) · spawned(launch 의 반환값으로 띄운 세션 항목) · stopCommand · stop · classify(판정) ·
-// recordedStart(카드의 session_started_at) · startedAt · transcriptPath · transcriptMissing(대화 기록이 없을 때의 이유) · unknownNote(unknown 판정의 이유) ·
+// recordedStart(카드의 session_started_at) · startedAt · transcriptPath · transcriptMissing(대화 기록이 없을 때의 이유) · resumeProblem(대화 기록 말고 이어 가지 못하는 이유) · unknownNote(unknown 판정의 이유) ·
 // cli(메시지 · 코멘트에 적는 명령 이름: launch · resume · list · stop).
 // Claude Code 가 아닌 서비스의 실행기는 docs/executor-contract.md 의 계약으로 읽는다(lib/executors/contract.mjs). 이 실행기는 그 계약을 쓰지 않고 claude CLI 를 직접 부른다.
 // 2026-10-29 실측(2.1.312): `claude agents --json` 의 항목마다 pid · id(짧은 id) · cwd · kind · startedAt · sessionId · name · status · state 가 있다. pid · status 는 프로세스가 있을 때만 있다.
@@ -35,8 +35,8 @@ const BACKGROUND_ARGS = ['--bg', '--dangerously-skip-permissions']
 // 카드 하나의 실행 설정. settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs). 파일은 launch 가 쓰므로 dry-run 은 쓰지 않는다.
 export const launchSettings = (project, spec) => sessionSettings(project, spec)
 
-// spec: { name, resume, model, effort, settings, turn }. resume 은 이어 갈 session id(없으면 새 세션), settings 는 launchSettings 의 값이다.
-// turn(between-turns 명령 argv)은 쓰지 않는다. Claude Code 카드 세션은 코멘트를 SendMessage 로 받는다.
+// spec: { name, resume, model, effort, settings, turn, service, provider }. resume 은 이어 갈 session id(없으면 새 세션), settings 는 launchSettings 의 값이다.
+// turn(between-turns 명령 argv) · service · provider 는 쓰지 않는다. Claude Code 카드 세션은 코멘트를 SendMessage 로 받고, service 는 null 이다.
 // model · effort 가 없으면 그 플래그를 넘기지 않는다. claude 가 자기 기본값으로 띄운다.
 const launchArgs = ({ name: sessionName, resume, model, effort, settings }) => [
   ...(resume ? ['--resume', resume] : []),
@@ -146,3 +146,6 @@ export const transcriptPath = (sessionId) => {
 
 // transcriptPath 가 null 일 때 recover 가 출력하는 이유.
 export const transcriptMissing = (sessionId) => t('sessions.transcriptMissing', { sessionId, base: transcriptsDir() })
+
+// 세션 항목만 보고 아는, 이어 가지 못하는 이유. 없으면 null. Claude Code 세션은 대화 기록이 있으면 `claude --bg --resume` 으로 이어 가므로 언제나 null 이다.
+export const resumeProblem = () => null

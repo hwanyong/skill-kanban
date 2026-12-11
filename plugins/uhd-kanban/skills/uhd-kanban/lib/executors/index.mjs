@@ -7,12 +7,11 @@ import { isSessionId } from '../outbox.mjs'
 import { serviceOf } from '../profiles.mjs'
 import { EXECUTOR_NAMES, SERVICE_EXECUTORS } from '../services.mjs'
 import * as claudeCode from './claude-code.mjs'
-import * as claudePeer from './claude-peer.mjs'
-import { contractExecutor } from './contract.mjs'
+import { claudePeer } from './claude-peer.mjs'
+import { peerBridge } from './peer-bridge.mjs'
 
-// 실행기 이름 → 모듈. lib/services.mjs 의 SERVICE_EXECUTORS 가 이 이름을 가리킨다. 실행 파일 이름은 docs/executor-contract.md 머리 표의 값이다.
-// peer-bridge 는 지금 세션 상태 읽기만 한다(lib/executors/contract.mjs). 띄우기(launch)는 `pbridge card` 가 구현된 뒤 더한다.
-const EXECUTORS = Object.fromEntries([claudeCode, claudePeer, contractExecutor({ name: 'peer-bridge', bin: 'pbridge' })].map((executor) => [executor.name, executor]))
+// 실행기 이름 → 실행기. lib/services.mjs 의 SERVICE_EXECUTORS 가 이 이름을 가리킨다. 실행 파일 이름은 docs/executor-contract.md 머리 표의 값이다.
+const EXECUTORS = Object.fromEntries([claudeCode, claudePeer, peerBridge].map((executor) => [executor.name, executor]))
 
 // 이 CLI 를 부른 Claude Code 세션(메인 세션 · Claude Code 카드 세션)의 실행기. 그 세션의 이름은 이 실행기의 세션 목록에서 찾는다(lib/sessions.mjs 의 currentSessionName).
 export const CALLER_EXECUTOR = claudeCode
@@ -28,13 +27,12 @@ export const callerOf = () => {
   return { executor, sessionId }
 }
 
-// 카드를 새로 띄울 실행기. service: 태그가 없으면 Claude Code 이고, 있으면 SERVICE_EXECUTORS 의 실행기다. 그 실행기로 띄우지 못하면 명시적으로 실패한다.
+// 카드를 새로 띄울 실행기. service: 태그가 없으면 Claude Code 이고, 있으면 SERVICE_EXECUTORS 의 실행기다. 모르는 서비스면 명시적으로 실패한다.
 export const executorFor = (card) => {
   const service = serviceOf(card)
   if (service == null) return claudeCode
-  const executor = EXECUTORS[SERVICE_EXECUTORS[service]]
-  if (executor?.launch == null) throw new ProjectError(t('executors.unavailable', { id: card.id, service, executor: SERVICE_EXECUTORS[service] ?? '-' }))
-  return executor
+  if (!Object.hasOwn(SERVICE_EXECUTORS, service)) throw new ProjectError(t('tags.serviceUnknown', { service, known: Object.keys(SERVICE_EXECUTORS) }))
+  return EXECUTORS[SERVICE_EXECUTORS[service]]
 }
 
 // 카드의 session 을 띄운 실행기. frontmatter 의 session_executor 이고, 없으면 Claude Code 다(Claude Code 로 띄운 카드 · 이 키보다 먼저 띄운 카드).

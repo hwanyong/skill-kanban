@@ -55,6 +55,17 @@ const specOf = (project, card) => {
   }
 }
 
+// 이어 갈 세션을 띄운다(lib/assign.mjs 의 launchCard). 띄우지 못하면(실행 파일이 PATH 에 없음 · 띄우기 명령의 실패) 그 카드 하나의 실패로 보고
+// 다음 카드로 넘어가려고 오류 문구를 돌려준다. 실패 이유는 실행기 · 서비스마다 달라서(예: gemini CLI 만 없음) 한 카드에서 멈추면 열의 다른 카드를 이어 가지 못한다.
+const relaunch = async (...args) => {
+  try {
+    return { launched: await launchCard(...args) }
+  } catch (error) {
+    if (!(error instanceof ProjectError)) throw error
+    return { problem: error.message }
+  }
+}
+
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { 'dry-run': SWITCH, force: SWITCH }, positional: Infinity }
 
@@ -91,9 +102,10 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         console.log(`k${card.id} ${verdict == 'unknown' ? executor.unknownNote(session) : t(`recover.${verdict}`)}: ${sessionId} state=${session.state ?? '-'} status=${session.status ?? '-'} pid=${session.pid ?? '-'}`)
         continue
       }
-      if (!transcript) {
+      const unresumable = !transcript ? executor.transcriptMissing(sessionId) : session ? executor.resumeProblem(session) : null
+      if (unresumable) {
         counts.failed += 1
-        console.log(t('recover.noTranscript', { id: card.id, reason: executor.transcriptMissing(sessionId) }))
+        console.log(t('recover.unresumable', { id: card.id, reason: unresumable }))
         continue
       }
       const counted = verdict == 'restart' && card.status == status
@@ -114,17 +126,25 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         console.log(t('recover.cannotRun', { id: card.id, problem }))
         continue
       }
-      if (!counted) running += 1
       const launch = { name: sessionName(card.id), resume: sessionId, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, card.id) }
       const tr = translator(project.locale)
       const why = verdict == 'restart' ? tr('recover.whyRestart', { startedAt: executor.startedAt(session), toolPending: found.toolPending }) : session ? `state ${session.state}${found.verdict == 'done' ? ', --force' : ''}` : tr('recover.whyMissing', { list: executor.cli.list })
-      counts.resumed += 1
       if (dryRun) {
+        if (!counted) running += 1
+        counts.resumed += 1
         console.log(`(dry-run) k${card.id} ${why} → ${cwd == project.root ? '' : `cd ${relative(project.root, cwd)}; `}${verdict == 'restart' ? `${executor.stopCommand(session)}; ` : ''}${executor.command(launch, cwd)}${card.status == status ? '' : ` · ${card.status} → ${status}`}`)
         continue
       }
       if (verdict == 'restart') executor.stop(session)
-      const { shortId, session: resumed } = await launchCard(project, callers, executor, launch, resumePrompt(project, card, { skillRoot }), cwd)
+      const { launched, problem: launchProblem } = await relaunch(project, callers, executor, launch, resumePrompt(project, card, { skillRoot }), cwd)
+      if (launchProblem) {
+        counts.failed += 1
+        console.log(t('recover.cannotRun', { id: card.id, problem: launchProblem }))
+        continue
+      }
+      if (!counted) running += 1
+      counts.resumed += 1
+      const { shortId, session: resumed } = launched
       const text = tr('recover.assigned', { why, resume: executor.cli.resume, sessionId, resumed: resumed?.sessionId ?? `${shortId}(${tr('recover.notFound', { list: executor.cli.list })})` })
       const moved = assignCard(project, current, card, status, { executor, service: spec.service, from, text, session: resumed })
       console.log(`k${card.id} ${t('recover.resumed', { why })}: ${shortId} ${resumed?.sessionId ?? ''}${moved ? ` ${card.status} → ${status}: ${relative(project.root, moved.path)}${startedNote(moved.started)}` : ''}`)

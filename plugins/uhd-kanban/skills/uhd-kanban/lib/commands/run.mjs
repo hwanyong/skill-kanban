@@ -44,7 +44,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const from = reportName(project, callers) ?? USER
     const name = sessionName(id)
     const prompt = startPrompt(project, card, { skillRoot, reportTo: from })
-    const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id) }
+    const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id), service: spec.service, provider: spec.provider }
     if (flags['dry-run'] == true) {
       console.log(`(dry-run) ${executor.command(launch, project.root)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)
       return 0

@@ -1,16 +1,19 @@
-// 실행기 상태 계약 v1(docs/executor-contract.md)을 따르는 실행기의 세션 상태 읽기.
+// 실행기 상태 계약 v1(docs/executor-contract.md)을 따르는 실행기의 세션 상태 읽기와 카드 세션 띄우기.
 // 읽는 것은 실행 파일의 `cards --json [--all]` 출력과 그 항목의 transcriptPath 가 가리키는 JSONL 뿐이다(1절). 실행 파일이 없거나 출력이 계약과 다르면 명시적으로 실패한다.
-// 반환하는 값은 lib/executors/claude-code.mjs 의 export 중 판정에 쓰는 것(name · cli.list · sessions · classify · unknownNote · transcriptPath · transcriptMissing)이다.
+// 반환하는 값은 lib/executors/claude-code.mjs 의 export 중 stopCommand · stop · startedAt 을 뺀 것이다. 계약 실행기의 판정에는 restart 가 없어 recover 가 세 가지를 부르지 않는다.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import { sessionById } from '../agents.mjs'
 import { ProjectError } from '../errors.mjs'
 import { sameHost } from '../host.mjs'
 import { t } from '../i18n.mjs'
 import { isSessionId } from '../outbox.mjs'
+import { runEnv } from '../project.mjs'
 import { SERVICE_EXECUTORS } from '../services.mjs'
+import { isoSeconds } from '../time.mjs'
 
 const CONTRACT_VERSION = 1
 
@@ -93,11 +96,43 @@ const classify = (session) => {
 }
 
 // name 은 1절 머리 표의 executor 값, bin 은 그 실행 파일이다.
-export const contractExecutor = ({ name, bin }) => {
+const hasEnv = (settings) => Object.keys(settings.env).length > 0
+
+// 띄우기 명령의 `--json` stdout 한 줄. sessionId 가 UUID 가 아니거나 shortId 가 문자열이 아니면 null.
+const launchedOf = (stdout) => {
+  try {
+    const value = JSON.parse(stdout)
+    return isSessionId(value?.sessionId) && typeof value.shortId == 'string' ? value : null
+  } catch {
+    return null
+  }
+}
+
+// 띄우기 인자는 두 실행기가 같이 받는 것이다(docs/executor-contract.md 7절): --name · --prompt-file · --cwd · --model · --effort · --resume · --env-json · --between-turns · --json.
+// stdout 은 한 줄 JSON `{"sessionId","shortId","statePath","transcriptPath"}` 이고 launch 한 곳에서만 읽는다. 종료 코드는 0 성공 · 2 인자 오류 · 1 그 밖이다.
+// 프롬프트 파일과 env 파일은 띄우기 명령이 반환하기 전에 읽으므로 반환한 뒤 지운다. --resume 으로 띄운 세션은 이전 between-turns 를 물려받지 않으므로 recover 도 --between-turns 를 넘긴다.
+// --idle-poll · --idle-timeout · --between-turns-timeout 은 실행기의 기본값을 쓴다. Claude Code settings 파일(run.settings · 프로필의 settings)은 쓰지 않는다.
+// launch · stop 은 띄우기 · 멈추기 하위 명령의 argv 이고, serviceArgs(spec) 는 그 실행기만 받는 띄우기 인자다.
+// resumeProblem(session, list) 는 그 실행기가 --resume 을 거절하는 세션 항목이면 이유를, 아니면 null 을 낸다. list 는 세션 목록 명령이다.
+export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopCommand, serviceArgs, resumeProblem = () => null }) => {
   const list = `${bin} cards --json --all`
+  const launchLine = `${bin} ${launchCommand.join(' ')}`
+  // spec: { name, resume, model, effort, settings, turn, service, provider }. settings 는 launchSettings 의 값, turn 은 lib/turns.mjs 의 turnCommand 값이다.
+  // service · provider 는 run 만 넣는다. recover 는 언제나 resume 이 있어 serviceArgs 가 그 둘을 읽지 않는다.
+  // files: { prompt, env } 는 띄울 때 쓴 파일 경로(env 는 run.env 가 비면 null).
+  const launchArgs = (spec, cwd, files) => [
+    ...launchCommand, ...serviceArgs(spec), '--name', spec.name, '--prompt-file', files.prompt, '--cwd', cwd,
+    ...(spec.model ? ['--model', spec.model] : []),
+    ...(spec.effort ? ['--effort', spec.effort] : []),
+    ...(spec.resume ? ['--resume', spec.resume] : []),
+    ...(files.env ? ['--env-json', files.env] : []),
+    '--between-turns', JSON.stringify(spec.turn),
+    '--json',
+  ]
   const executor = {
     name,
-    cli: { list },
+    // run · recover 의 메시지와 [assign] 코멘트에 적는 명령 이름.
+    cli: { list, launch: launchLine, resume: `${launchLine} --resume`, stop: `${bin} ${stopCommand.join(' ')}` },
     sessions: ({ all = false } = {}) => readSessions(name, bin, all),
     classify,
     // classify 가 unknown 을 낸 세션을 recover 가 이어 가지 않는 이유. 다른 기계의 항목과 계약에 없는 state 를 가른다.
@@ -109,6 +144,37 @@ export const contractExecutor = ({ name, bin }) => {
     },
     // transcriptPath 가 null 일 때 recover 가 출력하는 이유.
     transcriptMissing: (sessionId) => t('executors.transcriptMissing', { sessionId, command: list }),
+    // 세션 항목만 보고 아는, 이어 가지 못하는 이유. recover 가 띄우기 명령을 실행하기 전에 본다.
+    resumeProblem: (session) => resumeProblem(session, list),
+    // 카드 하나의 실행 설정. source 는 [assign] 코멘트에 적는 settings 파일 경로이고 쓰지 않으므로 null, env 는 config.json 의 run.env 다(--env-json 으로 넘긴다).
+    launchSettings: (project) => ({ source: null, env: runEnv(project.config) }),
+    // launch 가 실행하는 명령을 run · recover 의 dry-run 출력에 적는 문자열. 파일 자리에는 무엇이 들어가는지만 적는다.
+    command: (spec, cwd) => {
+      const files = { prompt: `<${t('run.prompt')}>`, env: hasEnv(spec.settings) ? '<run.env>' : null }
+      return `${bin} ${launchArgs(spec, cwd, files).map((arg) => (arg.startsWith('[') ? `'${arg}'` : arg)).join(' ')}`
+    },
+    // 띄우기 명령을 실행하고 { shortId, sessionId } 를 돌려준다. 띄우지 못하면 stdout · stderr 를 오류 메시지에 그대로 넣는다.
+    // 프롬프트 파일과 env 파일은 0700 임시 디렉터리 안에 0600 으로 쓰고, 성공 · 실패와 상관없이 반환 전에 지운다.
+    launch: (spec, prompt, cwd) => {
+      const dir = mkdtempSync(join(tmpdir(), 'uhd-kanban-launch-'))
+      try {
+        const files = { prompt: join(dir, 'prompt.md'), env: hasEnv(spec.settings) ? join(dir, 'env.json') : null }
+        writeFileSync(files.prompt, prompt, { mode: 0o600 })
+        if (files.env) writeFileSync(files.env, JSON.stringify(spec.settings.env), { mode: 0o600 })
+        const result = spawnSync(bin, launchArgs(spec, cwd, files), { cwd, encoding: 'utf8' })
+        if (result.error?.code == 'ENOENT') throw new ProjectError(t('executors.noBin', { executor: name, bin }))
+        if (result.error) throw result.error
+        const launched = result.status == 0 ? launchedOf(result.stdout) : null
+        if (!launched) throw new ProjectError(t('executors.launchFailed', { command: launchLine, status: result.status, output: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim() }))
+        return { sessionId: launched.sessionId, shortId: launched.shortId }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+    // 띄운 세션 항목. 띄우기 명령이 pid 를 적은 뒤 반환하므로 다시 읽기를 기다리지 않는다. 목록에 없으면 null.
+    spawned: ({ sessionId }) => sessionById(executor.sessions({ all: true }), sessionId),
+    // 계약의 startedAt 은 세션 동안 바뀌지 않으므로 그대로 적는다.
+    recordedStart: (session) => isoSeconds(session.startedAt),
   }
   return executor
 }

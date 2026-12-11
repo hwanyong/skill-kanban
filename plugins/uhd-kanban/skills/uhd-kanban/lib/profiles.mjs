@@ -140,5 +140,5 @@ export const runSpec = (card, project) => {
   const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
   const model = profile?.cli ?? null
   const label = `model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
-  return { service: null, ultracode, model, effort, label, settings: profile?.settings ?? null }
+  return { service: null, ultracode, model, provider: null, effort, label, settings: profile?.settings ?? null }
 }
