@@ -11,11 +11,15 @@ export const readAgents = ({ all = false } = {}) => JSON.parse(execFileSync('cla
 // Claude Code 의 설정 디렉터리. CLAUDE_CONFIG_DIR 가 있으면 그 값이고 없으면 ~/.claude 다. 대화 기록 · jobs 가 그 아래에 있다.
 export const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 
-// 이 CLI 를 부른 세션의 id. Claude Code 가 Bash 에 넣고, pane 은 $.process.run 의 env 로 넣는다.
-export const callerSessionId = () => process.env.CLAUDE_CODE_SESSION_ID
-
-// 실행기(peer-bridge · claude-peer)가 띄운 카드 세션의 session id. uk 가 실행기에 넘기는 환경 변수다(docs/executor-contract.md 7절). 없으면 null.
+// 실행기(peer-bridge · claude-peer)가 띄운 카드 세션의 session id 와 실행기 이름. uk 가 실행기에 넘기는 환경 변수다(docs/executor-contract.md 7절). 없으면 null.
+// 검사와 메시지는 lib/executors/index.mjs 의 callerOf 가 갖는다.
 export const executorSessionId = () => process.env.UK_SESSION_ID ?? null
+export const executorName = () => process.env.UK_EXECUTOR ?? null
+
+// 이 CLI 를 부른 Claude Code 세션의 id. Claude Code 가 Bash 에 넣고, pane 은 $.process.run 의 env 로 넣는다.
+// 실행기가 띄운 카드 세션(UK_SESSION_ID 가 있다)이 부르면 null 이다. 그 세션이 Claude Code 위에서 돌아(claude-peer) 이 변수를 물려받아도
+// claude agents 목록의 세션이 아니므로, 이 값으로 이름 · 메인 세션 · 보드를 찾지 않는다.
+export const callerSessionId = () => (executorSessionId() == null ? process.env.CLAUDE_CODE_SESSION_ID : null)
 
 // `claude agents --json` 의 항목을 전체 session id 로 찾는다. 없으면 null. 짧은 id 로 찾는 것은 lib/executors/claude-code.mjs 의 findSession 이다.
 export const sessionById = (sessions, id) => sessions.find((session) => session.sessionId == id) ?? null

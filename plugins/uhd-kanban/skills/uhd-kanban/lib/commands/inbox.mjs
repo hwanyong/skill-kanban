@@ -11,13 +11,12 @@
 
 import { SWITCH, UsageError, VALUE, cardId, listFrom } from '../args.mjs'
 import { executorSessionId } from '../agents.mjs'
+import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
 import { parseComments } from '../comments.mjs'
 import { viewBoard } from '../edit.mjs'
 import { kindText, t } from '../i18n.mjs'
 import { addressNames } from '../main.mjs'
-import { isSessionId } from '../outbox.mjs'
 import { assertKind, loadProject } from '../project.mjs'
-import { CALLER_EXECUTOR } from '../executors/index.mjs'
 import { currentSessionName, isCardSessionName } from '../sessions.mjs'
 import { commentKey, deliveredComments, forgetDelivered, recordDelivered } from '../turns.mjs'
 
@@ -49,8 +48,8 @@ const printItems = (items) => items.forEach(({ card, comment, answered }) => {
 const jsonItem = ({ card, comment, answered }) => ({ card: card.id, path: card.relPath, comment: comment.n, kind: comment.kind, from: comment.from, to: comment.to, at: comment.at, answered, text: comment.text })
 
 const runTurn = async (project, name, kinds) => {
-  const sessionId = executorSessionId()
-  if (!isSessionId(sessionId)) throw new UsageError(t('inbox.turnNoSession', { value: sessionId ?? '' }))
+  const { executor, sessionId } = callerOf()
+  if (executor == null) throw new UsageError(t('inbox.turnNoSession', { value: executorSessionId() ?? '' }))
   const board = await viewBoard(project)
   const delivered = deliveredComments(project, sessionId)
   const items = inboxItems(board.cards, addressNames(project, name), kinds, false).filter(({ card, comment }) => !delivered.has(commentKey(card, comment)))

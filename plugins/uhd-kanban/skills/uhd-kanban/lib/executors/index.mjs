@@ -1,7 +1,9 @@
 // 카드 세션을 띄우고 상태를 읽는 실행기를 고른다. 실행기 모듈이 갖는 export 는 lib/executors/claude-code.mjs 의 머리 주석에 있다.
 
+import { callerSessionId, executorName, executorSessionId } from '../agents.mjs'
 import { ProjectError } from '../errors.mjs'
 import { t } from '../i18n.mjs'
+import { isSessionId } from '../outbox.mjs'
 import { serviceOf } from '../profiles.mjs'
 import { SERVICE_EXECUTORS } from '../services.mjs'
 import * as claudeCode from './claude-code.mjs'
@@ -9,8 +11,22 @@ import * as claudeCode from './claude-code.mjs'
 // 실행기 이름 → 모듈. lib/services.mjs 의 SERVICE_EXECUTORS 가 이 이름을 가리킨다.
 const EXECUTORS = { [claudeCode.name]: claudeCode }
 
-// 이 CLI 를 부른 세션(메인 세션 · 카드 세션)의 실행기. 그 세션의 이름은 이 실행기의 세션 목록에서 찾는다(lib/sessions.mjs 의 currentSessionName).
+// 이 CLI 를 부른 Claude Code 세션(메인 세션 · Claude Code 카드 세션)의 실행기. 그 세션의 이름은 이 실행기의 세션 목록에서 찾는다(lib/sessions.mjs 의 currentSessionName).
 export const CALLER_EXECUTOR = claudeCode
+
+// SERVICE_EXECUTORS 가 가리키는 실행기 이름. UK_EXECUTOR 의 값이다.
+const EXECUTOR_NAMES = [...new Set(Object.values(SERVICE_EXECUTORS))]
+
+// 이 CLI 를 부른 세션. 실행기가 띄운 카드 세션은 uk 가 넣은 UK_SESSION_ID · UK_EXECUTOR 로 알고(docs/executor-contract.md 7절),
+// 그 밖에는 Claude Code 세션이다. 반환: { executor, sessionId }. executor 는 실행기 이름이고 Claude Code 세션이면 null 이다.
+// 세션 밖에서 불렀으면 sessionId 가 null 이다. UK_SESSION_ID 가 있는데 UUID 가 아니거나 UK_EXECUTOR 가 실행기 이름이 아니면 명시적으로 실패한다.
+export const callerOf = () => {
+  const sessionId = executorSessionId()
+  if (sessionId == null) return { executor: null, sessionId: callerSessionId() ?? null }
+  const executor = executorName()
+  if (!isSessionId(sessionId) || !EXECUTOR_NAMES.includes(executor)) throw new ProjectError(t('executors.badCaller', { sessionId, executor: executor ?? '', executors: EXECUTOR_NAMES }))
+  return { executor, sessionId }
+}
 
 // 카드의 실행기. service: 태그가 없으면 Claude Code 이고, 있으면 SERVICE_EXECUTORS 의 실행기다. 그 실행기가 아직 없으면 명시적으로 실패한다.
 export const executorFor = (card) => {

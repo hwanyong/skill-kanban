@@ -124,3 +124,6 @@ uk 는 카드 frontmatter 에 띄운 실행기와 서비스를 기록하고, 판
 - `pbridge card launch` · `pbridge card stop` · `pbridge cards` 의 인자와 종료 코드는 peer-bridge 가 원본을 갖는다(계약 2).
 - `claude-peer card` · `claude-peer stop` · `claude-peer cards` 의 인자는 claude-peer 가 원본을 갖는다.
 - uk 가 실행기에 넘기는 환경: `UK_SESSION_ID`(그 세션의 `sessionId`) · `UK_EXECUTOR`(executor 값)를 넣고 `CLAUDE_CODE_SESSION_ID` 를 지운다. uk 의 명령은 `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 대신 그 값으로 부른 세션을 안다.
+- `UK_SESSION_ID` 가 있으면 UUID 여야 하고 `UK_EXECUTOR` 는 `peer-bridge` · `claude-peer` 중 하나여야 한다(`lib/executors/index.mjs` 의 `callerOf`). 아니면 `uk comment` · `uk inbox --turn` 이 종료 코드 1 로 끝난다. `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 가 남아 있어도 uk 는 그 값으로 세션 이름 · 메인 세션 · 보드를 찾지 않는다.
+- 실행기 카드 세션이 부른 `uk comment` 는 `SendMessage to=` 줄을 stdout 에 내지 않는다. 그 줄은 `claude agents --json` 목록의 세션이 SendMessage 도구로 보내는 줄이고, 실행기 카드 세션은 그 목록에 없다. 같은 이유로 그 세션의 이름을 찾지 못하므로 `--from k<id>` 를 준다. 없으면 종료 코드 2 다.
+- 그 메시지를 `.uhd-kanban/outbox/<UK_SESSION_ID>.jsonl` 에도 적는 것은 `.uhd-kanban/config.json` 의 `run.executor_outbox` 가 `true` 일 때다. 키가 없으면 `false` 다. 그 파일을 꺼내 메인 세션에 보내는 쪽은 아직 정하지 않았으므로, `true` 이면 `uk check` 가 그 파일을 「claude agents --json 목록에 없는 세션의 outbox」로 알린다.
