@@ -21,8 +21,10 @@
 - [플러그인 구성](#플러그인-구성)
 - [빠른 시작](#빠른-시작)
 - [언어](#언어)
+- [보드 형식](#보드-형식)
 - [보드 파일 배치](#보드-파일-배치)
 - [카드 세션에 작업 맡기기](#카드-세션에-작업-맡기기)
+- [Claude Code 가 아닌 서비스로 카드 돌리기](#claude-code-가-아닌-서비스로-카드-돌리기)
 - [명령](#명령)
 - [보드 모니터 pane](#보드-모니터-pane)
 - [세션 흐름 pane](#세션-흐름-pane)
@@ -37,6 +39,7 @@
 | 기능 | 하는 일 |
 |---|---|
 | 일반 파일 | 카드 하나가 `.md` 파일 하나다. 열은 디렉터리 이름이, 열 안의 순서는 파일 이름 앞의 순서 번호가 갖는다. 그래서 `ls` · `git diff` · 아무 편집기로나 보드를 읽는다. Docker · 서버 · 데이터베이스 · 계정 · npm 패키지가 없다. 명령은 Node.js 내장 모듈(`node:fs` · `node:child_process` 등)만 import 한다. |
+| 다른 서비스 | `service:agy` · `service:codex` · `service:gemini` · `service:claude-peer` 태그를 단 카드는 Claude Code 가 아닌 서비스로 돈다. 실행기(peer-bridge 의 `pbridge` · `claude-peer`)가 띄우고, uk 는 실행기가 낸 세션 상태로 판정한다. |
 | 위임 | 메인 세션은 코드를 고치지 않는다. 카드마다 `claude --bg` 세션이 따로 돌고 그 세션은 카드 본문만 프롬프트로 받으므로, 메인 세션의 문맥에 구현 과정이 쌓이지 않는다. |
 | 편집 확인 | 메인 세션이 Edit · Write · NotebookEdit 로 프로젝트 파일을 고치려 하면 훅이 사용자에게 확인 창을 띄운다. `bypassPermissions` 를 포함한 모든 권한 모드에서 뜬다. |
 | 의존성 · 동시 실행 상한 | `depends_on` 에 적은 카드가 끝나기 전에는 카드를 시작하지 않는다. `run.max_parallel`(기본 3)이 동시에 도는 카드 세션 수를 제한한다. |
@@ -48,7 +51,7 @@
 
 | 구성 | 경로 | 하는 일 |
 |---|---|---|
-| 스킬 `uhd-kanban` | [`plugins/uhd-kanban/skills/uhd-kanban/`](plugins/uhd-kanban/skills/uhd-kanban/SKILL.md) | 카드 만들기 · 열 옮기기 · 순서 바꾸기 · 코멘트 · 아카이브. 카드를 `claude --bg` 세션으로 실행하기. 멈춘 세션 이어 가기 |
+| 스킬 `uhd-kanban` | [`plugins/uhd-kanban/skills/uhd-kanban/`](plugins/uhd-kanban/skills/uhd-kanban/SKILL.md) | 카드 만들기 · 열 옮기기 · 순서 바꾸기 · 코멘트 · 아카이브. 카드를 `claude --bg` 세션이나 실행기(`pbridge` · `claude-peer`)로 실행하기. 멈춘 세션 이어 가기 |
 | 스킬 `delegate` | [`plugins/uhd-kanban/skills/delegate/`](plugins/uhd-kanban/skills/delegate/SKILL.md) | 보드가 있는 프로젝트의 메인 세션이 지킬 규칙. 작업을 카드로 나누고, `uk run` 으로 맡기고, 결과를 검토하고, 카드를 옮긴다 |
 | hooks 모듈 | [`plugins/uhd-kanban/hooks/register.tsx`](plugins/uhd-kanban/hooks/register.tsx) | `uk board --json` 이 보드를 찾으면 보드 모니터 pane 을 열고(찾는 차례는 「하위 디렉터리나 프로젝트 밖에서 부르면 어느 보드를 쓰는가?」), `/kanban-board` · `/kanban-flow` 명령을 등록하고, Edit · Write · NotebookEdit 앞에서 `uk guard` 를 실행하고, SendMessage 로 보낸 메시지를 `uk message-log` 로 적는다 |
 
@@ -67,7 +70,7 @@
    node ~/.claude/plugins/cache/skill-kanban/uhd-kanban/<버전>/skills/uhd-kanban/bin/uhd-kanban.mjs init --locale ko
    ```
 
-   `.uhd-kanban/config.json` · `.uhd-kanban/profiles.json` · `kanban/` 이 생긴다. 이미 있으면 바꾸지 않고 종료 코드 1 로 끝난다.
+   `.uhd-kanban/config.json` · `.uhd-kanban/profiles.v2.json` · `kanban/` 이 생긴다. 이미 있으면 바꾸지 않고 종료 코드 1 로 끝난다.
 
 3. 프로젝트 루트에서 `claude` 를 한 번 열어 workspace trust 대화 상자를 수락한다. `claude --bg` 는 상위 디렉터리의 trust 를 물려받지 않으므로, 수락하기 전에는 `uk run` 이 `Workspace not trusted` 로 실패한다.
 
@@ -90,16 +93,33 @@ uk migrate             # comments.kinds 를 바꾸고 "locale": "ko" 를 넣고,
 
 바뀌는 것은 `### c<n> [<kind>]` 머리 줄과 `config.json` 의 두 줄뿐이다. 다시 실행하면 아무것도 바꾸지 않는다. `uk comment --kind` · `uk inbox --kind` 는 이전 한국어 낱말 14개(`lib/kinds.mjs`)도 받아 id 로 적으므로, migrate 전에 띄운 카드 세션도 그대로 동작한다.
 
+## 보드 형식
+
+`.uhd-kanban/config.json` 의 `format` 이 보드 형식이다. 0.24.0 의 `uk init` 은 `"format": 2` 를 적고 프로필 표를 `.uhd-kanban/profiles.v2.json` 에 만든다. 0.23.1 까지 만든 보드는 `format` 이 없는 형식 1 이다.
+
+| 항목 | 형식 1 | 형식 2 |
+|---|---|---|
+| 프로필 표 | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json`(`services` 표가 있다) |
+| `service:` 태그 | 받지 않는다. `uk new` 는 카드를 쓰지 않고 종료 코드 1 로 끝난다 | 받는다 |
+| 0.23.1 까지의 uk | 읽는다 | `profiles.json` 이 없어 종료 코드 1 로 끝난다 |
+
+```sh
+uk migrate --dry-run   # 바꿀 것을 출력한다
+uk migrate             # profiles.json 을 profiles.v2.json 으로 옮기고, services 표를 더하고, config.json 에 "format": 2 를 적는다
+```
+
+`uk migrate` 는 카드 → 프로필 표 → `config.json` 차례로 바꾸므로 중간에 멈춰도 다시 실행하면 이어서 끝난다. 끝난 보드에서 다시 실행하면 아무것도 바꾸지 않는다. 형식 2 보드에 `profiles.json` 이 남아 있으면 uk 의 명령이 그 파일을 지우라고 출력하고 종료 코드 1 로 끝난다. 그 파일이 있으면 0.23.1 까지의 uk 가 그 보드를 읽어 `service:` 태그를 무시하고 `claude --bg` 로 띄우기 때문이다.
+
 ## 보드 파일 배치
 
 ![uhd-kanban 이 보드를 저장하는 방식을 카드 24장인 데모 보드의 파일로 그린 그림. 왼쪽: sample-app 의 파일 트리. .uhd-kanban/config.json 은 locale · 열 9개 · run · archive · monitor 설정을, .uhd-kanban/profiles.json 은 model: 태그를 claude --model 값으로 바꾸는 표를 갖는다. kanban/ 아래 열 디렉터리는 1-to-do(카드 7장) · 2-in-progress(3장) · 3-in-review(2장) · 4-done(8장) · 5-decided(1장) · 7-implemented(1장) · 8-cancelled(1장) · 9-active(1장)다. 6-planned/ 는 없다. 열 디렉터리는 카드가 있는 동안만 있다. 오른쪽 위: 경로 kanban/2-in-progress/0030-k2-Add-login-form-validation.md 를 열 디렉터리 2-in-progress(status in-progress) · 열 안의 순서 0030 · 카드 id k2 · 제목 Add-login-form-validation 으로 나눴다. 오른쪽 아래: 그 파일 29줄. 1~13줄은 YAML frontmatter(id · type · title · priority · tags · depends_on · collection · created_at · updated_at · session · session_started_at)이고 uk 명령만 .uhd-kanban/lock/ 디렉터리를 잡은 채 파일 이름 · 디렉터리와 함께 바꾼다. collection 은 카드가 속한 milestone 의 id 목록이다. 15줄은 본문이고 uk run 이 카드 세션의 프롬프트에 넣는다. 17~29줄은 ## Comments 이고 블록 세 개가 있다. c1 [assign] 은 uk run 이 남긴 기록, c2 [question] 은 카드 세션의 질문, c3 [answer] 는 사용자의 답이다.](docs/images/board-storage.png)
 
-*`uk` 명령으로 만든 데모 보드의 파일로 그린 그림. 트리와 파일 내용은 디스크의 파일 그대로이고, 보기 폭보다 긴 줄은 … 로 끝냈다. 카드 세션은 띄우지 않았다. `uk run` 은 세션 목록만 파일에 적는 `claude` 스텁(stub: 실제 프로그램 대신 정해진 값만 내는 스크립트)으로 실행했고, c2 · c3 은 `uk comment` 로 적었다.*
+*`uk` 명령으로 만든 데모 보드의 파일로 그린 그림. 트리와 파일 내용은 디스크의 파일 그대로이고, 보기 폭보다 긴 줄은 … 로 끝냈다. 카드 세션은 띄우지 않았다. `uk run` 은 세션 목록만 파일에 적는 `claude` 스텁(stub: 실제 프로그램 대신 정해진 값만 내는 스크립트)으로 실행했고, c2 · c3 은 `uk comment` 로 적었다. 그림은 0.23.1 까지의 형식 1 보드라 프로필 표가 `profiles.json` 이다.*
 
 | 경로 | 내용 |
 |---|---|
 | `.uhd-kanban/config.json` | 열 · type 마다 처음 둘 열 · 순서 번호 · 의존성 규칙 · 코멘트 kind · 아카이브 규칙 · `run` 설정 · `monitor` 설정 |
-| `.uhd-kanban/profiles.json` | `model:` 태그의 프로필 이름을 `claude --model` 값으로 바꾸는 표 |
+| `.uhd-kanban/profiles.v2.json` | `model:` 태그의 프로필 이름을 `claude --model` 값으로 바꾸는 표(`models`)와, `service:` 태그 카드의 서비스마다 `model:` · `effort:` 가 받는 값(`services`). 형식 1 보드는 `profiles.json` 이다([보드 형식](#보드-형식)) |
 | `kanban/<n>-<status>/<순서 번호>-k<id>-<제목>.md` | 열 안의 카드. 예: `kanban/1-to-do/0010-k457-로그인-오류-재현.md` |
 | `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<제목>.md` | 아카이브한 카드. 날짜는 `completed_at` 의 날짜다 |
 
@@ -169,7 +189,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 `uk run k457` 이 하는 일은 네 가지다.
 
-1. 카드의 `model:<프로필>` 태그를 `profiles.json` 으로 `--model` 값으로 바꾸고, `effort:<값>` 태그를 `--effort` 로 넘긴다.
+1. 카드의 `model:<프로필>` 태그를 `profiles.v2.json` 의 `models` 로 `--model` 값으로 바꾸고, `effort:<값>` 태그를 `--effort` 로 넘긴다.
 2. `uk move` 와 같은 의존성 검사를 거쳐 카드를 `run.status` 열(`in-progress`)로 옮긴다.
 3. 프로젝트 루트에서 `claude --bg --dangerously-skip-permissions -n k457 --model … <프롬프트>` 를 실행한다. 프롬프트는 카드 본문 뒤에 `progress` · `question` · `result` 코멘트를 남기는 명령과 결과 뒤에 카드를 옮기는 명령을 붙인 것이다.
 4. 카드에 `session` · `session_started_at` 을 적고 `assign` 코멘트를 남긴다.
@@ -190,6 +210,25 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 카드 세션이 보고하는 곳은 역할 이름 `main` 이다. `main` 이 가리키는 세션 이름은 `.uhd-kanban/main.json` 한 곳에 있고, `uk comment` 가 `SendMessage` 줄을 낼 때만 그 이름으로 바꾼다. 메인 세션의 대화가 길어지면 새 세션을 다른 이름으로 열고 그 세션에서 `uk main --set` 을 실행한다. 이미 돌고 있는 카드 세션의 보고도 그 뒤로는 새 세션 앞으로 나온다.
 
+## Claude Code 가 아닌 서비스로 카드 돌리기
+
+카드에 `service:<서비스>` 태그를 달면 `uk run` 이 그 카드를 Claude Code 가 아닌 서비스로 띄운다. 띄우고 상태를 읽는 것은 따로 설치하는 실행기(executor: 카드 세션을 띄우고 그 상태를 `cards --json` 으로 내는 CLI)가 한다. uk 는 실행기의 CLI 와 그 CLI 가 낸 파일만 쓰고 실행기의 모듈을 불러오지 않는다. 실행기가 `PATH` 에 없으면 그 카드의 `uk run` 은 종료 코드 1 로 끝나고 다른 실행기로 대신 띄우지 않는다.
+
+| 태그 | 서비스 | 실행기 | 띄우는 명령 |
+|---|---|---|---|
+| `service:agy` | Google Antigravity(`agy`) | peer-bridge | `pbridge card launch --service agy` |
+| `service:codex` | Codex CLI | peer-bridge | `pbridge card launch --service codex` |
+| `service:gemini` | Gemini CLI | peer-bridge | `pbridge card launch --service gemini` |
+| `service:claude-peer` | claude-peer(Anthropic Messages API 를 직접 부르는 에이전트) | claude-peer | `claude-peer card` |
+
+- **태그.** `model:` · `effort:` 태그는 `.uhd-kanban/profiles.v2.json` 의 `services.<서비스>` 표로 검사하고 그 값을 `--model` · `--effort` 로 넘긴다. codex 의 프로필은 `{ "model": "<값>", "provider": "<id>" }` 처럼 codex 의 model provider 를 함께 적을 수 있다. 새 보드의 `services` 표에서 `models` 는 모든 서비스가 비어 있고 `effort` 는 claude-peer · agy 만 값이 있다. 모델 이름은 계정마다 달라서 보드마다 적는다. `model:` 태그가 없으면 서비스의 기본 모델로 띄운다.
+- **코멘트 전달.** 실행기는 턴이 끝날 때마다 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴의 입력으로 넘긴다. 넘길 것이 없으면 기다리고, 카드가 `run.status` 열을 떠났으면 세션을 끝낸다.
+- **보고.** 카드 세션의 `uk comment` 는 Claude Code 카드처럼 코멘트를 카드에 덧붙인다. 그 세션은 Claude Code 세션이 아니므로 메인 세션에 SendMessage 가 가지 않는다. 메인 세션은 `uk inbox` 로 읽는다. 반대로 메인 세션이 그 카드 앞으로 남긴 코멘트도 SendMessage 로 가지 않고 다음 `--turn` 으로 넘어간다.
+- **env.** `run.env` 는 권한 0600 인 JSON 파일로 써서 `--env-json` 으로 넘기고 띄운 뒤 지운다. `run.settings` 와 프로필의 `settings`(Claude Code settings 파일)는 쓰지 않는다.
+- **이어 가기.** `uk recover` 는 실행기의 `cards --json --all` 항목으로 판정하고 `--resume` 으로 이어 간다. 서비스가 세션을 만들기 전에 끝난 pbridge 세션(예: gemini 인증 실패)은 이어 가지 못하므로 `uk run k<id>` 로 새로 띄우라고 출력한다.
+
+2026-12-11 에 peer-bridge `2f1f697` 로 codex 카드를 실제로 띄워 확인했다. 세션이 본문의 일을 하고 `progress` · `result` 코멘트를 남긴 뒤 카드를 `in-review` 로 옮기자 실행기가 세션을 끝냈다. 그날 agy 는 사용 한도, gemini 는 인증 설정이 없어 실패로 끝나는 것까지만 확인했다. 실행기와 uk 사이의 약속(세션 항목 · state · 대화 기록 · between-turns 종료 코드 · env)은 [`docs/executor-contract.md`](docs/executor-contract.md) 에 있다.
+
 ## 명령
 
 스킬 문서에서 `uk` 는 `node <스킬 폴더>/bin/uhd-kanban.mjs` 를 줄여 적은 것이다. 대개 사용자가 직접 입력하지 않고 Claude 가 스킬에 따라 실행한다. 카드는 `k457` 또는 `457` 로 가리킨다.
@@ -207,17 +246,17 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 | `uk comment` | 코멘트를 덧붙이고 `SendMessage` 줄을 출력한다. 카드 세션이 부르면 outbox 에도 적는다 |
 | `uk outbox` | 카드 세션의 outbox 를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다 |
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
-| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다 |
+| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--turn` 은 실행기가 턴 사이에 실행해 새 코멘트를 받는다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다 |
-| `uk run` | 카드를 `claude --bg` 세션으로 띄운다 |
-| `uk recover` | 멈춘 카드 세션을 `claude --bg --resume` 으로 이어 간다 |
+| `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다 |
+| `uk recover` | 멈춘 카드 세션을 그 카드를 띄운 실행기로 이어 간다(Claude Code 카드는 `claude --bg --resume`) |
 | `uk guard` | 그 세션이 그 파일을 고쳐도 되는지 판정한다(훅이 쓴다) |
 | `uk board` | 열마다 카드 수, 세션 상태, milestone 마다 끝난 수 / 전체 수를 출력한다(pane 이 쓴다) |
 | `uk flow` | milestone 묶음 · 카드 · `depends_on` · 카드 세션 · 세션 사이 메시지를 출력한다(세션 흐름 pane 이 쓴다) |
-| `uk migrate` | 0.4.0 까지 만든 보드의 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |
+| `uk migrate` | 옛 보드를 형식 2 로 바꾼다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |
 | `uk locale` | 지금 디렉터리에서 쓸 언어를 출력한다(pane 이 쓴다) |
 
-종료 코드는 `0` 성공 · `1` 규칙 위반이나 실행 실패(내용은 stderr) · `2` 사용법 오류 · `3` 부른 디렉터리 위에 보드가 없음이다. 명령이 받지 않는 플래그 · 인자는 실행 전에 `2` 로 거절하고 아무것도 바꾸지 않는다. `--help` · `-h` 는 어느 명령에서나 사용법만 낸다. 전체 옵션은 [`SKILL.md`](plugins/uhd-kanban/skills/uhd-kanban/SKILL.md#명령) 에 있다.
+종료 코드는 `0` 성공 · `1` 규칙 위반이나 실행 실패(내용은 stderr) · `2` 사용법 오류 · `3` 부른 디렉터리 위에 보드가 없음이다. `4` 는 `uk inbox --turn` 만 내고, 카드가 `run.status` 열을 떠나 실행기가 세션을 끝낼 때다. 명령이 받지 않는 플래그 · 인자는 실행 전에 `2` 로 거절하고 아무것도 바꾸지 않는다. `--help` · `-h` 는 어느 명령에서나 사용법만 낸다. 전체 옵션은 [`SKILL.md`](plugins/uhd-kanban/skills/uhd-kanban/SKILL.md#명령) 에 있다.
 
 [보드 파일 배치](#보드-파일-배치) 그림의 데모 보드에서 `locale` 을 `ko` 로 바꿔 `uk board` 를 실행한 출력:
 
@@ -452,6 +491,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 - Claude Code 2.1.312 이상(hooks 모듈 API 를 이 판에서 확인했다)
 - `PATH` 에 있는 Node.js 21 이상(`Object.groupBy`)
+- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex · gemini 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(커밋 72729b7 이후. npm 의 claude-peer 0.1.1 에는 `card` 명령이 없다)
 - 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드는 `git mv` 로 옮긴다).
 - macOS 에서 개발했다. 다른 플랫폼에서는 확인하지 않았다.
 
@@ -486,7 +526,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 ### 로컬 LLM 이나 다른 gateway 로 카드 세션을 띄울 수 있는가?
 
-메인 세션을 띄운 Claude Code settings 파일의 경로를 `.uhd-kanban/config.json` 의 `run.settings`(보드의 모든 카드) 나 `.uhd-kanban/profiles.json` 의 `models.<프로필>.settings`(그 `model:` 태그를 단 카드)에 적는다(예: `"settings": "~/.claude/profiles/strata.json"`). `uk run` 과 `uk recover` 가 그 파일의 내용에 `run.env` 를 덮어 `claude --settings` 로 넘긴다. 메인 세션의 셸에 `ANTHROPIC_BASE_URL` 같은 gateway 변수가 있는데 카드 세션이 읽을 settings 에 gateway 가 없으면 `uk run` 이 띄우지 않고 종료 코드 1 로 끝난다. 그대로 띄우면 Claude Code 가 「No LLM gateway」로 세션을 끝낸다.
+메인 세션을 띄운 Claude Code settings 파일의 경로를 `.uhd-kanban/config.json` 의 `run.settings`(보드의 모든 카드) 나 `.uhd-kanban/profiles.v2.json` 의 `models.<프로필>.settings`(그 `model:` 태그를 단 카드)에 적는다(예: `"settings": "~/.claude/profiles/strata.json"`). `uk run` 과 `uk recover` 가 그 파일의 내용에 `run.env` 를 덮어 `claude --settings` 로 넘긴다. 메인 세션의 셸에 `ANTHROPIC_BASE_URL` 같은 gateway 변수가 있는데 카드 세션이 읽을 settings 에 gateway 가 없으면 `uk run` 이 띄우지 않고 종료 코드 1 로 끝난다. 그대로 띄우면 Claude Code 가 「No LLM gateway」로 세션을 끝낸다.
 
 ### 카드를 직접 고쳐도 되는가?
 

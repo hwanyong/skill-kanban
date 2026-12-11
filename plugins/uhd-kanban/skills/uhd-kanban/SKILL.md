@@ -9,7 +9,7 @@ description: 프로젝트의 칸반 보드(`kanban/` 의 카드 `.md` 파일)를
 
 명령은 모두 이 파일이 있는 디렉터리의 `bin/uhd-kanban.mjs` 다. 아래에서 `uk` 는 `node <이 스킬의 base directory>/bin/uhd-kanban.mjs` 를 줄여 적은 것이다. 프로젝트 안 어느 디렉터리에서 불러도 된다. 루트는 `.uhd-kanban/config.json` 이 있는 디렉터리이고, git worktree 안에서 부르면 주 worktree 의 루트를 쓴다. cwd 위에 보드가 없으면 `uk` 를 부른 세션(`CLAUDE_CODE_SESSION_ID`)을 메인 세션으로 등록한 보드(`.uhd-kanban/main.json`)를 쓰고, 그것도 없으면 그 세션을 띄운 디렉터리(`claude agents --json` 의 `cwd`)에서 다시 찾는다. 그래서 `/cd` 로 보드 밖에 옮긴 메인 세션이나, Bash 에서 `$CLAUDE_JOB_DIR/tmp` 처럼 프로젝트 밖으로 `cd` 한 뒤에 부른 세션도 자기 보드를 쓴다.
 
-종료 코드는 0 성공 · 1 규칙 위반이나 실행 실패 · 2 사용법 오류 · 3 부른 디렉터리 위에 보드가 없음이다. 1 이면 stderr 의 문제 목록을 읽고 고친다. 명령이 받지 않는 플래그 · 인자, 값을 받지 않는 플래그의 `--이름=값`, 값이 빠진 플래그는 명령을 실행하기 전에 2 로 끝나고 아무것도 바꾸지 않는다. `--help` · `-h` 는 어느 명령에 붙여도 사용법만 내고 0 으로 끝난다. 명령의 사용법을 알아보려고 그 명령을 실행하지 않는다.
+종료 코드는 0 성공 · 1 규칙 위반이나 실행 실패 · 2 사용법 오류 · 3 부른 디렉터리 위에 보드가 없음이다. 4 는 `uk inbox k<id> --turn` 만 내고, 카드가 `run.status` 열을 떠났고 넘길 코멘트가 없다는 뜻이다(실행기가 그 세션을 끝낸다). 1 이면 stderr 의 문제 목록을 읽고 고친다. 명령이 받지 않는 플래그 · 인자, 값을 받지 않는 플래그의 `--이름=값`, 값이 빠진 플래그는 명령을 실행하기 전에 2 로 끝나고 아무것도 바꾸지 않는다. `--help` · `-h` 는 어느 명령에 붙여도 사용법만 내고 0 으로 끝난다. 명령의 사용법을 알아보려고 그 명령을 실행하지 않는다.
 
 ## 지킬 것
 
@@ -23,8 +23,8 @@ description: 프로젝트의 칸반 보드(`kanban/` 의 카드 `.md` 파일)를
 
 | 경로 | 내용 |
 |---|---|
-| `.uhd-kanban/config.json` | 출력 · 카드 세션 프롬프트의 언어(`locale`: `ko` · `en`. 없으면 `LC_ALL` → `LC_MESSAGES` → `LANG`) · 열 · 처음 열(`initial`) · 첫 카드 번호(`ids.start`) · 순서 번호 · 의존성(`gate` · `resolved` · `abandoned`) · 코멘트 kind · 아카이브 · `run`(`status` · `max_parallel` · `finish` · `env`) · `monitor` 설정 |
-| `.uhd-kanban/profiles.json` | `model:` 태그의 프로필 이름을 `claude --model` 값으로 바꾸는 표 |
+| `.uhd-kanban/config.json` | 출력 · 카드 세션 프롬프트의 언어(`locale`: `ko` · `en`. 없으면 `LC_ALL` → `LC_MESSAGES` → `LANG`) · 열 · 처음 열(`initial`) · 첫 카드 번호(`ids.start`) · 순서 번호 · 의존성(`gate` · `resolved` · `abandoned`) · 코멘트 kind · 아카이브 · `run`(`status` · `max_parallel` · `finish` · `env` · `executor_outbox`) · `monitor` 설정 · 보드 형식 `format`(없으면 1. 0.24.0 의 `uk init` 은 2 를 적는다) |
+| `.uhd-kanban/profiles.v2.json` | 형식 2 보드의 프로필 표. `models` 는 `model:` 태그의 프로필 이름을 `claude --model` 값으로 바꾸고, `services` 는 `service:` 태그 카드의 서비스마다 `model:` · `effort:` 태그가 받는 값이다. 형식 1 보드(0.23.1 까지 만든 보드)는 `profiles.json` 이고 `uk migrate` 가 옮긴다 |
 | `.uhd-kanban/main.json` | 카드 세션이 보고하는 메인 세션의 이름 · session id · 등록 시각. `uk main --set` 이 쓰고, 없으면 `uk run` · `uk recover` 가 세션을 띄운 뒤 그 명령을 부른 세션으로 쓴다 |
 | `kanban/<n>-<status>/<순서 번호>-k<id>-<제목>.md` | 열 안의 카드. 예: `kanban/1-to-do/0010-k457-로그인-오류-재현.md` |
 | `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<제목>.md` | 아카이브한 카드. 날짜는 `completed_at` 의 날짜다 |
@@ -97,6 +97,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `completed_at` | `archive.columns` 의 열(`done`)에 들어갈 때 적히고 그 열에서 나가면 지워진다 |
 | `status_history` | 카드가 열에 들어간 시각과 그 열의 status 목록. 항목 하나가 `<ISO 8601 UTC> <status>` 문자열이다. `uk new` 가 첫 항목을, 열을 바꾸는 `uk move` · `uk run` · `uk recover` 가 다음 항목을 적는다(`lib/history.mjs`). 0.10.0 보다 먼저 만든 카드에는 키가 없고 다음 이동부터 쌓인다. `uk check` 는 마지막 항목이 지금 열(아카이브한 카드는 `archive.columns` 의 열)과 다르면 위반으로 알린다 |
 | `session` · `session_started_at` | `uk run` · `uk recover` 가 적는 세션 id 와 그 세션의 시작 시각 |
+| `session_executor` · `session_service` | `service:` 태그 카드를 띄운 실행기(`peer-bridge` · `claude-peer`)와 서비스(`agy` · `codex` · `gemini` · `claude-peer`). `uk run` · `uk recover` 가 적고, Claude Code 로 띄운 카드에서는 지운다. 판정은 이 실행기의 세션 목록으로 하므로 띄운 뒤 `service:` 태그를 바꿔도 그 세션을 찾는다(`lib/executors/index.mjs` 의 `sessionExecutor`) |
 
 상태와 순서는 frontmatter 에 적지 않는다.
 
@@ -106,10 +107,10 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 | 명령 | 하는 일 |
 |---|---|
-| `uk init [--dir <경로>] [--locale ko\|en] [--id-start <k id>]` | `.uhd-kanban/`(config.json · profiles.json)과 `kanban/` 을 만든다. `--id-start` 는 첫 카드 번호이고 config.json 의 `ids.start` 에 적는다(없으면 1. 옛 보드의 카드 번호가 문서에 남아 있는 새 보드에서 그 번호와 겹치지 않게 쓴다). `--locale` 이 없으면 그때의 환경 변수(`LC_ALL` → `LC_MESSAGES` → `LANG` 중 처음 비지 않은 값. `ko` 로 시작하면 `ko`, 아니면 `en`)로 정해 config.json 에 적는다. 이미 있거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있거나(그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다), 홈 디렉터리이거나, git worktree 안이고 주 worktree 에 보드가 있으면 바꾸지 않고 종료 코드 1 |
+| `uk init [--dir <경로>] [--locale ko\|en] [--id-start <k id>]` | `.uhd-kanban/`(config.json · profiles.v2.json)과 `kanban/` 을 만든다. config.json 에 `"format": 2` 를 적는다. `--id-start` 는 첫 카드 번호이고 config.json 의 `ids.start` 에 적는다(없으면 1. 옛 보드의 카드 번호가 문서에 남아 있는 새 보드에서 그 번호와 겹치지 않게 쓴다). `--locale` 이 없으면 그때의 환경 변수(`LC_ALL` → `LC_MESSAGES` → `LANG` 중 처음 비지 않은 값. `ko` 로 시작하면 `ko`, 아니면 `en`)로 정해 config.json 에 적는다. 이미 있거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있거나(그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다), 홈 디렉터리이거나, git worktree 안이고 주 worktree 에 보드가 있으면 바꾸지 않고 종료 코드 1 |
 | `uk migrate [--dry-run]` | 옛 보드를 지금 형식(형식 2)으로 바꾼다. 0.4.0 까지 만든 보드의 코멘트 kind 를 영어 id 로 바꾸고 config.json 에 `"locale": "ko"` 를 넣는다. `.uhd-kanban/profiles.json` 을 `.uhd-kanban/profiles.v2.json` 으로 옮기고 config.json 에 `"format": 2` 를 적는다. 그 표에 `services` 가 없으면 `templates/profiles.json` 의 `services` 를 더한다. 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다 |
 | `uk locale` | 이 디렉터리에서 쓸 출력 언어(`ko` · `en`)를 낸다 |
-| `uk check` | config.json · profiles.json 과 모든 카드를 검증한다. 파일은 바꾸지 않는다. `planned` 인데 `run.status` 열의 소속 카드가 있는 milestone 과, `active` 인데 소속 카드가 모두 끝난 milestone 을 stderr 로 알린다. 이 보드가 홈 디렉터리이거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있으면(`lib/root.mjs` 의 `overlappingBoards`. 그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다) 그것도 stderr 로 알린다. 두 알림 모두 종료 코드를 바꾸지 않는다 |
+| `uk check` | config.json · 프로필 표(형식 2 는 profiles.v2.json, 형식 1 은 profiles.json)와 모든 카드를 검증한다. 파일은 바꾸지 않는다. `planned` 인데 `run.status` 열의 소속 카드가 있는 milestone 과, `active` 인데 소속 카드가 모두 끝난 milestone 을 stderr 로 알린다. 이 보드가 홈 디렉터리이거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있으면(`lib/root.mjs` 의 `overlappingBoards`. 그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다) 그것도 stderr 로 알린다. 두 알림 모두 종료 코드를 바꾸지 않는다 |
 | `uk new --type <type> --title <제목> [--status <status>] [--priority medium] [--tags a,b] [--depends k1,k2] [--collection k1] [--body-file <경로>] [자리]` | 카드를 만든다. `--status` 가 없으면 `initial` 의 열에 둔다 |
 | `uk move <k id> <status> [자리] [--force]` | 다른 열로 옮긴다. `dependencies.abandoned` 의 열로 옮기면 그 카드를 기다리는 카드마다 `set --remove-depends` 명령과(그 열이 그 type 을 받으면) 함께 그만두는 `move` 명령을 낸다. `run.status` 의 열로 옮기면 그 카드가 속한 `planned` milestone 을 `active` 로 함께 옮긴다(`uk run` · `uk recover` 도 카드를 그 열로 옮길 때 같다) |
 | `uk order <k id> <자리>` | 같은 열 안에서 자리를 바꾼다. 카드 내용은 바뀌지 않는다 |
@@ -119,10 +120,11 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `uk comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> \| --text-file <경로>)` | 코멘트를 덧붙이고 SendMessage 줄을 낸다. 카드 세션이 부르면 같은 메시지를 outbox 에도 적는다 |
 | `uk outbox [--session <session id>]` | 그 세션의 outbox(`.uhd-kanban/outbox/<session id>.jsonl`)를 JSON 배열(`[{ to, text, line }]`) 한 줄로 내고 지운다. 보드 모니터 mod 가 부른다. `--session` 이 없으면 `CLAUDE_CODE_SESSION_ID` 를 쓴다 |
 | `uk message-log [--session <session id>]` | stdin 의 JSON(`{ to, text, agent_id? }`) 하나를 `.uhd-kanban/message-log/<session id>.jsonl` 에 `{ at, to, text, agent_id? }` 한 줄로 적는다. 보드 모니터 mod 의 `session.send` 훅이 모델이 SendMessage 로 보낸 메시지가 전달된 뒤 부른다. 0: 적었다. 2: session id 나 입력의 형식이 다르다. 3: 보드가 없다 |
-| `uk inbox [<이름>] [--all] [--kind a,b]` | 그 이름 앞으로 온 코멘트 중 답하지 않은 것을 낸다. `--kind` 를 주면 그 kind 의 코멘트만 낸다. 등록된 메인 세션이면 `main` 앞으로 온 코멘트도 낸다 |
+| `uk inbox [<이름>] [--all] [--kind a,b] [--json]` | 그 이름 앞으로 온 코멘트 중 답하지 않은 것을 낸다. `--kind` 를 주면 그 kind 의 코멘트만 낸다. 등록된 메인 세션이면 `main` 앞으로 온 코멘트도 낸다. `--json` 은 같은 목록을 JSON 하나 `{ schemaVersion: 1, name, items }` 로 낸다(다른 프로그램이 읽는 출력이다) |
+| `uk inbox k<id> --turn [--kind a,b]` | 실행기의 between-turns 명령. 턴이 끝날 때마다 실행기가 실행한다. `UK_SESSION_ID` 의 세션에 아직 넘기지 않은 그 카드 앞 코멘트를 내고 넘겼다고 기록한다. `[assign]` 은 넘기지 않는다. 낼 것이 없으면 stdout 이 비고(실행기가 기다린다), 카드가 `run.status` 열을 떠났고 낼 것이 없으면 종료 코드 4(실행기가 세션을 끝낸다)다. 사람이 실행하는 명령이 아니다 |
 | `uk main [--set [<이름>]]` | 등록된 메인 세션을 낸다. `--set` 은 그 이름(없으면 이 세션)을 `.uhd-kanban/main.json` 에 등록한다. 카드 세션 이름(`k<id>`) · `main` · `user`, `claude agents --json` 에 없는 이름, 같은 이름의 세션이 둘 이상인 이름은 거절한다 |
-| `uk run <k id> [--dry-run] [--force]` | 카드 본문으로 `claude --bg` 세션을 띄운다. 도는 카드 세션이 `run.max_parallel` 개에 찼으면 띄우지 않는다 |
-| `uk recover [<k id>…] [--dry-run] [--force]` | 멈춘 세션을 `claude --bg --resume` 으로 이어 간다. `run.max_parallel` 을 넘는 카드는 띄우지 않는다. `--force` 는 끝난(state done) 세션도 이어 간다. 다른 열(`in-review` 등)의 카드를 id 로 주면 이어 갈 때 `run.status` 열로 옮긴다 |
+| `uk run <k id> [--dry-run] [--force]` | 카드 본문으로 `claude --bg` 세션을 띄운다. `service:` 태그 카드는 그 서비스의 실행기(`claude-peer card` · `pbridge card launch`)로 띄운다. 도는 카드 세션이 `run.max_parallel` 개에 찼으면 띄우지 않는다 |
+| `uk recover [<k id>…] [--dry-run] [--force]` | 멈춘 세션을 그 카드를 띄운 실행기로 이어 간다(`claude --bg --resume` · `claude-peer card --resume` · `pbridge card launch --resume`). `run.max_parallel` 을 넘는 카드는 띄우지 않는다. `--force` 는 끝난(state done) 세션도 이어 간다. 다른 열(`in-review` 등)의 카드를 id 로 주면 이어 갈 때 `run.status` 열로 옮긴다 |
 | `uk guard <경로> [--session <session id>]` | 그 세션이 그 파일을 고쳐도 되는지 판정한다. 0: 카드 세션(이름 `k<id>`) · 프로젝트 밖 · `kanban/` · `.uhd-kanban/` 안. 1: 메인 세션이 프로젝트 파일을 고치려 한다(이유는 stderr). `--session` 이 없으면 `CLAUDE_CODE_SESSION_ID` 를 쓴다. 세션을 찾지 못하면 메인 세션으로 보고 1 을 낸다. 규칙은 `../delegate/SKILL.md` |
 | `uk board [--json]` | 열마다 카드 수, `run.status` 열 카드의 세션 판정, 끝나지 않은 milestone 과 소속 없는 카드의 끝난 수 / 전체 수를 낸다. `--json` 에는 pane 그래프의 값(`metrics`: 날짜별 끝난 수 · 만든 수, 시간별 활동 코멘트 수, `run.status` 카드의 마지막 활동 시각)과 행마다 최근 7일에 끝난 수(`recent_finished`)가 더 들어간다. 세는 규칙은 `lib/metrics.mjs` 가 갖는다. 소속을 읽으려고 아카이브까지 모든 카드 파일을 연다. milestone 은 열 수에 세지 않는다. 규칙 검사는 하지 않는다 |
 | `uk flow [--json]` | milestone 묶음마다 카드 · `depends_on` · 뒤 카드 · `run.status` 열 카드의 세션 판정 · 마지막 `result` · `progress` 코멘트(1000자에서 자른다) · 대화 기록 경로와, 카드 코멘트와 message-log 를 시각 차례로 합친 최근 메시지 200개(본문 200자에서 자른다)를 낸다. 세션 흐름 pane 이 부른다. `--json` 이 없으면 묶음마다 `board` 와 같은 한 줄을 낸다 |
@@ -135,7 +137,8 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 - 이름은 `claude agents --json` 의 세션 이름이다. 사용자는 `user` 다. `uk run` 이 띄운 세션의 이름은 `k<id>` 다.
 - `main` 은 등록된 메인 세션(`.uhd-kanban/main.json`)의 역할 이름이다. 등록된 메인 세션이 `uk run` · `uk recover` 를 부르면 카드 프롬프트와 `[assign]` 코멘트에 `main` 을 적고, `uk comment` 의 `--from` 기본값도 `main` 이다. 코멘트 머리 줄에는 `main` 이 남고, `uk comment` 가 내는 SendMessage 줄에만 등록된 세션 이름이 적힌다. 그래서 메인 세션을 새 세션으로 바꿔도(`uk main --set`) 돌고 있는 카드 세션의 프롬프트를 고치지 않는다. 0.8.1 까지 띄운 카드 세션의 프롬프트에는 그때의 세션 이름이 적혀 있으므로 그 세션의 보고는 옛 이름 앞으로 나온다.
-- `--from` 을 주지 않으면 이 세션의 이름을 쓴다(`CLAUDE_CODE_SESSION_ID` 로 `claude agents --json` 에서 찾는다).
+- `--from` 을 주지 않으면 이 세션의 이름을 쓴다(`CLAUDE_CODE_SESSION_ID` 로 `claude agents --json` 에서 찾는다). 실행기 카드 세션은 그 목록에 없으므로 보드에서 frontmatter `session` 이 그 세션의 id 인 카드의 이름(`k<id>`)을 쓴다(`lib/sessions.mjs` 의 `executorSessionName`). 그런 카드가 없으면 종료 코드 2 다.
+- **실행기 카드 세션.** 실행기가 띄운 세션의 env 에는 `UK_SESSION_ID`(그 세션의 id) · `UK_EXECUTOR`(실행기 이름)가 있고, uk 는 그 값으로 부른 세션을 안다(`lib/executors/index.mjs` 의 `callerOf`). 값이 UUID 가 아니거나 실행기 이름이 아니면 종료 코드 1 이다. 그 세션의 `uk comment` 는 `SendMessage` 줄을 내지 않는다. 메인 세션은 그 세션의 `progress` · `question` · `result` 를 `uk inbox` 로 읽는다. `config.json` 의 `run.executor_outbox` 가 `true` 면 outbox 에도 적는데(기본 `false`), 그 outbox 를 꺼내 보내는 쪽은 아직 없어서 `uk check` 가 알린다. 코멘트를 실행기 카드 세션에 넘기는 것은 턴이 끝날 때 실행기가 실행하는 `uk inbox k<id> --turn` 이다. 그래서 `--to` 가 실행기 카드 세션이면 `uk comment` 가 그 이름의 `SendMessage` 줄 대신 `#` 로 시작하는 안내 줄을 내고, 보낼 SendMessage 는 없다. 상태 계약은 skill-kanban 저장소의 `docs/executor-contract.md` 이다.
 - `progress` · `question` · `result` 는 `--to` 에 메인 세션(`main` 이나 등록된 이름)이 없으면 `uk comment` 가 `main` 을 더한다(`lib/main.mjs` 의 `recipientsOf`). `--to user` 만 준 `[question]` 은 머리 줄이 `to=user,main` 이 되고 메인 세션이 받는다. `user` 는 SendMessage 가 받지 않으며, 사용자에게 넘기는 것은 메인 세션의 일이다(`../delegate/SKILL.md` 「결정 모으기」). 메인 세션이 쓴 코멘트에는 더하지 않는다.
 - kind 는 `config.json` 의 `comments.kinds` 중 하나이고 영어 id(소문자 · 숫자 · `-`)다. 보드의 locale 과 무관하게 카드 파일에는 id 를 쓴다. `assign` · `progress` · `question` · `result` 는 `run` · `recover` 가 쓰므로 빼면 `check` 가 위반으로 알린다.
 - `uk comment` · `uk inbox` 의 `--kind` 는 0.4.0 까지의 한국어 낱말(`진행` · `질문` · `결과` · `답` · `사용자 결정` 등 14개, `lib/kinds.mjs` 의 `LEGACY_KINDS`)도 받아 id 로 바꿔 쓴다. 0.4.0 의 프롬프트를 받은 채 돌고 있는 카드 세션 때문이다. 출력은 `progress(진행)` 처럼 id 와 표시 이름을 함께 적는다.
@@ -146,7 +149,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 `uk run k457` 이 하는 일:
 
-1. 카드의 `model:<프로필>` 태그를 `profiles.json` 으로 `--model` 값으로 바꾼다. `effort:<값>` 태그가 있으면 `--effort` 로 넘긴다. 태그가 없으면 그 옵션을 넘기지 않아 claude 의 기본 모델 · 기본 effort 로 띄운다.
+1. 카드의 `model:<프로필>` 태그를 프로필 표(`profiles.v2.json` 의 `models`)로 `--model` 값으로 바꾼다. `effort:<값>` 태그가 있으면 `--effort` 로 넘긴다. 태그가 없으면 그 옵션을 넘기지 않아 claude 의 기본 모델 · 기본 effort 로 띄운다.
 2. 카드를 `run.status` 열(`in-progress`)로 옮길 수 있는지 `move` 와 같은 의존성 검사로 본다(`--force` 로 건너뛴다. 카드가 이미 그 열에 있으면 검사하지 않는다). 옮길 수 없으면 띄우지 않는다. 이전 세션과 동시 실행 수(아래 「동시 실행」)도 이때 본다.
 3. `claude --bg --dangerously-skip-permissions -n k457 --model … -- <프롬프트>` 를 프로젝트 루트에서 실행한다. 프롬프트를 `--` 뒤에 두는 것은 카드 본문이 `-` 로 시작하면(마크다운 목록) claude 가 그 줄을 옵션으로 읽기 때문이다(`lib/executors/claude-code.mjs` 의 `launch`). `--dry-run` 이 stdout 에 찍는 명령 줄(`lib/executors/claude-code.mjs` 의 `command`)에는 `--` 가 없다. `run` · `recover` 가 띄우는 세션은 모두 권한 확인 없이 돈다(`lib/executors/claude-code.mjs` 의 `BACKGROUND_ARGS`). 백그라운드 세션에는 확인 창에 답할 사람이 없다. 프롬프트는 카드 본문 뒤에 `progress` · `question` · `result` 코멘트를 남기는 명령과, `run.finish` 에 그 type 이 있으면 `[result]` 뒤에 카드를 그 열로 옮기는 `uk move` 명령을 붙인 것이다. 카드 파일은 경로가 아니라 글로브 `kanban/*/[0-9][0-9][0-9][0-9]-k<id>-*.md`(`order.width` 4 일 때. 순서 번호 자리는 `order.width` 자리 숫자로 고정한다. 제목에 그 id 를 적은 다른 카드와 맞지 않게 하려는 것이다)로 알려 준다. 카드를 옮기면 경로가 바뀐다.
 4. 띄운 뒤에 카드를 `run.status` 열로 옮기고, `session` · `session_started_at` 과 `[assign]` 코멘트를 함께 적는다. 띄우지 못하면 카드는 바뀌지 않는다.
@@ -159,7 +162,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `model:fast` | `haiku` | 확인함 |
 | `model:user` | 없음 | 사람이 하는 카드다. `run` 이 띄우지 않는다 |
 
-「확인함」은 2026-10-29(2.1.312)에 그 모델의 대화 기록에 `workflow_keyword_request` 가 생긴 것까지다. Workflow 도구를 실제로 부르는지는 확인하지 않았다. `profiles.json` 의 `ultracode` 가 `true` 가 아닌 프로필과 `model:` 태그가 없는 카드(기본 모델이 무엇인지 표에 없다)에는 `run` 이 ultracode 카드를 띄우지 않는다.
+「확인함」은 2026-10-29(2.1.312)에 그 모델의 대화 기록에 `workflow_keyword_request` 가 생긴 것까지다. Workflow 도구를 실제로 부르는지는 확인하지 않았다. 프로필 표의 `ultracode` 가 `true` 가 아닌 프로필과 `model:` 태그가 없는 카드(기본 모델이 무엇인지 표에 없다)에는 `run` 이 ultracode 카드를 띄우지 않는다.
 
 어느 작업에 어느 프로필 · effort 를 다는지는 `../delegate/SKILL.md` 「모델 · effort · `ultracode` 고르기」가 갖는다.
 
@@ -173,7 +176,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 ### 실행 환경: settings 파일과 환경 변수
 
-`config.json` 의 `run.settings` 나 `profiles.json` 의 `models.<프로필>.settings` 에 Claude Code settings 파일 경로를 적으면 `run` 과 `recover`(이어 감 · 멈춤 · `--force` 모두)가 카드 세션을 그 settings 로 띄운다. 카드의 `model:` 프로필에 `settings` 가 있으면 그것을 쓰고, 없으면 `run.settings` 를 쓴다. 경로는 절대 경로 · `~/` 로 시작하는 경로 · 프로젝트 루트 기준 상대 경로를 받는다. 메인 세션을 `claude --settings ~/.claude/profiles/strata.json` 처럼 로컬 LLM gateway settings 로 띄웠으면 그 경로를 적는다.
+`config.json` 의 `run.settings` 나 프로필 표의 `models.<프로필>.settings` 에 Claude Code settings 파일 경로를 적으면 `run` 과 `recover`(이어 감 · 멈춤 · `--force` 모두)가 카드 세션을 그 settings 로 띄운다. 카드의 `model:` 프로필에 `settings` 가 있으면 그것을 쓰고, 없으면 `run.settings` 를 쓴다. 경로는 절대 경로 · `~/` 로 시작하는 경로 · 프로젝트 루트 기준 상대 경로를 받는다. 메인 세션을 `claude --settings ~/.claude/profiles/strata.json` 처럼 로컬 LLM gateway settings 로 띄웠으면 그 경로를 적는다.
 
 ```json
 "run": { "status": "in-progress", "settings": "~/.claude/profiles/strata.json", "env": { "API_TIMEOUT_MS": "1800000" } }
@@ -205,7 +208,9 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 ## 이어 가기
 
-`uk recover` 는 `run.status` 열의 카드마다 `claude agents --json --all` 의 세션 상태와 대화 기록 `~/.claude/projects/<프로젝트>/<session>.jsonl` 의 마지막 줄로 판정한다.
+`uk recover` 는 `run.status` 열의 카드마다 `claude agents --json --all` 의 세션 상태와 대화 기록 `~/.claude/projects/<프로젝트>/<session>.jsonl` 의 마지막 줄로 판정한다. 아래 표는 Claude Code 카드의 판정이다.
+
+실행기 카드(`session_executor` 가 있는 카드)는 그 실행기의 `cards --json --all` 에서 `sessionId` 가 카드의 `session` 인 항목의 state 로 판정한다. working · idle 은 돈다, done · blocked 는 끝남, failed · stopped · 목록에 없음은 이어 감, 다른 host 의 항목과 계약에 없는 state 는 모르는 state 다. 멈춤 판정은 없다. 원본은 skill-kanban 저장소의 `docs/executor-contract.md` 5절이다.
 
 | 판정 | 조건 | 하는 일 |
 |---|---|---|
