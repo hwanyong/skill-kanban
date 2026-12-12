@@ -27,6 +27,9 @@ const cardGlob = (project, card) => join(project.root, BOARD_DIR, '*', `${'[0-9]
 // Claude Code 카드 세션에 주는 시작 커밋 줄. 세션은 EnterWorktree 로 worktree 를 만들고(switch_claude_code_api k10 의 대화 기록: 두 번째 도구 호출이 EnterWorktree)
 // 그 시작 커밋은 --settings 의 worktree.baseRef(lib/session-settings.mjs)가 정한다. 이 줄은 그 worktree 에 run 할 때의 HEAD 가 있는지 세션이 확인하게 한다.
 // 격리된 세션은 `git -C <공유 checkout>` 을 거절당해 main 에 합치지 못했으므로(같은 날 보고) 합치는 것은 메인 세션의 uk merge 라고 함께 적는다.
+// 검사는 그 명령 하나로 실행하라고 적는다. 2026-12-12 haiku 세션(2.1.341, EnterWorktree 로 격리)에서 단독 명령과 `&& echo ok` 는 실행됐고,
+// `; echo rc=$?` 를 붙인 형태는 「names git in a form too complex to verify」로 거절됐다. 단독 명령은 조상이면 출력 없이, 아니면 도구 결과 `Exit code 1` 로 끝났다.
+// 0.29.0 의 문구로 띄운 switch_claude_code_api k13 은 `; echo rc=$?` 를 붙여 거절당하고 rev-parse 비교로 대신했다.
 // commit 이 null 이면(git 저장소가 아니거나 커밋이 없음) 줄을 넣지 않는다.
 const worktreeLine = (project, card, commit, cli) => (commit == null ? '' : translator(project.locale)('prompt.worktree', { commit, cli, id: card.id }))
 
