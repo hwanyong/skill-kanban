@@ -19,6 +19,12 @@ export const isSessionId = (id) => SESSION_ID.test(id ?? '')
 // outbox 파일은 프로젝트 안에 있어 실행기 세션이 uk comment 를 거치지 않고 직접 쓸 수 있기 때문이다. ref 는 메인 세션의 prompt 에 들어가므로 이 형식만 낸다.
 const REF = /^k\d+ c\d+ \[([^\]]+)\]$/
 
+// 실행기 카드 세션의 항목의 받는 이름(to). 메인 세션의 mod 가 보내지 못한 항목의 to 를 prompt 에 적으므로 글자 · 숫자 · `_.:-` 만으로 된 64자 이하만 낸다.
+// lib/comments.mjs 의 isName 은 공백 · `,` · `=` · `[` · `]` 만 막고 길이를 보지 않아, 실행기 세션이 파일에 직접 쓴 문장이 그대로 들어갈 수 있었다(2026-12-11 보안 검토).
+const RECIPIENT = /^[\p{L}\p{N}_.:-]{1,64}$/u
+
+export const isRecipient = (value) => typeof value == 'string' && RECIPIENT.test(value)
+
 export const commentRef = (id, n, kind) => `k${id} c${n} [${kind}]`
 
 // 반환: 형식이 맞고 kind 가 kinds(config.json 의 comments.kinds)에 있으면 그 값, 아니면 null. 0.27.0 이 ref 없이 적은 항목도 null 이다.

@@ -14,20 +14,19 @@ import { readBoard } from '../board.mjs'
 import { t } from '../i18n.mjs'
 import { withLock } from '../lock.mjs'
 import { readMain, roleName } from '../main.mjs'
-import { isName } from '../comments.mjs'
-import { isSessionId, takeOutbox, validRef } from '../outbox.mjs'
+import { isRecipient, isSessionId, takeOutbox, validRef } from '../outbox.mjs'
 import { loadProject } from '../project.mjs'
 import { executorCardSessions } from '../sessions.mjs'
 
 // 실행기 카드 세션을 보드에서 찾는 것과 꺼내는 것을 같은 lock 안에서 한다. 그 사이에 recover 가 카드의 session 을 바꿀 수 있기 때문이다.
 // outbox 파일은 실행기 세션이 직접 쓸 수도 있으므로 메인 세션의 prompt 에 들어가는 값을 여기서 검사한다. from 은 보드에서 정하고,
-// ref 는 형식과 kind 가 맞지 않으면 null 로 내며(lib/outbox.mjs 의 validRef), to 가 받는 이름(lib/comments.mjs 의 isName)이 아닌 항목은 내지 않는다.
+// ref 는 형식과 kind 가 맞지 않으면 null 로 내며(lib/outbox.mjs 의 validRef), to 가 글자 · 숫자 · `_.:-` 64자 이하(lib/outbox.mjs 의 isRecipient)가 아닌 항목은 내지 않는다.
 // uk comment 는 그런 항목을 적지 않고, 그 코멘트는 카드에 남는다.
 const takeForMain = async (project, sessionId) => {
   if (readMain(project)?.session != sessionId) return []
   const { kinds } = project.config.comments
   return withLock(project.settingsPath, async () => executorCardSessions(readBoard(project)).flatMap(({ sessionId: id, name }) => takeOutbox(project, id)
-    .filter((message) => typeof message.to == 'string' && isName(message.to))
+    .filter((message) => isRecipient(message.to))
     .map((message) => ({ from: name, to: roleName(project, message.to), ref: validRef(message.ref, kinds), text: message.text }))))
 }
 

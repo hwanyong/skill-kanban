@@ -95,7 +95,7 @@ const TEXT = {
     outboxFailed: (message: string) => `uhd-kanban 보드 모니터 mod 가 outbox 를 꺼내지 못해 SendMessage 줄을 보내지 않았다(${message}). 그 줄을 SendMessage 도구로 보낸다.`,
     executorPrompt: (lines: string[], inbox: string) => `uhd-kanban 보드 모니터 mod 의 알림: 실행기 카드 세션이 uk comment 로 코멘트를 남겼다. 이 알림에는 코멘트 번호만 적고 코멘트 글은 넣지 않는다. 메인 세션 앞 코멘트는 \`${inbox}\` 로 읽고, 「보내지 못함」 줄의 코멘트는 \`${inbox} <받는 이름>\` 으로 읽는다.\n${lines.join('\n')}`,
     executorReport: (from: string, ref: string) => `${from}: ${ref}`,
-    executorNotSent: (from: string, ref: string, to: string, reason: string) => `보내지 못함(${reason}): ${from} 의 ${ref}, 받는 이름 ${to}`,
+    executorNotSent: (from: string, ref: string, to: string) => `보내지 못함: ${from} 의 ${ref}, 받는 이름 ${to}`,
     executorNoRef: '코멘트 번호 없음',
     executorFailed: (message: string) => `실행기 카드 세션의 outbox 를 꺼내지 못했다. 다음 주기에 다시 꺼낸다: ${message}`,
     executorDropped: (reason: string) => `실행기 카드 세션의 메시지를 이 세션에 넣지 못했다(${reason}). 그 코멘트는 카드에 있고 uhd-kanban inbox 로 읽는다`,
@@ -144,7 +144,7 @@ const TEXT = {
     outboxFailed: (message: string) => `The uhd-kanban board monitor mod could not take the outbox, so it sent no SendMessage line (${message}). Send those lines with the SendMessage tool.`,
     executorPrompt: (lines: string[], inbox: string) => `Notice from the uhd-kanban board monitor mod: executor card sessions left comments with uk comment. This notice gives only the comment numbers, not the comment text. Read the comments to the main session with \`${inbox}\`, and the comment of a "not sent" line with \`${inbox} <recipient>\`.\n${lines.join('\n')}`,
     executorReport: (from: string, ref: string) => `${from}: ${ref}`,
-    executorNotSent: (from: string, ref: string, to: string, reason: string) => `not sent (${reason}): ${ref} from ${from}, recipient ${to}`,
+    executorNotSent: (from: string, ref: string, to: string) => `not sent: ${ref} from ${from}, recipient ${to}`,
     executorNoRef: 'no comment number',
     executorFailed: (message: string) => `Could not take the outbox of the executor card sessions. Takes it again in the next period: ${message}`,
     executorDropped: (reason: string) => `Could not put the messages of the executor card sessions into this session (${reason}). The comments are on the cards; read them with uhd-kanban inbox`,
@@ -359,7 +359,9 @@ type ExecutorMessage = { from: string; to: string; ref: string | null; text: str
 // 이 세션이 보드의 메인 세션이면 실행기 카드 세션의 outbox 를 꺼내 보낸다. 메인 세션이 아니면 명령이 [] 를 낸다. 2026-12-11 사용자 결정(claude-peer 카드 보고 경로 2번).
 // 실행기 카드 세션(claude-peer · peer-bridge 가 띄운 세션)은 Claude Code 세션이 아니라 이 mod 가 없다. 그래서 Claude Code 카드 세션의 tool.call 훅이 자기 outbox 로 하는 일을 메인 세션의 이 mod 가 주기마다 한다.
 // 이 세션 앞(to 가 main)인 것은 $.prompt.submit 으로 이 세션에 넣는다. $.session.send 는 자기 session id 를 「no live session on this machine has id …」로 거절했다(2026-12-11 Claude Code 2.1.341 실측).
-// prompt 에는 uk 가 만든 값(카드 세션 이름 · ref · 받는 이름 · $.session.send 의 reason)만 적고 코멘트 글은 넣지 않는다. 코멘트 글은 메인 세션이 uk inbox 의 stdout 으로 읽는다.
+// prompt 에는 uk 가 검사한 값(카드 세션 이름 · ref · 받는 이름)만 적고 코멘트 글은 넣지 않는다. 코멘트 글은 메인 세션이 uk inbox 의 stdout 으로 읽는다.
+// $.session.send 의 reason 도 넣지 않는다. 그 글에는 받는 이름이 들어갈 수 있고, 받는 이름은 실행기 세션이 outbox 파일에 직접 쓸 수 있는 값이다(0.28.1 보안 검토).
+// 받는 이름은 uk outbox --executors 가 글자 · 숫자 · `_.:-` 64자 이하만 낸다(lib/outbox.mjs 의 isRecipient).
 // $.prompt.submit 의 글은 대화 기록에 role user 로 남고 「it starts this turn in the user's place」 가 붙었다(같은 날 대화 기록 실측). 실행기 세션이 쓴 글을 넣으면
 // Claude Code 카드 세션의 코멘트(세션 간 메시지로 온다)와 달리 그 글이 사용자 지시와 같은 자리에 놓인다. 0.27.0 은 코멘트 첫 줄을 넣었고 보안 검토가 이것을 지적했다.
 // $.prompt.submit 은 세션이 idle 이면 바로 턴을 열고, 턴이 도는 중이면 그 턴이 끝난 뒤 따로 턴을 열었다(같은 날 실측). 그래서 끝날 때까지 기다리는 동안 다음 주기가 새로 꺼낸 것은 따로 넣는다.
@@ -379,7 +381,7 @@ const deliverExecutorOutbox = async ($: EngineInterface, polling: Polling) => {
       continue
     }
     const sent = await $.session.send({ to: message.to, text: message.text }).catch((error) => ({ isDelivered: false as const, reason: String(error?.message ?? error) }))
-    if (!sent.isDelivered) lines.push(text.executorNotSent(message.from, message.ref ?? text.executorNoRef, message.to, sent.reason))
+    if (!sent.isDelivered) lines.push(text.executorNotSent(message.from, message.ref ?? text.executorNoRef, message.to))
   }
   if (lines.length == 0) return
   // 읽을 명령은 전체 경로로 적는다. uk 는 SKILL.md 가 정한 줄임말이라 PATH 에 없고, 스킬을 열지 않은 세션은 uk inbox 를 종료 코드 127 로 실행하지 못했다(2026-12-11 시험 세션).
