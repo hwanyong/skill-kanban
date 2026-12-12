@@ -249,6 +249,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 | `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--turn` 은 실행기가 턴 사이에 실행해 새 코멘트를 받는다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다. `--peer-bridge` 는 peer-bridge 피어를 메인으로 등록한다 |
 | `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다 |
+| `uk merge` | 검토한 Claude Code 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합친다 |
 | `uk recover` | 멈춘 카드 세션을 그 카드를 띄운 실행기로 이어 간다(Claude Code 카드는 `claude --bg --resume`) |
 | `uk guard` | 그 세션이 그 파일을 고쳐도 되는지 판정한다(훅이 쓴다) |
 | `uk board` | 열마다 카드 수, 세션 상태, milestone 마다 끝난 수 / 전체 수를 출력한다(pane 이 쓴다) |
@@ -528,7 +529,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 ### 로컬 LLM 이나 다른 gateway 로 카드 세션을 띄울 수 있는가?
 
-메인 세션을 띄운 Claude Code settings 파일의 경로를 `.uhd-kanban/config.json` 의 `run.settings`(보드의 모든 카드) 나 `.uhd-kanban/profiles.v2.json` 의 `models.<프로필>.settings`(그 `model:` 태그를 단 카드)에 적는다(예: `"settings": "~/.claude/profiles/strata.json"`). `uk run` 과 `uk recover` 가 그 파일의 내용에 `run.env` 를 덮어 `claude --settings` 로 넘긴다. 메인 세션의 셸에 `ANTHROPIC_BASE_URL` 같은 gateway 변수가 있는데 카드 세션이 읽을 settings 에 gateway 가 없으면 `uk run` 이 띄우지 않고 종료 코드 1 로 끝난다. 그대로 띄우면 Claude Code 가 「No LLM gateway」로 세션을 끝낸다.
+메인 세션을 띄운 Claude Code settings 파일의 경로를 `.uhd-kanban/config.json` 의 `run.settings`(보드의 모든 카드) 나 `.uhd-kanban/profiles.v2.json` 의 `models.<프로필>.settings`(그 `model:` 태그를 단 카드)에 적는다(예: `"settings": "~/.claude/profiles/strata.json"`). `uk run` 과 `uk recover` 가 그 파일의 내용에 `run.env` 를 덮어 `claude --settings` 로 넘긴다. 그 JSON 에는 `worktree.baseRef` 가 늘 들어가고 기본값은 `head` 다. 카드 세션의 worktree 가 원격 기본 브랜치가 아니라 로컬 HEAD 에서 시작한다. 메인 세션의 셸에 `ANTHROPIC_BASE_URL` 같은 gateway 변수가 있는데 카드 세션이 읽을 settings 에 gateway 가 없으면 `uk run` 이 띄우지 않고 종료 코드 1 로 끝난다. 그대로 띄우면 Claude Code 가 「No LLM gateway」로 세션을 끝낸다.
 
 ### 카드를 직접 고쳐도 되는가?
 

@@ -24,8 +24,15 @@ const cliFor = (skillRoot) => `node ${join(skillRoot, 'bin', 'uhd-kanban.mjs')}`
 // 글로브 문법으로는 「길이가 정해지지 않은 숫자」를 적을 수 없다. 아카이브한 카드(`<YYYY-MM-DD>-k<id>-…`)와는 맞지 않는다.
 const cardGlob = (project, card) => join(project.root, BOARD_DIR, '*', `${'[0-9]'.repeat(project.config.order.width)}-k${card.id}-*.md`)
 
-// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않는다.
-export const startPrompt = (project, card, { skillRoot, reportTo, service }) => {
+// Claude Code 카드 세션에 주는 시작 커밋 줄. 세션은 EnterWorktree 로 worktree 를 만들고(switch_claude_code_api k10 의 대화 기록: 두 번째 도구 호출이 EnterWorktree)
+// 그 시작 커밋은 --settings 의 worktree.baseRef(lib/session-settings.mjs)가 정한다. 이 줄은 그 worktree 에 run 할 때의 HEAD 가 있는지 세션이 확인하게 한다.
+// 격리된 세션은 `git -C <공유 checkout>` 을 거절당해 main 에 합치지 못했으므로(같은 날 보고) 합치는 것은 메인 세션의 uk merge 라고 함께 적는다.
+// commit 이 null 이면(git 저장소가 아니거나 커밋이 없음) 줄을 넣지 않는다.
+const worktreeLine = (project, card, commit, cli) => (commit == null ? '' : translator(project.locale)('prompt.worktree', { commit, cli, id: card.id }))
+
+// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않고 시작 커밋 줄도 넣지 않는다.
+// commit 은 run 을 부를 때 프로젝트 루트의 HEAD(lib/git.mjs 의 headCommit)다.
+export const startPrompt = (project, card, { skillRoot, reportTo, service, commit }) => {
   const main = parseComments(card.body).main.trim()
   if (main == '') throw new ProjectError(t('prompt.emptyBody', { id: card.id }))
   const cli = cliFor(skillRoot)
@@ -40,6 +47,7 @@ export const startPrompt = (project, card, { skillRoot, reportTo, service }) => 
     session: sessionName(card.id),
     delivery: text(service == null ? 'prompt.deliverySendMessage' : 'prompt.deliveryTurn'),
     finish: finishLine(project, card, cli),
+    worktree: service == null ? worktreeLine(project, card, commit, cli) : '',
   })
 }
 

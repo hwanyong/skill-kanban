@@ -1,12 +1,12 @@
 // 카드 파일을 쓰고 옮기고, 열 안의 순서 번호를 정한다. 모든 함수는 withLock 안에서 부른다.
 // 저장소가 git 이고 파일이 추적 중이면 디스크에서 rename 한 뒤 git 색인을 그 경로로 갱신해 이력을 잇는다. 색인에 적는 이름은 디렉터리 엔트리가 돌려준 이름과 같은 정규형으로 한다(아래 indexEntry · diskEntry).
 
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { readBoard } from './board.mjs'
 import { serialize } from './frontmatter.mjs'
 import { activeName } from './filename.mjs'
+import { git } from './git.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
 import { COLLECTION_TYPE, idStart, milestoneStatuses } from './project.mjs'
@@ -23,8 +23,6 @@ const KEY_ORDER = [
 ]
 
 const cardText = (data, body) => `${serialize(data, KEY_ORDER)}\n${body.replace(/^\n*/, '\n')}`
-
-const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 // git 이 파일 이름을 어떤 정규형으로 저장하는지 본다. macOS 의 git 은 core.precomposeunicode 기본값이 true 라 색인에 완성형(NFC)을 적는다.
 const precomposed = (root) => {

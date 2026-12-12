@@ -174,7 +174,7 @@ export default {
   'sessions.notArray': 'The stdout of claude agents --json is not an array',
   'settings.unreadable': ({ path, code }) => `Cannot read the settings file for card sessions (${code}): ${path}`,
   'settings.invalidJson': ({ path, message }) => `The settings file for card sessions is not JSON (${message}): ${path}`,
-  'settings.shape': ({ path }) => `The settings file for card sessions must be a JSON object, and its env an object: ${path}`,
+  'settings.shape': ({ path }) => `The settings file for card sessions must be a JSON object, and its env and worktree objects: ${path}`,
   'settings.gatewayMissing': ({ names, files, profiles }) => `This shell has the LLM gateway variable ${names.join(', ')}, but no settings the card session reads has a gateway. Claude Code would end the session before any model request ("No LLM gateway" in daemon.log). Put the path of the main session's settings file in run.settings of .uhd-kanban/config.json (whole board) or in models.<profile>.settings of ${profiles} (cards with that model: tag). Looked at: the --settings value, ${files.join(', ')}`,
   'sessions.transcriptMissing': ({ sessionId, base }) => `transcript ${sessionId}.jsonl is not in ${base}`,
   'sessions.launchFailed': ({ status, output }) => `claude --bg did not start a session (exit code ${status}):\n${output}`,
@@ -182,13 +182,14 @@ export default {
   // prompt.mjs. Card sessions read this text. The first sentence "This task is uhd-kanban card k<id>." is the sentence the delegate skill description uses to tell card sessions apart, so keep it as is.
   'prompt.emptyBody': ({ id }) => `The body of k${id} is empty, so there is nothing to use as a prompt`,
   'prompt.finish': ({ cli, id, status }) => `\n- After leaving \`[result]\`, finally move the card to the ${status} column with \`${cli} move k${id} ${status}\`. If the review finds something to fix, the main session hands the card back to this session.`,
-  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish }) => `${main}
+  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish, worktree }) => `${main}
 
 ---
 This task is uhd-kanban card k${id}. The card file is ${glob} and the project root is ${root}.
 - Each time you finish a step, leave \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<what you did · what comes next>"\`. If the session is interrupted, work resumes from this comment.
 - If you have a question, leave \`--kind question\`; when you finish, leave \`--kind result\`. A question with a choice states in its body what must be decided, 2 to 4 options (each with its outcome and cost), the recommended option and why, and the work that stops until the answer arrives. The recipient chooses by reading only this comment. \`progress\`, \`question\` and \`result\` go to the main session whatever \`--to\` says (passing them on to \`user\` is the main session's job).${delivery}${finish}
-- Read comments addressed to this session with \`${cli} inbox ${session}\`.`,
+- Read comments addressed to this session with \`${cli} inbox ${session}\`.${worktree}`,
+  'prompt.worktree': ({ commit, cli, id }) => `\n- When this card was started, HEAD of the project root was ${commit}. After you enter a worktree and before you change any file, run \`git merge-base --is-ancestor ${commit} HEAD\` in that directory. If the exit code is not 0, that worktree lacks this commit: change nothing, report it with \`--kind question\`, and wait for the answer.\n- Commit your changes on the worktree's branch. Do not merge them into main or any other branch. The main session merges them with \`${cli} merge k${id}\` after review.`,
   // delivery in prompt.start. A Claude Code card session sends the SendMessage lines a command prints; an executor card session (service: tag) gets no SendMessage line (comment.mjs).
   'prompt.deliverySendMessage': " The board monitor mod sends the SendMessage lines the command prints as soon as the command ends, and lists the lines it sent after the command's result. Do not send a line it reports as sent again. Send with the SendMessage tool only a line it reports as not sent, or every line when no such report follows.",
   'prompt.deliveryTurn': ' In this session the comment command prints no SendMessage line. The comment command notifies the main session (through its board monitor mod or pbridge send), so do not send it a separate message with pbridge send or any other command; the main session reads the comments on the board. Comments the main session leaves for this card arrive as the next input when a turn ends.',
@@ -243,6 +244,20 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'main.unknownPeer': ({ name }) => `pbridge peers --all --json has no open peer ${name}`,
   'main.setPeer': ({ name, previous }) => `Registered peer-bridge peer ${name} as the main${previous ? ` (was ${previous})` : ''}. uk comment notifies it with pbridge send of comments addressed to main`,
   'main.badBridge': ({ path, value, bridge }) => `The bridge of ${path} accepts only ${bridge}: ${value}`,
+  'merge.usage': 'Usage: uhd-kanban merge <k id> [--dry-run]',
+  'merge.noSession': ({ id }) => `k${id} has no session. No card session was ever started for it`,
+  'merge.executorCard': ({ id, executor }) => `k${id} is a card session of the executor ${executor}. uk merge merges only the worktree branch of a Claude Code card session`,
+  'merge.running': ({ id, status }) => `k${id} is in the ${status} column, so its card session is taken to be still working. Move the card to another column after review, then merge`,
+  'merge.noWorktree': ({ id, session }) => `The directory where session ${session} of k${id} worked was not found in its transcript, or it no longer exists (the worktree was removed)`,
+  'merge.notWorktree': ({ id, path, root }) => `${path}, where the session of k${id} worked, is not a linked worktree of the repository ${root}. There is no branch to merge`,
+  'merge.detached': ({ path }) => `HEAD of ${path} is not a branch (detached HEAD)`,
+  'merge.dirty': ({ path, count }) => `${path} has ${count} uncommitted changes (git status --porcelain). Merge after the card session commits them`,
+  'merge.already': ({ id, branch, target }) => `Branch ${branch} of k${id} is already in ${target}. Nothing changed`,
+  'merge.diverged': ({ id, branch, target, path }) => `${target} is not an ancestor of ${branch}, so it cannot be fast-forwarded. Leave a comment asking card session k${id} to run git rebase ${target} in ${path}, then merge again`,
+  'merge.dryRun': ({ id, branch, target, count }) => `(dry-run) would fast-forward ${target} to the ${count} commits of ${branch} of k${id}`,
+  'merge.failed': ({ branch, target, status, stderr }) => `git merge --ff-only ${branch} ended with exit code ${status} on ${target}: ${stderr}`,
+  'merge.done': ({ id, branch, target, count, head }) => `k${id} ${branch} → ${target}, ${count} commits (HEAD ${head}). Recorded in the card's commits frontmatter`,
+  'merge.next': ({ path }) => `The worktree ${path} and the card session were left in place. Clean them up after the card is finished`,
   'main.unknown': ({ name }) => `claude agents --json has no session named ${name}`,
   'main.duplicate': ({ name, count: n }) => `claude agents --json has ${count(n, 'session')} named ${name}. SendMessage addresses sessions by name, so it cannot pick the recipient. Rename one of them and run this again`,
   'main.set': ({ name, previous }) => `Registered ${name} as the main session${previous ? ` (was ${previous})` : ''}. SendMessage lines addressed to main now come out as to=${name}`,
@@ -353,6 +368,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   inbox [<name>] [--all] [--kind a,b] [--json]
   inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Prints comments not yet given to the UK_SESSION_ID session. Exit code 4 when the card has left the run.status column and there is nothing to print
   main [--set [<name>] [--peer-bridge]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). With --peer-bridge the main is a peer-bridge peer and the name is its handle. Without a name, this session
+  merge <k id> [--dry-run]   Fast-forward the current branch to the worktree branch of a reviewed Claude Code card session and record the commits on the card
   run <k id> [--dry-run] [--force]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited)
   recover [<k id>…] [--dry-run] [--force]   resumes stalled card sessions with claude --bg --resume. --force also resumes finished sessions
   board [--json]        prints card counts per column and the session state of cards in the run.status column

@@ -2,12 +2,12 @@
 // 보드(`kanban/`)는 저장소마다 한 벌이어야 한다. worktree 마다 따로 고치면 카드 id 와 순서 번호가 갈라진다.
 // 메시지를 내지 않는다. i18n.mjs 가 메시지 표를 고르기 전에 이 모듈로 config.json 을 찾기 때문이다.
 
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { callerSessionId, claudeConfigDir, readAgents, sessionById } from './agents.mjs'
 import { BOARD_FORMAT, LEGACY_FORMAT } from './format.mjs'
+import { git } from './git.mjs'
 
 export const SETTINGS_DIR = '.uhd-kanban'
 export const BOARD_DIR = 'kanban'
@@ -48,7 +48,7 @@ const hasBoard = (dir) => existsSync(configFile(dir))
 
 const gitMainRoot = (cwd) => {
   try {
-    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    const common = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim()
     return common.endsWith('/.git') ? dirname(common) : null
   } catch {
     return null
@@ -65,7 +65,7 @@ const walkUp = (start) => {
 // cwd 가 든 git worktree 의 루트. git 저장소가 아니면 null.
 const gitToplevel = (cwd) => {
   try {
-    return execFileSync('git', ['rev-parse', '--path-format=absolute', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    return git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel']).trim()
   } catch {
     return null
   }
@@ -74,7 +74,7 @@ const gitToplevel = (cwd) => {
 // dir 이 든 linked worktree 의 루트(top)와 그 주 worktree 의 루트(main). dir 이 주 worktree 안이거나 git 저장소가 아니거나 아직 없으면 null.
 // 두 값 모두 git 이 낸 값끼리 비교한다. git 은 경로의 심볼릭 링크를 풀고 대소문자를 디스크 표기로 바꾼 값을 낸다.
 // 2026-11-11 scratch 재현: 주 worktree 를 가리키는 심볼릭 링크로 init --dir 을 부르자, git 의 주 worktree 루트를 resolve 한 경로와 비교한 판정이 주 worktree 자신을 linked worktree 로 보고 init.worktree 로 거절했다.
-const linkedWorktree = (dir) => {
+export const linkedWorktree = (dir) => {
   const main = gitMainRoot(dir)
   const top = gitToplevel(dir)
   return main != null && top != null && top != main ? { top, main } : null

@@ -172,7 +172,7 @@ export default {
   'sessions.notArray': 'claude agents --json 의 stdout 이 배열이 아니다',
   'settings.unreadable': ({ path, code }) => `카드 세션에 넘길 settings 파일을 읽지 못했다(${code}): ${path}`,
   'settings.invalidJson': ({ path, message }) => `카드 세션에 넘길 settings 파일이 JSON 이 아니다(${message}): ${path}`,
-  'settings.shape': ({ path }) => `카드 세션에 넘길 settings 파일은 JSON 객체이고 env 는 객체다: ${path}`,
+  'settings.shape': ({ path }) => `카드 세션에 넘길 settings 파일은 JSON 객체이고 env · worktree 는 객체다: ${path}`,
   'settings.gatewayMissing': ({ names, files, profiles }) => `이 셸에 LLM gateway 변수 ${names.join(' · ')} 가 있는데 카드 세션이 읽을 settings 어디에도 gateway 가 없다. 띄우면 Claude Code 가 모델 요청 전에 세션을 끝낸다(daemon.log 의 「No LLM gateway」). 메인 세션과 같은 settings 파일 경로를 .uhd-kanban/config.json 의 run.settings(보드 전체)나 ${profiles} 의 models.<프로필>.settings(그 model: 태그의 카드)에 적는다. 본 곳: --settings 값 · ${files.join(' · ')}`,
   'sessions.transcriptMissing': ({ sessionId, base }) => `대화 기록 ${sessionId}.jsonl 이 ${base} 에 없다`,
   'sessions.launchFailed': ({ status, output }) => `claude --bg 가 세션을 띄우지 못했다(종료 코드 ${status}):\n${output}`,
@@ -180,13 +180,14 @@ export default {
   // prompt.mjs. 카드 세션이 읽는 글이다. 첫 문장 「이 작업은 uhd-kanban 카드 k<id> 다」는 delegate 스킬의 description 이 카드 세션을 가르는 문장이라 바꾸지 않는다.
   'prompt.emptyBody': ({ id }) => `k${id} 의 본문이 비어 프롬프트로 쓸 것이 없다`,
   'prompt.finish': ({ cli, id, status }) => `\n- \`[result]\` 를 남긴 뒤 마지막으로 \`${cli} move k${id} ${status}\` 로 카드를 ${status} 열로 옮긴다. 검토에서 고칠 것이 나오면 메인 세션이 카드를 다시 이 세션에 맡긴다.`,
-  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish }) => `${main}
+  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish, worktree }) => `${main}
 
 ---
 이 작업은 uhd-kanban 카드 k${id} 다. 카드 파일은 ${glob} 이고 프로젝트 루트는 ${root} 다.
 - 단계를 하나 마칠 때마다 \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<한 일 · 다음 할 일>"\` 로 남긴다. 세션이 중단되면 이 코멘트에서 이어 간다.
 - 물을 것이 있으면 \`--kind question\`, 끝나면 \`--kind result\` 로 남긴다. 고를 것이 있는 질문은 본문에 무엇을 정해야 하는지 · 선택지 2~4개(각각 결과와 대가) · 권장안과 이유 · 답이 올 때까지 멈추는 일을 적는다. 받는 쪽은 이 코멘트만 읽고 고른다. \`progress\` · \`question\` · \`result\` 는 \`--to\` 가 무엇이든 메인 세션이 받는다(\`user\` 에게 넘기는 것은 메인 세션의 일이다).${delivery}${finish}
-- \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.`,
+- \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.${worktree}`,
+  'prompt.worktree': ({ commit, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. worktree 에 들어간 뒤 파일을 고치기 전에 그 디렉터리에서 \`git merge-base --is-ancestor ${commit} HEAD\` 를 실행한다. 종료 코드가 0 이 아니면 그 worktree 에 이 커밋이 없으므로 고치지 말고 \`--kind question\` 으로 알린 뒤 답을 기다린다.\n- 변경은 worktree 의 브랜치에 커밋한다. main 등 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id}\` 로 한다.`,
   // prompt.start 의 delivery. Claude Code 카드 세션은 명령이 낸 SendMessage 줄을 보내고, 실행기 카드 세션(service: 태그)은 SendMessage 줄을 받지 않는다(comment.mjs).
   'prompt.deliverySendMessage': ' 명령이 낸 SendMessage 줄은 보드 모니터 mod 가 그 명령이 끝난 자리에서 보내고 명령 결과 뒤에 보낸 줄을 알린다. 보냈다고 알린 줄은 다시 보내지 않는다. 알림이 없거나 보내지 못했다고 알린 줄만 SendMessage 도구로 보낸다.',
   'prompt.deliveryTurn': ' 이 세션의 comment 명령은 SendMessage 줄을 내지 않는다. 메인 세션에는 comment 명령이 알리므로(메인 세션의 보드 모니터 mod 또는 pbridge send) pbridge send 같은 명령으로 따로 보내지 않는다. 메인 세션은 보드의 코멘트를 읽는다. 메인 세션이 이 카드 앞으로 남긴 코멘트는 턴이 끝나면 다음 입력으로 온다.',
@@ -241,6 +242,20 @@ export default {
   'main.unknownPeer': ({ name }) => `pbridge peers --all --json 에 닫히지 않은 피어 ${name} 이 없다`,
   'main.setPeer': ({ name, previous }) => `메인을 peer-bridge 피어 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 받는 이름이 main 인 코멘트는 uk comment 가 pbridge send 로 알린다`,
   'main.badBridge': ({ path, value, bridge }) => `${path} 의 bridge 는 ${bridge} 만 받는다: ${value}`,
+  'merge.usage': '사용법: uhd-kanban merge <k id> [--dry-run]',
+  'merge.noSession': ({ id }) => `k${id} 에 session 이 없다. 카드 세션을 띄운 적이 없는 카드다`,
+  'merge.executorCard': ({ id, executor }) => `k${id} 는 실행기 ${executor} 의 카드 세션이다. uk merge 는 Claude Code 카드 세션의 worktree 브랜치만 합친다`,
+  'merge.running': ({ id, status }) => `k${id} 가 ${status} 열에 있어 카드 세션이 아직 일하는 카드로 본다. 검토를 마친 뒤 카드를 다른 열로 옮기고 합친다`,
+  'merge.noWorktree': ({ id, session }) => `k${id} 의 세션 ${session} 이 일한 디렉터리를 대화 기록에서 찾지 못했거나 그 디렉터리가 없다(worktree 를 지웠다)`,
+  'merge.notWorktree': ({ id, path, root }) => `k${id} 의 세션이 일한 디렉터리 ${path} 는 ${root} 저장소의 linked worktree 가 아니다. 합칠 브랜치가 없다`,
+  'merge.detached': ({ path }) => `${path} 의 HEAD 가 브랜치가 아니다(detached HEAD)`,
+  'merge.dirty': ({ path, count }) => `${path} 에 커밋하지 않은 변경 ${count}개가 있다(git status --porcelain). 카드 세션이 커밋한 뒤 합친다`,
+  'merge.already': ({ id, branch, target }) => `k${id} 의 브랜치 ${branch} 는 이미 ${target} 에 있다. 바꾸지 않았다`,
+  'merge.diverged': ({ id, branch, target, path }) => `${target} 이 ${branch} 의 조상이 아니라 fast-forward 로 합칠 수 없다. 카드 세션 k${id} 에게 ${path} 에서 git rebase ${target} 을 하라고 코멘트로 맡긴 뒤 다시 합친다`,
+  'merge.dryRun': ({ id, branch, target, count }) => `(dry-run) k${id} 의 ${branch} 커밋 ${count}개를 ${target} 에 fast-forward 로 합친다`,
+  'merge.failed': ({ branch, target, status, stderr }) => `git merge --ff-only ${branch} 가 ${target} 에서 종료 코드 ${status} 로 끝났다: ${stderr}`,
+  'merge.done': ({ id, branch, target, count, head }) => `k${id} ${branch} → ${target} 커밋 ${count}개(HEAD ${head}). 카드 frontmatter 의 commits 에 적었다`,
+  'merge.next': ({ path }) => `worktree ${path} 와 카드 세션은 그대로 두었다. 카드를 끝낸 뒤 정리한다`,
   'main.unknown': ({ name }) => `claude agents --json 에 이름이 ${name} 인 세션이 없다`,
   'main.duplicate': ({ name, count }) => `claude agents --json 에 이름이 ${name} 인 세션이 ${count}개다. SendMessage 는 이름으로 보내므로 받는 쪽을 고르지 못한다. 한 세션의 이름을 바꾼 뒤 다시 실행한다`,
   'main.set': ({ name, previous }) => `메인 세션을 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 받는 이름이 main 인 SendMessage 줄은 이제 to=${name} 으로 나온다`,
@@ -351,6 +366,7 @@ export default {
   inbox [<이름>] [--all] [--kind a,b] [--json]
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. UK_SESSION_ID 세션에 넘기지 않은 코멘트를 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
+  merge <k id> [--dry-run]   메인 세션이 검토한 Claude Code 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합치고 카드 commits 에 적는다
   run <k id> [--dry-run] [--force]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지
   recover [<k id>…] [--dry-run] [--force]   세션이 멈춘 카드를 claude --bg --resume 으로 이어 간다. --force 는 끝난 세션도
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다

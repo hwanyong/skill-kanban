@@ -159,6 +159,7 @@ uk = node "${launcherPath}"
 | \`uk comment <k id> --kind <kind> --to <이름>[,<이름>] --from <이 세션의 이름> (--text <글> \\| --text-file <경로>)\` | 카드에 코멘트 추가 (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\` 등). 카드 세션은 \`--from\` 을 뺀다 |
 | \`uk inbox <이 세션의 이름> [--all] [--kind a,b]\` | 미응답 코멘트 확인 (\`main\` 앞으로 온 코멘트는 \`uk inbox main\`) |
 | \`uk main\` | 현재 등록된 메인(Claude Code 세션 또는 peer-bridge 피어) 이름 확인 |
+| \`uk merge <k id> [--dry-run]\` | 검토한 Claude Code 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합침. 사용자가 요청할 때만 |
 | \`uk archive [--dry-run]\` | 완료 후 보관 기간이 지난 카드 아카이브 |
 | \`uk locale\` | 현재 보드 출력 언어 확인 |
 `
@@ -215,6 +216,7 @@ Positions: \`--top\` · \`--bottom\` (default) · \`--before <k id>\` · \`--aft
 | \`uk comment <k id> --kind <kind> --to <name>[,<name>] --from <this session's name> (--text <text> \\| --text-file <path>)\` | Append comment (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\`, etc.). A card session leaves out \`--from\` |
 | \`uk inbox <this session's name> [--all] [--kind a,b]\` | Check unanswered comments (use \`uk inbox main\` for main's inbox) |
 | \`uk main\` | Show the registered main (a Claude Code session or a peer-bridge peer) |
+| \`uk merge <k id> [--dry-run]\` | Fast-forward the current branch to the worktree branch of a reviewed Claude Code card session. Only when the user asks |
 | \`uk archive [--dry-run]\` | Archive completed cards past retention days |
 | \`uk locale\` | Show board output locale |
 `

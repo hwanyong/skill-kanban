@@ -18,6 +18,7 @@ import { runSpec } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
 import { UNLIMITED, maxParallel } from '../project.mjs'
 import { startPrompt } from '../prompt.mjs'
+import { headCommit } from '../git.mjs'
 import { RUNNING_VERDICTS, cardSession, hasRoom, runningCards, sessionName } from '../sessions.mjs'
 import { turnCommand } from '../turns.mjs'
 
@@ -43,7 +44,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const callers = lists(CALLER_EXECUTOR)
     const from = reportName(project, callers) ?? USER
     const name = sessionName(id)
-    const prompt = startPrompt(project, card, { skillRoot, reportTo: from, service: spec.service })
+    const prompt = startPrompt(project, card, { skillRoot, reportTo: from, service: spec.service, commit: headCommit(project.root) })
     const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id), service: spec.service, provider: spec.provider }
     if (flags['dry-run'] == true) {
       console.log(`(dry-run) ${executor.command(launch, project.root)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)

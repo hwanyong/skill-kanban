@@ -19,7 +19,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 
 ## 메인 세션이 하지 않는 것
 
-1. **프로젝트 파일을 고치지 않는다.** `kanban/` · `.uhd-kanban/` 밖의 파일에 Edit · Write · NotebookEdit 를 쓰지 않고, Bash 로 파일을 쓰는 명령(`sed -i` · `>` · `git commit` · 패키지 설치 · 코드 생성기)을 실행하지 않는다.
+1. **프로젝트 파일을 고치지 않는다.** `kanban/` · `.uhd-kanban/` 밖의 파일에 Edit · Write · NotebookEdit 를 쓰지 않고, Bash 로 파일을 쓰는 명령(`sed -i` · `>` · `git commit` · 패키지 설치 · 코드 생성기)을 실행하지 않는다. 카드 세션의 커밋을 합치는 `uk merge` 는 이 규칙 밖이다. 카드 세션은 worktree 에 격리되어 `git -C <공유 checkout>` 이 거절되므로 스스로 합치지 못한다.
 2. **작업을 위한 빌드 · 실행 · 시험을 돌리지 않는다.** 그것은 카드 세션의 일이다.
 3. **Agent 도구 · Workflow 로 작업을 맡기지 않는다.** 서브에이전트에 맡긴 작업은 보드에 남지 않아 `uk board` · `uk recover` · 코멘트로 추적할 수 없다.
 
@@ -36,6 +36,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 | 카드 실행 · 이어 가기 | `uk run` · `uk recover` · `uk board` |
 | 카드 세션과 주고받기 | `uk inbox` · `uk comment`, 명령이 낸 SendMessage 줄 |
 | 결과 검토 | `[result]` 코멘트 · 카드 세션이 바꾼 파일의 `git diff` 읽기 |
+| 카드 세션의 커밋 합치기 | `uk merge k<id>`(검토를 마친 Claude Code 카드. fast-forward 만 한다) |
 | 사용자에게 보고 | 채팅 답변 |
 | 카드 세션의 질문을 모아 사용자에게 고르게 하기 | 아래 「결정 모으기」 |
 
@@ -121,7 +122,8 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 
 | 그때 | 하는 일 |
 |---|---|
-| task · bug 가 `in-review` 에 왔고 끝난 판정을 만족한다 | `uk move k<id> done` |
+| task · bug 가 `in-review` 에 왔고 끝난 판정을 만족한다 | Claude Code 카드면 `uk merge k<id>` 로 그 worktree 브랜치를 합친 뒤 `uk move k<id> done`. 합칠 브랜치가 없는 카드(코드를 바꾸지 않은 카드 · 실행기 카드)는 `uk move k<id> done` 만 한다 |
+| `uk merge` 가 「fast-forward 로 합칠 수 없다」로 끝났다 | 그 카드에 `--kind answer` 로 그 worktree 에서 `git rebase <브랜치>` 를 하고 다시 커밋하라고 남기고 `uk recover --force k<id>` 로 이어 가게 한다. 카드가 `in-review` 로 돌아오면 다시 합친다 |
 | decision 이 `decided` 에 왔다 | 그 결정을 반영할 task 카드를 만들고 `--depends` 에 decision 카드를 넣는다. `decided` 는 `dependencies.resolved` 에 있어 바로 띄울 수 있다 |
 | decision 을 반영한 카드가 모두 `done` 이다 | `uk move k<decision id> implemented` |
 | decision 에 반영할 코드가 없다 | `uk move k<decision id> done` |

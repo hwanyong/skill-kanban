@@ -252,6 +252,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk inbox` | Lists unanswered comments addressed to a session. With `--turn` an executor runs it between turns to receive new comments |
 | `uk main` | Prints the main session that card sessions report to, or registers one with `--set`. `--peer-bridge` registers a peer-bridge peer as the main |
 | `uk run` | Starts a card as a `claude --bg` session. A `service:` tagged card is started by its executor |
+| `uk merge` | Fast-forwards the current branch to the worktree branch of a reviewed Claude Code card session |
 | `uk recover` | Resumes stopped card sessions with the executor that started the card (`claude --bg --resume` for Claude Code cards) |
 | `uk guard` | Decides whether a session may edit a file (used by the hook) |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |
@@ -531,7 +532,7 @@ Put an object of name → string value in `run.env` of `.uhd-kanban/config.json`
 
 ### Can card sessions run on a local LLM or another gateway?
 
-Put the path of the Claude Code settings file the main session was started with in `run.settings` of `.uhd-kanban/config.json` (every card on the board) or in `models.<profile>.settings` of `.uhd-kanban/profiles.v2.json` (cards with that `model:` tag), for example `"settings": "~/.claude/profiles/strata.json"`. `uk run` and `uk recover` read that file, lay `run.env` over its `env`, and pass the result with `claude --settings`. If the main session's shell has a gateway variable such as `ANTHROPIC_BASE_URL` and no settings the card session reads has a gateway, `uk run` does not start the session and exits with code 1. Started that way, Claude Code would end the session with "No LLM gateway".
+Put the path of the Claude Code settings file the main session was started with in `run.settings` of `.uhd-kanban/config.json` (every card on the board) or in `models.<profile>.settings` of `.uhd-kanban/profiles.v2.json` (cards with that `model:` tag), for example `"settings": "~/.claude/profiles/strata.json"`. `uk run` and `uk recover` read that file, lay `run.env` over its `env`, and pass the result with `claude --settings`. That JSON always has `worktree.baseRef`, `head` by default, so the card session's worktree starts from the local HEAD rather than the remote default branch. If the main session's shell has a gateway variable such as `ANTHROPIC_BASE_URL` and no settings the card session reads has a gateway, `uk run` does not start the session and exits with code 1. Started that way, Claude Code would end the session with "No LLM gateway".
 
 ### Can I edit cards by hand?
 

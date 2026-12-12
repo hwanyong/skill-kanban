@@ -22,6 +22,7 @@ const COMMANDS = {
   comment: 'comment.mjs',
   inbox: 'inbox.mjs',
   main: 'main.mjs',
+  merge: 'merge.mjs',
   run: 'run.mjs',
   recover: 'recover.mjs',
   board: 'board.mjs',
