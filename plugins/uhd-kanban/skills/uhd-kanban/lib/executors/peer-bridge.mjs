@@ -11,4 +11,7 @@ const serviceArgs = ({ resume, service, provider }) => (resume ? [] : ['--servic
 // pbridge 는 서비스 세션 id(serviceSessionId)가 없는 세션의 --resume 을 종료 코드 2 로 거절한다(5.6절). 서비스가 세션을 만들기 전에 끝난 세션이다(예: gemini 인증 실패).
 const resumeProblem = (session, list) => (session.serviceSessionId == null ? t('executors.noServiceSession', { sessionId: session.sessionId, service: session.service, list }) : null)
 
-export const peerBridge = contractExecutor({ name: 'peer-bridge', bin: 'pbridge', launch: ['card', 'launch'], stop: ['card', 'stop'], serviceArgs, resumeProblem })
+// peer-bridge 의 실행 파일. lib/bridge.mjs 가 peer-bridge 피어인 메인 세션에 보낼 때도 쓴다.
+export const PBRIDGE = 'pbridge'
+
+export const peerBridge = contractExecutor({ name: 'peer-bridge', bin: PBRIDGE, launch: ['card', 'launch'], stop: ['card', 'stop'], serviceArgs, resumeProblem })

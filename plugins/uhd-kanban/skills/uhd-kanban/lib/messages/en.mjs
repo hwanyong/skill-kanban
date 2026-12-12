@@ -105,6 +105,9 @@ export default {
   'executors.badCaller': ({ sessionId, executor, executors }) => `The environment variables UK_SESSION_ID and UK_EXECUTOR are not those of an executor card session (UK_SESSION_ID is a UUID, UK_EXECUTOR is one of ${executors.join(', ')}): UK_SESSION_ID=${JSON.stringify(sessionId)} UK_EXECUTOR=${JSON.stringify(executor)}`,
   'executors.unknownRecorded': ({ id, value, executors }) => `session_executor ${value} of k${id} is an executor uhd-kanban does not know (known: ${executors.join(', ')})`,
   'executors.launchFailed': ({ command, status, output }) => `${command} did not start a session (exit code ${status}):\n${output}`,
+  'bridge.noBin': ({ bin }) => `The ${bin} executable is not on PATH`,
+  'bridge.exit': ({ status }) => `exit code ${status}`,
+  'bridge.peersFailed': ({ status, stderr }) => `pbridge peers --all --json did not print the peer list (exit code ${status}): ${stderr}`,
   'executors.noBin': ({ executor, bin }) => `${bin}, the executable of the executor ${executor}, is not on PATH`,
   'executors.cardsFailed': ({ command, status, stderr }) => `${command} ended with exit code ${status}: ${stderr}`,
   'executors.cardsJson': ({ command, message }) => `The stdout of ${command} is not JSON: ${message}`,
@@ -188,7 +191,7 @@ This task is uhd-kanban card k${id}. The card file is ${glob} and the project ro
 - Read comments addressed to this session with \`${cli} inbox ${session}\`.`,
   // delivery in prompt.start. A Claude Code card session sends the SendMessage lines a command prints; an executor card session (service: tag) gets no SendMessage line (comment.mjs).
   'prompt.deliverySendMessage': " The board monitor mod sends the SendMessage lines the command prints as soon as the command ends, and lists the lines it sent after the command's result. Do not send a line it reports as sent again. Send with the SendMessage tool only a line it reports as not sent, or every line when no such report follows.",
-  'prompt.deliveryTurn': ' In this session the comment command prints no SendMessage line. Do not send the main session a separate message; the main session reads the comments on the board. Comments the main session leaves for this card arrive as the next input when a turn ends.',
+  'prompt.deliveryTurn': ' In this session the comment command prints no SendMessage line. The comment command notifies the main session (through its board monitor mod or pbridge send), so do not send it a separate message with pbridge send or any other command; the main session reads the comments on the board. Comments the main session leaves for this card arrive as the next input when a turn ends.',
   'prompt.resume': ({ cli, session, glob, finish }) => `This session was interrupted and reopened by uhd-kanban recover.
 Read the last [progress] comment and the comments after it from \`${cli} inbox ${session} --all\` and the ## Comments section of the card file ${glob}, and continue from there. If the card already has a [result], the comments after it are what to fix. When you finish, leave [result] again as the first prompt says.${finish}`,
   // Display names of comment kinds. Card files record the id; these names appear only next to it in output (kindText in i18n.mjs).
@@ -213,6 +216,9 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'comment.agentsFailed': ({ message }) => `Could not read claude agents --json, so recipient names were not checked: ${message}`,
   'comment.usage': 'Usage: comment <k id> --kind <kind> --to <name> (--text | --text-file)',
   'comment.noFrom': 'The name of this session was not found in claude agents --json. Give --from',
+  'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} left comment ${ref}. This notice does not carry the comment text. Read it with ${inbox}`,
+  'comment.peerSent': ({ name }) => `Main ${name} is a peer-bridge peer, so it was notified with pbridge send`,
+  'comment.peerNotSent': ({ name, reason }) => `Main ${name} is a peer-bridge peer, but pbridge send could not notify it (${reason}). The comment is on the card`,
   'comment.executorRecipient': ({ name }) => `${name} is an executor card session, so no SendMessage is sent. When a turn of that session ends, the executor passes this comment with uk inbox ${name} --turn`,
   'comment.noExecutorCard': ({ sessionId }) => `No card on the board has session UK_SESSION_ID (${sessionId}), so the name of this session is unknown. Give --from`,
   'comment.badNames': ({ names }) => `Names cannot contain spaces, commas, = or [ ]: ${names.join(', ')}`,
@@ -232,6 +238,11 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'main.show': ({ name, session, at }) => `Main session ${name} · session ${session} · registered ${at}`,
   'main.noName': 'The name of this session was not found in claude agents --json. Give it as main --set <name>',
   'main.badName': ({ name }) => `${name} cannot be registered as the main session. Card session names (k<id>), main, user, and names with spaces, commas, = or [ ] are not allowed`,
+  'main.showPeer': ({ name, at }) => `Main ${name} (peer-bridge peer) · registered ${at}`,
+  'main.peerNoName': '--peer-bridge goes with --set <peer-bridge handle> (for example main --set custom:shooter-main --peer-bridge)',
+  'main.unknownPeer': ({ name }) => `pbridge peers --all --json has no open peer ${name}`,
+  'main.setPeer': ({ name, previous }) => `Registered peer-bridge peer ${name} as the main${previous ? ` (was ${previous})` : ''}. uk comment notifies it with pbridge send of comments addressed to main`,
+  'main.badBridge': ({ path, value, bridge }) => `The bridge of ${path} accepts only ${bridge}: ${value}`,
   'main.unknown': ({ name }) => `claude agents --json has no session named ${name}`,
   'main.duplicate': ({ name, count: n }) => `claude agents --json has ${count(n, 'session')} named ${name}. SendMessage addresses sessions by name, so it cannot pick the recipient. Rename one of them and run this again`,
   'main.set': ({ name, previous }) => `Registered ${name} as the main session${previous ? ` (was ${previous})` : ''}. SendMessage lines addressed to main now come out as to=${name}`,
@@ -266,6 +277,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'check.children': ({ root, children }) => `Directories right below this board (${root}) have other boards: ${children.join(' · ')}. uk called below those directories does not use this board`,
   'check.problems': ({ problems }) => `${count(problems.length, 'rule violation')}:${list(problems)}`,
   'check.executorOutboxNoMain': ({ id, name }) => `.uhd-kanban/outbox/${id}.jsonl holds messages from executor card session ${name} that were not sent, and no main session is registered to take them. Run uhd-kanban main --set in the main session and its board monitor mod takes and sends them. To read and delete them: uhd-kanban outbox --session ${id}`,
+  'check.executorOutboxPeer': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl holds messages from executor card session ${name} that were not sent, and main ${main} is a peer-bridge peer, so nothing takes this file. uk comment notifies main of comments addressed to it with pbridge send, so these are for other recipients or were written before 0.28.0. The comments are on the cards. To read and delete them: uhd-kanban outbox --session ${id}`,
   'check.executorOutboxMainGone': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl holds messages from executor card session ${name} that were not sent, and main session ${main}, which takes them, is not in claude agents --json. Start the main session again or run uhd-kanban main --set in another session. To read and delete them: uhd-kanban outbox --session ${id}`,
   'check.outboxOrphan': ({ id }) => `.uhd-kanban/outbox/${id}.jsonl holds messages that were not sent, and session ${id} is not in claude agents --json. To read and delete them: uhd-kanban outbox --session ${id}`,
   'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} is ${status} but has ${runStatus} cards: ${ids.join(', ')}. If it is under way: uhd-kanban move k${id} ${running}`,
@@ -340,7 +352,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   comment <k id> --kind <kind> --to <name>[,<name>] [--from <name>] (--text <text> | --text-file <path>)
   inbox [<name>] [--all] [--kind a,b] [--json]
   inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Prints comments not yet given to the UK_SESSION_ID session. Exit code 4 when the card has left the run.status column and there is nothing to print
-  main [--set [<name>]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). Without a name, this session
+  main [--set [<name>] [--peer-bridge]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). With --peer-bridge the main is a peer-bridge peer and the name is its handle. Without a name, this session
   run <k id> [--dry-run] [--force]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited)
   recover [<k id>…] [--dry-run] [--force]   resumes stalled card sessions with claude --bg --resume. --force also resumes finished sessions
   board [--json]        prints card counts per column and the session state of cards in the run.status column

@@ -8,6 +8,8 @@
 // 그 세션의 이름은 보드에서 session 이 UK_SESSION_ID 인 카드의 이름(k<id>)이다(lib/sessions.mjs 의 executorSessionName). 메시지는 outbox 에 적고, 그 세션에는 mod 가 없으므로 메인 세션의 mod 가 uk outbox --executors 로 꺼내 보낸다.
 // 받는 이름이 실행기 카드 세션(session_executor 가 있는 카드의 k<id>)이면 SendMessage 줄 대신 `#` 로 시작하는 안내 줄을 낸다. 그 세션은 claude agents 목록에 없어
 // SendMessage 를 받지 못하고, 코멘트는 그 세션의 턴이 끝날 때 실행기가 실행하는 uk inbox k<id> --turn 으로 받는다.
+// 메인이 peer-bridge 피어(lib/main.mjs 의 bridgedMain)이면 main 앞 메시지는 SendMessage 줄 · outbox 에 넣지 않고, 코멘트를 쓴 뒤(보드 lock 을 놓은 뒤) pbridge send 로 알린다(lib/bridge.mjs).
+// 그 피어에는 보드 모니터 mod 가 없기 때문이다. 알림에는 코멘트 번호와 읽을 명령만 적는다. 보내지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
 // 훅은 Bash 결과에 `SendMessage to=` 로 시작하는 줄이 있을 때만 outbox 를 꺼낸다. 이 줄의 앞머리를 바꾸면 hooks/register.tsx 의 SEND_LINE 도 바꾼다.
 // uhd-kanban comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
 
@@ -18,7 +20,8 @@ import { findCard, updateCard } from '../cards.mjs'
 import { now } from '../time.mjs'
 import { USER, appendComment, isName, textProblems } from '../comments.mjs'
 import { editBoard } from '../edit.mjs'
-import { recipientsOf, resolveName, roleName } from '../main.mjs'
+import { bridgedMain, recipientsOf, resolveName, roleName } from '../main.mjs'
+import { inboxCommand, sendToPeer } from '../bridge.mjs'
 import { ProjectError } from '../errors.mjs'
 import { appendOutbox, commentRef, isSessionId } from '../outbox.mjs'
 import { assertKind, loadProject } from '../project.mjs'
@@ -70,7 +73,7 @@ export const run = async ({ positional, flags }) => {
   if (badNames.length > 0) throw new UsageError(t('comment.badNames', { names: badNames }))
   const problems = textProblems(text)
   if (problems.length > 0) throw new ProjectError(t('comment.badText', { problems }))
-  return editBoard(async ({ project, board }) => {
+  const notice = await editBoard(async ({ project, board }) => {
     const from = named ?? executorSessionName(board, caller.sessionId)
     if (from == null) throw new UsageError(t('comment.noExecutorCard', { sessionId: caller.sessionId }))
     const kind = assertKind(project, flags.kind)
@@ -84,7 +87,12 @@ export const run = async ({ positional, flags }) => {
     const summary = `${ref} ${text.split('\n')[0]}`
     const executorNames = to.filter((name) => isExecutorCard(board, name))
     if (caller.executor == null) executorNames.forEach((name) => console.log(`# ${t('comment.executorRecipient', { name })}`))
-    const messages = to.filter((name) => name != USER && !executorNames.includes(name)).map((name) => {
+    const peer = bridgedMain(project)
+    // 받는 이름이 peer-bridge 피어인 메인이면 SendMessage 줄 · outbox 에 넣지 않는다. 그 피어는 Claude Code 세션이 아니다.
+    const peerNames = peer == null ? [] : to.filter((name) => resolveName(project, name) == peer.name)
+    // 그 피어가 쓴 코멘트(from 이 main 이거나 그 handle)는 그 피어에 다시 알리지 않는다.
+    const notifyPeer = peerNames.length > 0 && resolveName(project, from) != peer.name
+    const messages = to.filter((name) => name != USER && !executorNames.includes(name) && !peerNames.includes(name)).map((name) => {
       const target = resolveName(project, name)
       // 실행기 카드 세션은 claude agents 목록을 읽지 않으므로 받는 이름을 대조하지 않는다.
       const note = target == null ? ` # ${t('comment.noteNoMain')}` : caller.executor != null ? '' : sessions == null ? ` # ${t('comment.noteNoSessions')}` : known.has(target) ? '' : ` # ${t('comment.noteUnknown')}`
@@ -97,6 +105,11 @@ export const run = async ({ positional, flags }) => {
     })
     const sessionId = outboxSessionId(caller, sessions)
     if (sessionId != null) appendOutbox(project, sessionId, messages.filter((message) => message.to != null))
-    return 0
+    return notifyPeer ? { name: peer.name, message: t('comment.peerNotice', { from, ref, inbox: inboxCommand(project.root) }) } : null
   })
+  if (notice == null) return 0
+  const reason = sendToPeer(notice.name, notice.message)
+  if (reason == null) console.log(`# ${t('comment.peerSent', { name: notice.name })}`)
+  else console.error(t('comment.peerNotSent', { name: notice.name, reason }))
+  return 0
 }

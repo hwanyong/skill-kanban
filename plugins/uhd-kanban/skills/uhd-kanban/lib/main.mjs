@@ -2,6 +2,8 @@
 // 카드 프롬프트 · 코멘트 머리 줄에는 main 을 적고, uk comment 가 SendMessage 줄을 낼 때만 실제 이름으로 바꾼다.
 // 그래서 메인 세션을 새 세션으로 바꿔도(uk main --set) 이미 돌고 있는 카드 세션의 보고가 새 세션 앞으로 나온다.
 // main.json: { "name": <세션 이름>, "session": <session id>, "set_at": <ISO 8601 UTC> }
+// 메인이 peer-bridge 피어(Claude Code 세션이 아닌 claude-peer serve 등)이면 { "name": <peer-bridge handle>, "bridge": "peer-bridge", "set_at" } 이다(uk main --set --peer-bridge).
+// 그런 메인에는 보드 모니터 mod 가 없으므로 uk comment 가 main 앞 코멘트를 pbridge send 로 알린다(lib/bridge.mjs).
 
 import { existsSync, writeFileSync } from 'node:fs'
 import { callerSessionId } from './agents.mjs'
@@ -16,6 +18,9 @@ import { currentSessionName, isCardSessionName } from './sessions.mjs'
 
 const MAIN = 'main'
 
+// main.json 의 bridge 값. 메인이 peer-bridge 피어라는 표시다.
+export const PEER_BRIDGE = 'peer-bridge'
+
 // 메인 세션으로 등록할 수 있는 이름인가. 카드 세션 · 역할 이름 · user 는 등록하지 않는다.
 export const isMainName = (name) => isName(name ?? '') && !isCardSessionName(name) && name != MAIN && name != USER
 
@@ -25,11 +30,19 @@ export const readMain = (project) => {
   if (!existsSync(path)) return null
   const entry = readJson(path)
   if (!isMainName(entry?.name)) throw new ProjectError(t('main.badFile', { path }))
+  if (entry.bridge !== undefined && entry.bridge != PEER_BRIDGE) throw new ProjectError(t('main.badBridge', { path, value: JSON.stringify(entry.bridge), bridge: PEER_BRIDGE }))
   return entry
 }
 
-export const writeMain = (project, { name, session }) => {
-  writeFileSync(mainFile(project.root), `${JSON.stringify({ name, session, set_at: now() }, null, 2)}\n`)
+// 메인이 peer-bridge 피어이면 main.json 의 값, 아니면(등록 안 함 · Claude Code 세션) null.
+export const bridgedMain = (project) => {
+  const entry = readMain(project)
+  return entry?.bridge == PEER_BRIDGE ? entry : null
+}
+
+// session 은 Claude Code 메인 세션의 id, bridge 는 peer-bridge 피어인 메인의 표시다. 둘 중 하나만 준다.
+export const writeMain = (project, { name, session, bridge }) => {
+  writeFileSync(mainFile(project.root), `${JSON.stringify({ name, session, bridge, set_at: now() }, null, 2)}\n`)
 }
 
 // 받는 이름을 SendMessage 가 받는 세션 이름으로 바꾼다. main 인데 등록하지 않았으면 null.

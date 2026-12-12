@@ -103,6 +103,9 @@ export default {
   'executors.badCaller': ({ sessionId, executor, executors }) => `환경 변수 UK_SESSION_ID · UK_EXECUTOR 가 실행기 카드 세션의 값이 아니다(UK_SESSION_ID 는 UUID, UK_EXECUTOR 는 ${executors.join(' · ')} 중 하나): UK_SESSION_ID=${JSON.stringify(sessionId)} UK_EXECUTOR=${JSON.stringify(executor)}`,
   'executors.unknownRecorded': ({ id, value, executors }) => `k${id} 의 session_executor ${value} 는 uhd-kanban 이 모르는 실행기다(있는 것: ${executors.join(' · ')})`,
   'executors.launchFailed': ({ command, status, output }) => `${command} 가 세션을 띄우지 못했다(종료 코드 ${status}):\n${output}`,
+  'bridge.noBin': ({ bin }) => `${bin} 실행 파일이 PATH 에 없다`,
+  'bridge.exit': ({ status }) => `종료 코드 ${status}`,
+  'bridge.peersFailed': ({ status, stderr }) => `pbridge peers --all --json 이 피어 목록을 내지 못했다(종료 코드 ${status}): ${stderr}`,
   'executors.noBin': ({ executor, bin }) => `실행기 ${executor} 의 실행 파일(${bin})이 PATH 에 없다`,
   'executors.cardsFailed': ({ command, status, stderr }) => `${command} 가 종료 코드 ${status} 로 끝났다: ${stderr}`,
   'executors.cardsJson': ({ command, message }) => `${command} 의 stdout 이 JSON 이 아니다: ${message}`,
@@ -186,7 +189,7 @@ export default {
 - \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.`,
   // prompt.start 의 delivery. Claude Code 카드 세션은 명령이 낸 SendMessage 줄을 보내고, 실행기 카드 세션(service: 태그)은 SendMessage 줄을 받지 않는다(comment.mjs).
   'prompt.deliverySendMessage': ' 명령이 낸 SendMessage 줄은 보드 모니터 mod 가 그 명령이 끝난 자리에서 보내고 명령 결과 뒤에 보낸 줄을 알린다. 보냈다고 알린 줄은 다시 보내지 않는다. 알림이 없거나 보내지 못했다고 알린 줄만 SendMessage 도구로 보낸다.',
-  'prompt.deliveryTurn': ' 이 세션의 comment 명령은 SendMessage 줄을 내지 않는다. 메인 세션에 따로 메시지를 보내지 않는다. 메인 세션은 보드의 코멘트를 읽는다. 메인 세션이 이 카드 앞으로 남긴 코멘트는 턴이 끝나면 다음 입력으로 온다.',
+  'prompt.deliveryTurn': ' 이 세션의 comment 명령은 SendMessage 줄을 내지 않는다. 메인 세션에는 comment 명령이 알리므로(메인 세션의 보드 모니터 mod 또는 pbridge send) pbridge send 같은 명령으로 따로 보내지 않는다. 메인 세션은 보드의 코멘트를 읽는다. 메인 세션이 이 카드 앞으로 남긴 코멘트는 턴이 끝나면 다음 입력으로 온다.',
   'prompt.resume': ({ cli, session, glob, finish }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
 \`${cli} inbox ${session} --all\` 과 카드 파일 ${glob} 의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${finish}`,
   // 코멘트 kind 의 표시 이름. 카드 파일에는 id 를 쓰고 사람에게 보일 때만 이 이름을 함께 적는다(i18n.mjs 의 kindText).
@@ -211,6 +214,9 @@ export default {
   'comment.agentsFailed': ({ message }) => `claude agents --json 을 읽지 못해 받는 이름을 대조하지 않았다: ${message}`,
   'comment.usage': 'comment <k id> --kind <kind> --to <이름> (--text | --text-file) 형식이다',
   'comment.noFrom': '이 세션의 이름을 claude agents --json 에서 찾지 못했다. --from 을 준다',
+  'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} 이 코멘트 ${ref} 를 남겼다. 이 알림에는 코멘트 글을 넣지 않는다. 코멘트 글은 ${inbox} 로 읽는다`,
+  'comment.peerSent': ({ name }) => `메인 ${name} 은 peer-bridge 피어라 pbridge send 로 알렸다`,
+  'comment.peerNotSent': ({ name, reason }) => `메인 ${name} 은 peer-bridge 피어인데 pbridge send 로 알리지 못했다(${reason}). 코멘트는 카드에 있다`,
   'comment.executorRecipient': ({ name }) => `${name} 은 실행기 카드 세션이라 SendMessage 를 보내지 않는다. 그 세션의 턴이 끝날 때 실행기가 uk inbox ${name} --turn 으로 이 코멘트를 넘긴다`,
   'comment.noExecutorCard': ({ sessionId }) => `session 이 UK_SESSION_ID(${sessionId})인 카드가 보드에 없어 이 세션의 이름을 정하지 못했다. --from 을 준다`,
   'comment.badNames': ({ names }) => `이름에 공백 · 쉼표 · = · [ ] 을 쓸 수 없다: ${names.join(', ')}`,
@@ -230,6 +236,11 @@ export default {
   'main.show': ({ name, session, at }) => `메인 세션 ${name} · session ${session} · 등록 ${at}`,
   'main.noName': '이 세션의 이름을 claude agents --json 에서 찾지 못했다. main --set <이름> 으로 준다',
   'main.badName': ({ name }) => `${name} 은 메인 세션으로 등록할 수 없다. 카드 세션 이름(k<id>) · main · user 와 공백 · 쉼표 · = · [ ] 이 든 이름은 쓸 수 없다`,
+  'main.showPeer': ({ name, at }) => `메인 ${name}(peer-bridge 피어) · 등록 ${at}`,
+  'main.peerNoName': '--peer-bridge 는 --set <peer-bridge handle> 과 함께 준다(예: main --set custom:shooter-main --peer-bridge)',
+  'main.unknownPeer': ({ name }) => `pbridge peers --all --json 에 닫히지 않은 피어 ${name} 이 없다`,
+  'main.setPeer': ({ name, previous }) => `메인을 peer-bridge 피어 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 받는 이름이 main 인 코멘트는 uk comment 가 pbridge send 로 알린다`,
+  'main.badBridge': ({ path, value, bridge }) => `${path} 의 bridge 는 ${bridge} 만 받는다: ${value}`,
   'main.unknown': ({ name }) => `claude agents --json 에 이름이 ${name} 인 세션이 없다`,
   'main.duplicate': ({ name, count }) => `claude agents --json 에 이름이 ${name} 인 세션이 ${count}개다. SendMessage 는 이름으로 보내므로 받는 쪽을 고르지 못한다. 한 세션의 이름을 바꾼 뒤 다시 실행한다`,
   'main.set': ({ name, previous }) => `메인 세션을 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 받는 이름이 main 인 SendMessage 줄은 이제 to=${name} 으로 나온다`,
@@ -264,6 +275,7 @@ export default {
   'check.children': ({ root, children }) => `이 보드(${root}) 바로 아래 디렉터리에 다른 보드가 있다: ${children.join(' · ')}. 그 디렉터리 아래에서 부른 uk 는 이 보드를 쓰지 않는다`,
   'check.problems': ({ problems }) => `규칙 위반 ${problems.length}건:${list(problems)}`,
   'check.executorOutboxNoMain': ({ id, name }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 메인 세션이 등록되지 않아 꺼낼 세션이 없다. 메인 세션에서 uhd-kanban main --set 을 실행하면 그 세션의 보드 모니터 mod 가 꺼내 보낸다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
+  'check.executorOutboxPeer': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 메인 ${main} 은 peer-bridge 피어라 이 파일을 꺼내는 쪽이 없다. main 앞 코멘트는 uk comment 가 pbridge send 로 알리므로 이것은 그 밖의 받는 이름 앞이거나 0.28.0 전에 적힌 것이다. 코멘트는 카드에 있다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
   'check.executorOutboxMainGone': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 그것을 꺼낼 메인 세션 ${main} 이 claude agents --json 목록에 없다. 메인 세션을 다시 띄우거나 다른 세션에서 uhd-kanban main --set 을 실행한다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
   'check.outboxOrphan': ({ id }) => `.uhd-kanban/outbox/${id}.jsonl 에 보내지 못한 메시지가 남았는데 세션 ${id} 가 claude agents --json 목록에 없다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
   'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} 는 ${status} 인데 ${runStatus} 소속 카드가 있다: ${ids.join(', ')}. 진행 중이면 uhd-kanban move k${id} ${running}`,
@@ -338,7 +350,7 @@ export default {
   comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
   inbox [<이름>] [--all] [--kind a,b] [--json]
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. UK_SESSION_ID 세션에 넘기지 않은 코멘트를 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
-  main [--set [<이름>]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. 이름이 없으면 이 세션
+  main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
   run <k id> [--dry-run] [--force]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지
   recover [<k id>…] [--dry-run] [--force]   세션이 멈춘 카드를 claude --bg --resume 으로 이어 간다. --force 는 끝난 세션도
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다

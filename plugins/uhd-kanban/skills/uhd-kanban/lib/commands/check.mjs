@@ -10,7 +10,7 @@ import { readAgents } from '../agents.mjs'
 import { viewBoard } from '../edit.mjs'
 import { t } from '../i18n.mjs'
 import { milestoneDrift } from '../lanes.mjs'
-import { readMain } from '../main.mjs'
+import { PEER_BRIDGE, readMain } from '../main.mjs'
 import { listOutboxSessions } from '../outbox.mjs'
 import { loadProject, milestoneStatuses } from '../project.mjs'
 import { overlappingBoards } from '../root.mjs'
@@ -34,6 +34,8 @@ const outboxProblems = (project, board, ids, live) => {
     const name = executors.get(id)
     if (name == null) return live.includes(id) ? [] : [t('check.outboxOrphan', { id })]
     if (main == null) return [t('check.executorOutboxNoMain', { id, name })]
+    // peer-bridge 피어인 메인에는 mod 가 없어 이 파일을 꺼내는 쪽이 없다. main 앞 코멘트는 uk comment 가 pbridge send 로 알리므로 남은 것은 그 밖의 것이다.
+    if (main.bridge == PEER_BRIDGE) return [t('check.executorOutboxPeer', { id, name, main: main.name })]
     return live.includes(main.session) ? [] : [t('check.executorOutboxMainGone', { id, name, main: main.name })]
   })
 }
