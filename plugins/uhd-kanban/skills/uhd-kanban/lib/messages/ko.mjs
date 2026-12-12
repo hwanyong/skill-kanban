@@ -141,6 +141,7 @@ export default {
   'card.historyOrder': ({ at }) => `status_history 의 ${at} 가 앞 항목보다 이르다`,
   'card.historyLast': ({ last, status }) => `status_history 의 마지막 항목 ${last} 가 지금 열 ${status} 와 다르다. uhd-kanban move 를 거치지 않고 파일을 옮겼다`,
   'card.unknownKind': ({ n, kind, kinds }) => `c${n} 의 kind ${kind} 가 config.json 의 comments.kinds 에 없다(허용: ${kinds.join(', ')})`,
+  'card.session': ({ value }) => `session 은 session id(UUID)다: ${value}`,
   'card.sessionRecord': 'session_executor · session_service 는 session 이 있는 카드에 둘 다 적거나 둘 다 적지 않는다',
   'card.sessionExecutor': ({ value, executors }) => `session_executor 는 ${executors.join(' · ')} 중 하나다: ${value}`,
   'card.sessionService': ({ value, executor, services }) => `session_service ${value} 는 실행기 ${executor} 가 맡는 서비스가 아니다(맡는 것: ${services.join(' · ')})`,

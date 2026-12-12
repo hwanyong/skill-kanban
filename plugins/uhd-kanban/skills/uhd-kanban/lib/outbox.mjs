@@ -2,7 +2,8 @@
 // 실행기 카드 세션의 것은 메인 세션의 mod 가 주기마다 꺼낸다(uk outbox --executors).
 // 파일은 .uhd-kanban/outbox/<session id>.jsonl 이고 줄마다 { to, text, line } 하나다.
 // to 는 받는 이름이다. Claude Code 카드 세션의 것은 SendMessage 가 받는 실제 이름이고, 실행기 카드 세션의 것은 코멘트의 받는 이름이라 main 이 그대로 남는다(lib/commands/comment.mjs).
-// text 는 보낼 글, line 은 uk comment 가 만든 `SendMessage to=… message=…` 줄이다(실행기 카드 세션이 부르면 stdout 에 내지 않는다).
+// text 는 보낼 글(`k<id> c<n> [<kind>] <코멘트 첫 줄>`)이다. Claude Code 카드 세션의 것에는 uk comment 가 stdout 에 낸 `SendMessage to=… message=…` 줄 line 이 있고,
+// 실행기 카드 세션의 것에는 line 대신 코멘트를 가리키는 ref(`k<id> c<n> [<kind>]`)가 있다.
 // 쓰기와 꺼내기는 모두 보드 lock 안에서 한다. 꺼내는 쪽이 읽는 사이에 다른 comment 가 줄을 더하면 그 줄을 잃기 때문이다.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -13,6 +14,15 @@ import { OUTBOX_NAME } from './root.mjs'
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const isSessionId = (id) => SESSION_ID.test(id ?? '')
+
+// 실행기 카드 세션의 항목이 가리키는 코멘트(ref). uk comment 가 commentRef 로 적고, uk outbox --executors 가 validRef 로 다시 검사한다.
+// outbox 파일은 프로젝트 안에 있어 실행기 세션이 uk comment 를 거치지 않고 직접 쓸 수 있기 때문이다. ref 는 메인 세션의 prompt 에 들어가므로 이 형식만 낸다.
+const REF = /^k\d+ c\d+ \[([^\]]+)\]$/
+
+export const commentRef = (id, n, kind) => `k${id} c${n} [${kind}]`
+
+// 반환: 형식이 맞고 kind 가 kinds(config.json 의 comments.kinds)에 있으면 그 값, 아니면 null. 0.27.0 이 ref 없이 적은 항목도 null 이다.
+export const validRef = (value, kinds) => (typeof value == 'string' && kinds.includes(REF.exec(value)?.[1]) ? value : null)
 
 const outboxDir = (project) => join(project.settingsPath, OUTBOX_NAME)
 const outboxFile = (project, sessionId) => join(outboxDir(project), `${sessionId}.jsonl`)

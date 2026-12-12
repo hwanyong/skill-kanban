@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { callerSessionId, sessionById } from './agents.mjs'
 import { sessionExecutor } from './executors/index.mjs'
+import { isSessionId } from './outbox.mjs'
 import { UNLIMITED, maxParallel } from './project.mjs'
 
 // 이 프로세스를 띄운 세션의 이름. sessions 는 CALLER_EXECUTOR(lib/executors/index.mjs)의 목록이다. CLAUDE_CODE_SESSION_ID 가 없거나 목록에 없으면 null.
@@ -23,9 +24,11 @@ export const executorSessionName = (board, sessionId) => {
 }
 
 // 보드의 실행기 카드 세션. 카드를 실행기로 띄웠으면 frontmatter 에 session_executor 가 있다(lib/assign.mjs 의 assignCard).
-// 반환: [{ sessionId, name }]. 카드 차례이고, session 이 없는 카드는 뺀다. 아카이브한 카드는 보지 않는다.
+// 반환: [{ sessionId, name }]. 카드 차례이고, session 이 session id(UUID)가 아닌 카드는 뺀다. 아카이브한 카드는 보지 않는다.
+// session 으로 outbox 파일 경로를 만들기 때문이다(lib/outbox.mjs). 이 검사가 없던 0.27.0 에서 session 이 `../../victim` 인 카드가 있으면
+// uk outbox --executors 가 outbox 밖의 victim.jsonl 을 읽어 내고 지웠다(2026-12-11 시험 보드 실측). 그런 카드는 uk check 가 card.session 으로 알린다.
 export const executorCardSessions = (board) => board.cards
-  .filter((card) => card.data.session_executor != null && card.data.session != null)
+  .filter((card) => card.data.session_executor != null && isSessionId(card.data.session))
   .map((card) => ({ sessionId: card.data.session, name: sessionName(card.id) }))
 
 // run · recover 가 띄운 카드 세션의 이름인가. guard 가 카드 세션을 메인 세션과 가른다.

@@ -143,6 +143,7 @@ export default {
   'card.historyOrder': ({ at }) => `${at} in status_history is earlier than the entry before it`,
   'card.historyLast': ({ last, status }) => `The last status_history entry ${last} differs from the current column ${status}. The file was moved without uhd-kanban move`,
   'card.unknownKind': ({ n, kind, kinds }) => `kind ${kind} of c${n} is not in comments.kinds of config.json (allowed: ${kinds.join(', ')})`,
+  'card.session': ({ value }) => `session must be a session id (UUID): ${value}`,
   'card.sessionRecord': 'session_executor and session_service go together on a card with session: both or neither',
   'card.sessionExecutor': ({ value, executors }) => `session_executor must be one of ${executors.join(', ')}: ${value}`,
   'card.sessionService': ({ value, executor, services }) => `session_service ${value} is not a service of the executor ${executor} (its services: ${services.join(', ')})`,
