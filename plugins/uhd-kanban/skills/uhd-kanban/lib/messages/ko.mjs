@@ -188,11 +188,14 @@ export default {
 - 물을 것이 있으면 \`--kind question\`, 끝나면 \`--kind result\` 로 남긴다. 고를 것이 있는 질문은 본문에 무엇을 정해야 하는지 · 선택지 2~4개(각각 결과와 대가) · 권장안과 이유 · 답이 올 때까지 멈추는 일을 적는다. 받는 쪽은 이 코멘트만 읽고 고른다. \`progress\` · \`question\` · \`result\` 는 \`--to\` 가 무엇이든 메인 세션이 받는다(\`user\` 에게 넘기는 것은 메인 세션의 일이다).${delivery}${finish}
 - \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.${worktree}`,
   'prompt.worktree': ({ commit, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. worktree 에 들어간 뒤 파일을 고치기 전에 그 디렉터리에서 Bash 도구로 \`git merge-base --is-ancestor ${commit} HEAD\` 하나만 실행한다. 뒤에 \`; echo $?\` 같은 명령을 붙이지 않는다. 붙이면 worktree 격리가 그 명령을 거절한다. 출력 없이 끝나면 그 worktree 에 이 커밋이 있다. 도구 결과가 \`Exit code\` 로 시작하면 없는 것이므로 고치지 말고 \`--kind question\` 으로 알린 뒤 답을 기다린다.\n- 변경은 worktree 의 브랜치에 커밋한다. main 등 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id}\` 로 한다.`,
+  'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. 파일을 고치기 전에 프로젝트 루트 ${root} 에서 \`git worktree add ${dir}-<짧은 이름> -b ${branch}<짧은 이름> ${commit}\` 으로 worktree 를 만들고, 그 안에서만 고치고 커밋한다. \`<짧은 이름>\` 은 영문 소문자 · 숫자 · \`-\` 로 짓고 두 자리에 같은 값을 쓴다. 프로젝트 루트 checkout 의 파일은 고치지 않는다.\n- 만든 worktree 의 경로와 브랜치를 첫 \`[progress]\` 코멘트와 \`[result]\` 코멘트에 적는다. worktree 를 더 만들면 그것도 모두 적는다.\n- push 하지 않고 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id} --worktree <그 worktree 경로>\` 로 한다.`,
   // prompt.start 의 delivery. Claude Code 카드 세션은 명령이 낸 SendMessage 줄을 보내고, 실행기 카드 세션(service: 태그)은 SendMessage 줄을 받지 않는다(comment.mjs).
   'prompt.deliverySendMessage': ' 명령이 낸 SendMessage 줄은 보드 모니터 mod 가 그 명령이 끝난 자리에서 보내고 명령 결과 뒤에 보낸 줄을 알린다. 보냈다고 알린 줄은 다시 보내지 않는다. 알림이 없거나 보내지 못했다고 알린 줄만 SendMessage 도구로 보낸다.',
   'prompt.deliveryTurn': ' 이 세션의 comment 명령은 SendMessage 줄을 내지 않는다. 메인 세션에는 comment 명령이 알리므로(메인 세션의 보드 모니터 mod 또는 pbridge send) pbridge send 같은 명령으로 따로 보내지 않는다. 메인 세션은 보드의 코멘트를 읽는다. 메인 세션이 이 카드 앞으로 남긴 코멘트는 턴이 끝나면 다음 입력으로 온다.',
-  'prompt.resume': ({ cli, session, glob, finish }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
-\`${cli} inbox ${session} --all\` 과 카드 파일 ${glob} 의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${finish}`,
+  'prompt.resume': ({ cli, session, glob, worktree, finish }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
+\`${cli} inbox ${session} --all\` 과 카드 파일 ${glob} 의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${worktree}${finish}`,
+  // prompt.resume 의 worktree. 실행기 카드 세션에만 붙인다(prompt.mjs 의 resumePrompt).
+  'prompt.resumeWorktree': '\n- 고치는 것은 이 카드의 첫 `[progress]` 코멘트에 적은 worktree 안에서만 한다. 프로젝트 루트 checkout 의 파일은 고치지 않는다.',
   // 코멘트 kind 의 표시 이름. 카드 파일에는 id 를 쓰고 사람에게 보일 때만 이 이름을 함께 적는다(i18n.mjs 의 kindText).
   'kind.question': '질문',
   'kind.answer': '답',
@@ -242,12 +245,14 @@ export default {
   'main.unknownPeer': ({ name }) => `pbridge peers --all --json 에 닫히지 않은 피어 ${name} 이 없다`,
   'main.setPeer': ({ name, previous }) => `메인을 peer-bridge 피어 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 받는 이름이 main 인 코멘트는 uk comment 가 pbridge send 로 알린다`,
   'main.badBridge': ({ path, value, bridge }) => `${path} 의 bridge 는 ${bridge} 만 받는다: ${value}`,
-  'merge.usage': '사용법: uhd-kanban merge <k id> [--dry-run]',
+  'merge.usage': '사용법: uhd-kanban merge <k id> [--worktree <path>] [--dry-run]',
   'merge.noSession': ({ id }) => `k${id} 에 session 이 없다. 카드 세션을 띄운 적이 없는 카드다`,
-  'merge.executorCard': ({ id, executor }) => `k${id} 는 실행기 ${executor} 의 카드 세션이다. uk merge 는 Claude Code 카드 세션의 worktree 브랜치만 합친다`,
   'merge.running': ({ id, status }) => `k${id} 가 ${status} 열에 있어 카드 세션이 아직 일하는 카드로 본다. 검토를 마친 뒤 카드를 다른 열로 옮기고 합친다`,
   'merge.noWorktree': ({ id, session }) => `k${id} 의 세션 ${session} 이 일한 디렉터리를 대화 기록에서 찾지 못했거나 그 디렉터리가 없다(worktree 를 지웠다)`,
-  'merge.notWorktree': ({ id, path, root }) => `k${id} 의 세션이 일한 디렉터리 ${path} 는 ${root} 저장소의 linked worktree 가 아니다. 합칠 브랜치가 없다`,
+  'merge.notWorktree': ({ id, path, root }) => `${path} 는 ${root} 저장소의 linked worktree 가 아니다(없는 경로 · 다른 저장소 · 주 worktree). k${id} 에서 합칠 브랜치가 없다`,
+  'merge.otherCard': ({ id, path, branch, prefix }) => `${path} 의 브랜치 ${branch} 가 ${prefix} 로 시작하지 않아 k${id} 의 worktree 로 보지 않는다. 합치지 않았다`,
+  'merge.noCandidate': ({ id, prefix, root }) => `${root} 의 git worktree list 에 브랜치가 ${prefix} 로 시작하고 아직 합치지 않은 worktree 가 없다(prunable 과 지금 브랜치에 이미 있는 것은 뺐다). k${id} 의 [result] 코멘트에 적힌 worktree 경로를 --worktree 로 준다`,
+  'merge.candidates': ({ id, prefix, worktrees }) => `브랜치가 ${prefix} 로 시작하고 아직 합치지 않은 worktree 가 ${worktrees.length}개라 k${id} 에서 합칠 것을 고르지 못한다. k${id} 의 [result] 코멘트를 읽고 하나를 --worktree 로 준다:\n${worktrees.map(({ path, branch }) => `- ${path} (${branch})`).join('\n')}`,
   'merge.detached': ({ path }) => `${path} 의 HEAD 가 브랜치가 아니다(detached HEAD)`,
   'merge.dirty': ({ path, count }) => `${path} 에 커밋하지 않은 변경 ${count}개가 있다(git status --porcelain). 카드 세션이 커밋한 뒤 합친다`,
   'merge.already': ({ id, branch, target }) => `k${id} 의 브랜치 ${branch} 는 이미 ${target} 에 있다. 바꾸지 않았다`,
@@ -366,7 +371,7 @@ export default {
   inbox [<이름>] [--all] [--kind a,b] [--json]
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. UK_SESSION_ID 세션에 넘기지 않은 코멘트를 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
-  merge <k id> [--dry-run]   메인 세션이 검토한 Claude Code 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합치고 카드 commits 에 적는다
+  merge <k id> [--worktree <path>] [--dry-run]   메인 세션이 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합치고 카드 commits 에 적는다. --worktree 는 합칠 worktree(브랜치 worktree-k<id>-…)
   run <k id> [--dry-run] [--force]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지
   recover [<k id>…] [--dry-run] [--force]   세션이 멈춘 카드를 claude --bg --resume 으로 이어 간다. --force 는 끝난 세션도
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다

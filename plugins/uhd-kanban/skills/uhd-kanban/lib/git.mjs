@@ -1,4 +1,4 @@
-// uk 가 git 을 부르는 곳. 카드 파일을 옮길 때 색인 갱신(lib/cards.mjs), 보드 루트 찾기(lib/root.mjs), 카드 시작 커밋(lib/commands/run.mjs), 카드 브랜치 합치기(lib/commands/merge.mjs)가 쓴다.
+// uk 가 git 을 부르는 곳. 카드 파일을 옮길 때 색인 갱신(lib/cards.mjs), 보드 루트 찾기(lib/root.mjs), 카드 시작 커밋(lib/commands/run.mjs · recover.mjs), 카드 브랜치 합치기(lib/commands/merge.mjs)가 쓴다.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -16,3 +16,20 @@ export const headCommit = (cwd) => {
     return null
   }
 }
+
+// porcelain 항목 하나의 필드. `<이름> <값>` 은 값을, 값 없는 이름(`detached` · `bare` · 이유 없는 `locked` · `prunable`)은 빈 문자열을 둔다.
+const fieldsOf = (record) => new Map(record.split('\0').map((field) => {
+  const space = field.indexOf(' ')
+  return space < 0 ? [field, ''] : [field.slice(0, space), field.slice(space + 1)]
+}))
+
+// cwd 저장소의 worktree 목록. 항목은 { path, branch, prunable } 이고 branch 는 `refs/heads/…` 전체 이름, detached 면 null 이다.
+// prunable 은 디렉터리를 지웠지만 git worktree prune 전이라 목록에 남은 worktree 다.
+// -z 는 필드 끝을 NUL 로 바꾸고 항목 끝에 NUL 하나를 더 둔다(2026-12-14 git 2.54.0 실측: `…\0branch refs/heads/main\0\0worktree …`). 경로에 줄바꿈이 있어도 나뉘지 않는다.
+export const worktrees = (cwd) => git(cwd, ['worktree', 'list', '--porcelain', '-z'])
+  .split('\0\0')
+  .filter((record) => record != '')
+  .map((record) => {
+    const fields = fieldsOf(record)
+    return { path: fields.get('worktree'), branch: fields.get('branch') ?? null, prunable: fields.has('prunable') }
+  })

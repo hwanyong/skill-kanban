@@ -20,6 +20,7 @@ import { runSpec, serviceOf } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
 import { maxParallel } from '../project.mjs'
 import { resumePrompt } from '../prompt.mjs'
+import { headCommit } from '../git.mjs'
 import { cardSession, hasRoom, runningCards, sessionName } from '../sessions.mjs'
 import { turnCommand } from '../turns.mjs'
 
@@ -136,7 +137,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         continue
       }
       if (verdict == 'restart') executor.stop(session)
-      const { launched, problem: launchProblem } = await relaunch(project, callers, executor, launch, resumePrompt(project, card, { skillRoot }), cwd)
+      const { launched, problem: launchProblem } = await relaunch(project, callers, executor, launch, resumePrompt(project, card, { skillRoot, commit: headCommit(project.root) }), cwd)
       if (launchProblem) {
         counts.failed += 1
         console.log(t('recover.cannotRun', { id: card.id, problem: launchProblem }))

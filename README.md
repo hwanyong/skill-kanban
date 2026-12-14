@@ -252,7 +252,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk inbox` | Lists unanswered comments addressed to a session. With `--turn` an executor runs it between turns to receive new comments |
 | `uk main` | Prints the main session that card sessions report to, or registers one with `--set`. `--peer-bridge` registers a peer-bridge peer as the main |
 | `uk run` | Starts a card as a `claude --bg` session. A `service:` tagged card is started by its executor |
-| `uk merge` | Fast-forwards the current branch to the worktree branch of a reviewed Claude Code card session |
+| `uk merge` | Fast-forwards the current branch to the worktree branch of a reviewed card session. For an executor card it finds the worktree by its branch `worktree-k<id>-…`, and `--worktree` picks one when there are several |
 | `uk recover` | Resumes stopped card sessions with the executor that started the card (`claude --bg --resume` for Claude Code cards) |
 | `uk guard` | Decides whether a session may edit a file (used by the hook) |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |

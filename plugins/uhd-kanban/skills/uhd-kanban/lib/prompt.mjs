@@ -8,7 +8,7 @@ import { t, translator } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
 import { finishStatus } from './project.mjs'
 import { BOARD_DIR } from './root.mjs'
-import { sessionName } from './sessions.mjs'
+import { sessionName, worktreeBranchPrefix } from './sessions.mjs'
 
 // [result] 를 남긴 뒤 카드를 run.finish 의 열로 옮기라는 줄. 그 type 이 run.finish 에 없으면 옮기지 않고 메인 세션이 옮긴다.
 const finishLine = (project, card, cli) => {
@@ -33,7 +33,20 @@ const cardGlob = (project, card) => join(project.root, BOARD_DIR, '*', `${'[0-9]
 // commit 이 null 이면(git 저장소가 아니거나 커밋이 없음) 줄을 넣지 않는다.
 const worktreeLine = (project, card, commit, cli) => (commit == null ? '' : translator(project.locale)('prompt.worktree', { commit, cli, id: card.id }))
 
-// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않고 시작 커밋 줄도 넣지 않는다.
+// 실행기 카드 세션(service: 태그)에 주는 worktree 줄. 실행기 카드 세션은 프로젝트 루트를 cwd 로 띄우므로(lib/commands/run.mjs 가 launchCard 에 project.root 를 넘긴다)
+// 세션이 worktree 를 만들지 않으면 프로젝트 루트 checkout 의 파일을 고친다. 그래서 만드는 명령 · 경로 · 브랜치 이름을 이 줄이 정한다.
+// 브랜치 접두어(lib/sessions.mjs 의 worktreeBranchPrefix)는 uk merge 가 그 카드의 worktree 를 고르는 기준이다. 경로는 [progress] · [result] 에 적게 해 메인 세션이 --worktree 로 준다.
+// commit 이 null 이면(git 저장소가 아니거나 커밋이 없음) 줄을 넣지 않는다.
+const worktreeAddLine = (project, card, commit, cli) => (commit == null ? '' : translator(project.locale)('prompt.worktreeAdd', {
+  commit,
+  root: project.root,
+  dir: join(project.root, '.claude', 'worktrees', sessionName(card.id)),
+  branch: worktreeBranchPrefix(card.id),
+  cli,
+  id: card.id,
+}))
+
+// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않고, 시작 커밋 줄 대신 worktree 를 만드는 줄을 넣는다.
 // commit 은 run 을 부를 때 프로젝트 루트의 HEAD(lib/git.mjs 의 headCommit)다.
 export const startPrompt = (project, card, { skillRoot, reportTo, service, commit }) => {
   const main = parseComments(card.body).main.trim()
@@ -50,14 +63,21 @@ export const startPrompt = (project, card, { skillRoot, reportTo, service, commi
     session: sessionName(card.id),
     delivery: text(service == null ? 'prompt.deliverySendMessage' : 'prompt.deliveryTurn'),
     finish: finishLine(project, card, cli),
-    worktree: service == null ? worktreeLine(project, card, commit, cli) : '',
+    worktree: service == null ? worktreeLine(project, card, commit, cli) : worktreeAddLine(project, card, commit, cli),
   })
 }
 
 // 검토에서 돌아온 카드는 [result] 뒤의 코멘트가 고칠 것이다.
-export const resumePrompt = (project, card, { skillRoot }) => translator(project.locale)('prompt.resume', {
-  cli: cliFor(skillRoot),
-  session: sessionName(card.id),
-  glob: cardGlob(project, card),
-  finish: finishLine(project, card, cliFor(skillRoot)),
-})
+// 실행기 카드(session_executor 가 있음)는 프로젝트 루트를 --cwd 로 띄우고 worktree 는 세션이 git worktree add 로 따로 만든다(prompt.worktreeAdd).
+// 그래서 recover 가 다시 띄우는 디렉터리가 그 worktree 가 아닐 수 있으므로, 첫 [progress] 에 적은 worktree 에서 고치라는 줄을 붙인다.
+// commit 은 recover 를 부를 때 프로젝트 루트의 HEAD(lib/git.mjs 의 headCommit)다. null 이면 git 저장소가 아니므로 그 줄을 넣지 않는다.
+export const resumePrompt = (project, card, { skillRoot, commit }) => {
+  const text = translator(project.locale)
+  return text('prompt.resume', {
+    cli: cliFor(skillRoot),
+    session: sessionName(card.id),
+    glob: cardGlob(project, card),
+    worktree: card.data.session_executor != null && commit != null ? text('prompt.resumeWorktree') : '',
+    finish: finishLine(project, card, cliFor(skillRoot)),
+  })
+}
