@@ -16,7 +16,7 @@ import { now } from './time.mjs'
 import { mainFile } from './root.mjs'
 import { currentSessionName, isCardSessionName } from './sessions.mjs'
 
-const MAIN = 'main'
+export const MAIN = 'main'
 
 // main.json 의 bridge 값. 메인이 peer-bridge 피어라는 표시다.
 export const PEER_BRIDGE = 'peer-bridge'

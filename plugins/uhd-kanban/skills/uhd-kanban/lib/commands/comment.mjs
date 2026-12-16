@@ -100,8 +100,8 @@ export const run = async ({ positional, flags }) => {
       if (caller.executor == null) console.log(line)
       // 실행기 카드 세션의 outbox 는 메인 세션의 mod 가 꺼낼 때 보내므로 받는 이름 main 을 실제 이름으로 바꾸지 않는다(lib/commands/outbox.mjs 의 --executors).
       // 그래서 꺼내기 전에 메인 세션을 바꾸거나 처음 등록해도 꺼내는 메인 세션이 받는다. Claude Code 카드 세션의 outbox 는 이 Bash 호출이 끝난 자리에서 이름으로 보낸다.
-      // 실행기 카드 세션의 항목에는 line 대신 ref 를 적는다. 메인 세션의 mod 는 메인 세션 앞 항목을 ref 로만 알리고 코멘트 글은 넣지 않는다(hooks/register.tsx 의 deliverExecutorOutbox).
-      return caller.executor == null ? { to: target, text: summary, line } : { to: name, ref, text: summary }
+      // 실행기 카드 세션의 항목에는 text · line 대신 ref 만 적는다. 메인 세션의 mod 는 코멘트 글을 넣지 않고 uk 가 검사한 값으로만 알린다(hooks/register.tsx 의 deliverExecutorOutbox).
+      return caller.executor == null ? { to: target, text: summary, line } : { to: name, ref }
     })
     const sessionId = outboxSessionId(caller, sessions)
     if (sessionId != null) appendOutbox(project, sessionId, messages.filter((message) => message.to != null))
