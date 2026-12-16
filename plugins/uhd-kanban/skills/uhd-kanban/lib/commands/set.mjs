@@ -10,6 +10,7 @@ import { editBoard } from '../edit.mjs'
 import { activeName, archivedName } from '../filename.mjs'
 import { t } from '../i18n.mjs'
 import { COLLECTION_TYPE } from '../project.mjs'
+import { choiceRecord, tagRoute } from '../profiles.mjs'
 
 // 목록에서 remove 를 빼고 없는 add 를 뒤에 붙인다.
 const edited = (list, add, remove) => [...list.filter((item) => !remove.includes(item)), ...add.filter((item) => !list.includes(item))]
@@ -44,7 +45,10 @@ export const run = async ({ positional, flags }) => {
         const value = edited(card.data[key] ?? [], list.add, list.remove)
         return [key, value.length == 0 && key == 'collection' ? undefined : value]
       }))
-    const changes = { title: title ?? card.data.title, priority: priority ?? card.data.priority, tags, ...refs }
+    // route 태그(service:@<route>)를 빼면 그 route 로 고른 후보의 기록(session_model · session_effort)도 지운다. route 카드가 아닌 카드의 그 기록은 보드 위반이고
+    // (lib/profiles.mjs 의 choiceRecordProblems) 그 키를 지우는 명령이 따로 없어, 남기면 보드의 쓰는 명령이 모두 막힌다. 다른 route 로 바꾸면 기록을 둔다.
+    const choice = tagRoute(tags) == null ? choiceRecord(null) : {}
+    const changes = { title: title ?? card.data.title, priority: priority ?? card.data.priority, tags, ...refs, ...choice }
     assertTags(project, { ...card.data, ...changes }, card.body)
     const name = card.kind == 'active' ? activeName({ order: card.order, id, title: changes.title }, card.width) : archivedName({ date: card.date, id, title: changes.title })
     const target = join(dirname(card.path), name)

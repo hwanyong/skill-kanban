@@ -6,6 +6,14 @@ import { t } from './i18n.mjs'
 
 export const SERVICE_TAG = 'service:'
 
+// service: 태그 값이 이 글자로 시작하면 서비스가 아니라 프로필 표 routes 의 route 이름이다(`service:@<route>`, lib/profiles.mjs 의 routeOf).
+// route 카드는 uk run 이 그 route 의 후보 가운데 그 시점에 일을 받을 수 있는 첫 후보로 띄운다(lib/routes.mjs).
+export const ROUTE_MARK = '@'
+
+// route 후보(프로필 표 routes 의 항목)가 받는 서비스 → 그 서비스의 `pbridge doctor --runtime` 값. service 가 없는 후보는 Claude Code 이고 runtime 은 cc 다(lib/routes.mjs).
+// claude-peer 는 doctor 에 runtime 이 없어 받지 않는다(peer-bridge docs/03-interface-spec.md 의 `pbridge doctor`).
+export const DOCTOR_RUNTIMES = { agy: 'agy', codex: 'codex' }
+
 // 서비스 이름 → 실행기 이름(lib/executors/ 의 모듈이 export 하는 name).
 // peer-bridge 가 띄우는 runtime 은 2026-12-11 에 cc · agy · codex · gemini 네 가지로 줄었다(paseo 공식 지원 철회, peer-bridge 조율 세션이 알림).
 // 2026-12-14 peer-bridge 가 de10906 에서 Gemini CLI(gemini) 지원을 빼서 cc · agy · codex 세 가지가 됐고, uhd-kanban 도 0.31.0 에서 뺐다. cc 는 Claude Code 라 여기 없다.

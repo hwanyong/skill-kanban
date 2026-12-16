@@ -9,7 +9,7 @@ import { ARCHIVE_MONTH, parseName, titleSlug } from './filename.mjs'
 import { parseHistory } from './history.mjs'
 import { commentProblems, parseComments } from './comments.mjs'
 import { t } from './i18n.mjs'
-import { tagProblems } from './profiles.mjs'
+import { choiceRecordProblems, tagProblems } from './profiles.mjs'
 import { isSessionId } from './outbox.mjs'
 import { sessionRecordProblems } from './services.mjs'
 import { BOARD_DIR } from './root.mjs'
@@ -52,7 +52,8 @@ const checkData = (project, data, card, column, problems) => {
   if (data.session != null && !isSessionId(data.session)) add(t('card.session', { value: JSON.stringify(data.session) }))
   sessionRecordProblems(data).forEach(add)
   commentProblems(card.body, project.config.comments.kinds).forEach(add)
-  if (data.tags == null || isTagList(data.tags)) tagProblems(data, parseComments(card.body).main, project).forEach(add)
+  // session_model · session_effort(route 카드의 고른 후보)는 route 태그가 있는지로 판정하므로 태그 검사와 같은 조건에서 본다.
+  if (data.tags == null || isTagList(data.tags)) [...tagProblems(data, parseComments(card.body).main, project), ...choiceRecordProblems(data)].forEach(add)
 }
 
 const readCard = (project, path, relPath, name, column, problems) => {

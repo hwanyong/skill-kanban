@@ -42,7 +42,7 @@ Nothing is installed besides the plugin: no Docker, no server, no database, no n
 | Feature | What it does |
 |---|---|
 | Plain files | One card is one `.md` file. The column is the directory name and the order is the number prefix of the file name, so `ls`, `git diff` and any editor show the board. No Docker, no server, no database, no account, no npm packages: the commands import only Node.js built-in modules (`node:fs`, `node:child_process` and others). |
-| Other services | Cards tagged `service:agy`, `service:codex` or `service:claude-peer` run on a service other than Claude Code. An executor (peer-bridge's `pbridge` or `claude-peer`) starts them, and uk judges them from the session state the executor prints. |
+| Other services | Cards tagged `service:agy`, `service:codex` or `service:claude-peer` run on a service other than Claude Code. An executor (peer-bridge's `pbridge` or `claude-peer`) starts them, and uk judges them from the session state the executor prints. A `service:@<route>` card starts with the first candidate listed in the profile table that `pbridge doctor` judges able to take work. |
 | Delegation | The main session does not write code. Each card runs in its own `claude --bg` session that receives only the card body as its prompt, so the main session's context does not fill with implementation details. |
 | Edit guard | A hook asks the user before the main session edits a project file with Edit, Write or NotebookEdit. The question appears in every permission mode, including `bypassPermissions`. |
 | Dependencies and a parallel limit | `depends_on` keeps a card from starting before the cards it waits for are finished. `run.max_parallel` (default 3) caps the number of card sessions that run at once. |
@@ -231,6 +231,26 @@ A card with a `service:<service>` tag is started by `uk run` on a service other 
 
 On 2026-12-11 a codex card was started for real with peer-bridge `2f1f697`. The session did the work in the card body, left `progress` and `result` comments, and moved the card to `in-review`, after which the executor ended the session. On that day agy (usage limit) was checked only up to ending in failure. The agreement between the executors and uk (session entries, states, transcripts, between-turns exit codes, env) is in [`docs/executor-contract.md`](docs/executor-contract.md).
 
+### Choosing among listed candidates at launch: routes
+
+List service and model candidates in order under `routes` in `profiles.v2.json` and tag a card `service:@<route name>`. When `uk run` starts the card it asks `pbridge doctor` for each candidate whether that CLI can take work now, and starts the first one that can. Only format 2 boards take routes.
+
+```json
+"routes": {
+  "fast": [
+    { "service": "agy", "model": "flash", "effort": "high" },
+    { "service": "codex", "model": "local" },
+    { "model": "standard" }
+  ]
+}
+```
+
+- **Candidates.** `service` is `agy` or `codex`; without it the candidate is Claude Code. `claude-peer` is not accepted because `pbridge doctor` has no runtime for it. `model` is required and is a uk profile name in the table of the candidate (`models` for a Claude Code candidate, `services.<service>.models` for a service candidate). `effort` is optional and, when present, is checked against the same table as an `effort:` tag. A route name uses the same characters as a profile name (lowercase letters, digits, `-`) and its candidate list is not empty. Violations make `uk check` and every command that reads the board exit with code 1.
+- **Tags.** A route card takes no `model:`, `effort:` or `ultracode` tag; the chosen candidate sets those values. A tag naming a route that is not in the profile table is a violation.
+- **Choosing.** A doctor result of `ok` chooses the candidate. `warn` (some agy model groups are blocked) chooses it only when its model is in an unblocked group. `blocked`, `missing` and `error` skip it. When no candidate is chosen, `uk run` prints one line per candidate with the reason and exits with code 1. When doctor itself fails (`pbridge` not on `PATH`, an exit code other than 0 or 1, output in a format this version does not read), `uk run` exits with code 1 without trying the next candidate. `uk run --dry-run` also runs doctor for each candidate and prints the chosen and skipped candidates and the launch command.
+- **Record.** The uk profile and effort of the chosen candidate are written to the card's `session_model` and `session_effort`, and the `[assign]` comment lists the skipped candidates with their reasons. `uk recover` does not choose again; it resumes with that record.
+- The `profiles.v2.json` template for new boards has no `routes`; add it on the boards that use it. The doctor arguments, the verdict rules and the limits (codex profiles, the settings precedence of `claude --bg` sessions) are in section 8 of [`docs/executor-contract.md`](docs/executor-contract.md).
+
 ## Commands
 
 In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`. You usually do not type these commands; Claude runs them through the skills. Cards are referred to as `k457` or `457`.
@@ -250,7 +270,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk message-log` | Writes one message from stdin to `.uhd-kanban/message-log/`. The board monitor mod's `session.send` hook calls it |
 | `uk inbox` | Lists unanswered comments addressed to a session. With `--turn` an executor runs it between turns to receive new comments |
 | `uk main` | Prints the main session that card sessions report to, or registers one with `--set`. `--peer-bridge` registers a peer-bridge peer as the main |
-| `uk run` | Starts a card as a `claude --bg` session. A `service:` tagged card is started by its executor |
+| `uk run` | Starts a card as a `claude --bg` session. A `service:` tagged card is started by its executor. A route card (`service:@<route>`) is started with the candidate it chooses |
 | `uk merge` | Fast-forwards the current branch to the worktree branch of a reviewed card session. For an executor card it finds the worktree by its branch `worktree-k<id>-…`, and `--worktree` picks one when there are several |
 | `uk recover` | Resumes stopped card sessions with the executor that started the card (`claude --bg --resume` for Claude Code cards) |
 | `uk guard` | Decides whether a session may edit a file (used by the hook) |
@@ -496,6 +516,7 @@ The design and verification notes are in [`docs/session-flow-view.md`](docs/sess
 - Claude Code 2.1.312 or later (the hooks module API was checked against this version)
 - Node.js 21 or later on `PATH` (`Object.groupBy`)
 - Only to start `service:` tagged cards: the executor. For agy and codex, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`; 0.11.0 or later for a board whose codex profiles set `profile`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (claude-peer 0.2.1 or later; 0.2.1 is the first version on npm with the `card` command)
+- Only to start route cards (`service:@<route>`): `pbridge` of peer-bridge 0.11.0 or later on `PATH` (the release whose `pbridge doctor` prints `schema_version` 1). The requirement for service cards stays as in the line above
 - Only when a peer-bridge peer is registered as the main (`uk main --set <handle> --peer-bridge`): `pbridge` on the `PATH` of the card sessions and the main session (checked with peer-bridge 0.9.0)
 - Nothing else to install: no Docker, no database, no npm packages. `git` is used only when the project is a git repository (cards tracked by git move with `git mv`).
 - Developed on macOS. Other platforms have not been verified.

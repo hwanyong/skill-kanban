@@ -39,7 +39,7 @@
 | 기능 | 하는 일 |
 |---|---|
 | 일반 파일 | 카드 하나가 `.md` 파일 하나다. 열은 디렉터리 이름이, 열 안의 순서는 파일 이름 앞의 순서 번호가 갖는다. 그래서 `ls` · `git diff` · 아무 편집기로나 보드를 읽는다. Docker · 서버 · 데이터베이스 · 계정 · npm 패키지가 없다. 명령은 Node.js 내장 모듈(`node:fs` · `node:child_process` 등)만 import 한다. |
-| 다른 서비스 | `service:agy` · `service:codex` · `service:claude-peer` 태그를 단 카드는 Claude Code 가 아닌 서비스로 돈다. 실행기(peer-bridge 의 `pbridge` · `claude-peer`)가 띄우고, uk 는 실행기가 낸 세션 상태로 판정한다. |
+| 다른 서비스 | `service:agy` · `service:codex` · `service:claude-peer` 태그를 단 카드는 Claude Code 가 아닌 서비스로 돈다. 실행기(peer-bridge 의 `pbridge` · `claude-peer`)가 띄우고, uk 는 실행기가 낸 세션 상태로 판정한다. `service:@<route>` 카드는 프로필 표에 적어 둔 후보 가운데 `pbridge doctor` 가 일을 받을 수 있다고 판정한 첫 후보로 띄운다. |
 | 위임 | 메인 세션은 코드를 고치지 않는다. 카드마다 `claude --bg` 세션이 따로 돌고 그 세션은 카드 본문만 프롬프트로 받으므로, 메인 세션의 문맥에 구현 과정이 쌓이지 않는다. |
 | 편집 확인 | 메인 세션이 Edit · Write · NotebookEdit 로 프로젝트 파일을 고치려 하면 훅이 사용자에게 확인 창을 띄운다. `bypassPermissions` 를 포함한 모든 권한 모드에서 뜬다. |
 | 의존성 · 동시 실행 상한 | `depends_on` 에 적은 카드가 끝나기 전에는 카드를 시작하지 않는다. `run.max_parallel`(기본 3)이 동시에 도는 카드 세션 수를 제한한다. |
@@ -228,6 +228,26 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 2026-12-11 에 peer-bridge `2f1f697` 로 codex 카드를 실제로 띄워 확인했다. 세션이 본문의 일을 하고 `progress` · `result` 코멘트를 남긴 뒤 카드를 `in-review` 로 옮기자 실행기가 세션을 끝냈다. 그날 agy 는 사용 한도로 실패하는 것까지만 확인했다. 실행기와 uk 사이의 약속(세션 항목 · state · 대화 기록 · between-turns 종료 코드 · env)은 [`docs/executor-contract.md`](docs/executor-contract.md) 에 있다.
 
+### 후보를 적어 두고 띄울 때 고르기: routes
+
+`profiles.v2.json` 의 `routes` 에 서비스 · 모델 후보를 차례대로 적고 카드에 `service:@<route 이름>` 태그를 달면, `uk run` 이 띄울 때 후보마다 `pbridge doctor` 로 그 CLI 가 지금 일을 받을 수 있는지 보고 첫 후보로 띄운다. 형식 2 보드에서만 쓴다.
+
+```json
+"routes": {
+  "fast": [
+    { "service": "agy", "model": "flash", "effort": "high" },
+    { "service": "codex", "model": "local" },
+    { "model": "standard" }
+  ]
+}
+```
+
+- **후보.** `service` 는 `agy` · `codex` 이고, 없으면 Claude Code 후보다. `claude-peer` 는 `pbridge doctor` 에 runtime 이 없어 받지 않는다. `model` 은 필수이고 그 후보 표의 uk 프로필 이름이다(Claude Code 후보는 `models`, 서비스 후보는 `services.<서비스>.models`). `effort` 는 없어도 되고, 있으면 `effort:` 태그와 같은 표로 검사한다. route 이름은 프로필 이름과 같은 글자(영소문자 · 숫자 · `-`)이고 후보 목록은 비지 않는다. 어긋나면 `uk check` 와 보드를 읽는 명령이 종료 코드 1 로 알린다.
+- **태그.** route 카드에는 `model:` · `effort:` · `ultracode` 태그를 달지 않는다. 고른 후보가 그 값을 정한다. 프로필 표에 없는 route 를 가리키는 태그도 위반이다.
+- **고르기.** doctor 결과가 `ok` 면 고르고, `warn`(agy 의 model group 일부가 막힘)이면 그 후보의 모델이 막히지 않은 group 에 있을 때만 고르고, `blocked` · `missing` · `error` 면 넘어간다. 고를 후보가 없으면 `uk run` 은 후보마다 이유 한 줄을 내고 종료 코드 1 로 끝난다. doctor 자체가 실패하면(`pbridge` 가 `PATH` 에 없음 · 종료 코드가 0 · 1 이 아님 · 판이 맞지 않는 출력) 다음 후보로 넘어가지 않고 종료 코드 1 로 끝난다. `uk run --dry-run` 도 후보마다 doctor 를 실행해 고른 후보 · 넘어간 후보와 띄우기 명령을 낸다.
+- **기록.** 고른 후보의 uk 프로필 · effort 를 카드의 `session_model` · `session_effort` 에 적고, `[assign]` 코멘트에 넘어간 후보와 이유를 함께 적는다. `uk recover` 는 다시 고르지 않고 그 기록으로 이어 간다.
+- 새 보드의 `profiles.v2.json` 템플릿에는 `routes` 가 없다. 쓰는 보드에서 더한다. doctor 에 넘기는 인자 · 판정 규칙 · 한계(codex 프로필, `claude --bg` 세션의 settings 우선순위)는 [`docs/executor-contract.md`](docs/executor-contract.md) 8절에 있다.
+
 ## 명령
 
 스킬 문서에서 `uk` 는 `node <스킬 폴더>/bin/uhd-kanban.mjs` 를 줄여 적은 것이다. 대개 사용자가 직접 입력하지 않고 Claude 가 스킬에 따라 실행한다. 카드는 `k457` 또는 `457` 로 가리킨다.
@@ -247,7 +267,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
 | `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--turn` 은 실행기가 턴 사이에 실행해 새 코멘트를 받는다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다. `--peer-bridge` 는 peer-bridge 피어를 메인으로 등록한다 |
-| `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다 |
+| `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다. route 카드(`service:@<route>`)는 후보를 고른 뒤 그 후보로 띄운다 |
 | `uk merge` | 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합친다. 실행기 카드는 브랜치 `worktree-k<id>-…` 로 worktree 를 찾고, 여럿이면 `--worktree` 로 고른다 |
 | `uk recover` | 멈춘 카드 세션을 그 카드를 띄운 실행기로 이어 간다(Claude Code 카드는 `claude --bg --resume`) |
 | `uk guard` | 그 세션이 그 파일을 고쳐도 되는지 판정한다(훅이 쓴다) |
@@ -493,6 +513,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 - Claude Code 2.1.312 이상(hooks 모듈 API 를 이 판에서 확인했다)
 - `PATH` 에 있는 Node.js 21 이상(`Object.groupBy`)
 - `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`, codex 프로필에 `profile` 을 적은 보드는 0.11.0 이상)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(claude-peer 0.2.1 이상. npm 에 올라간 판 중 `card` 명령이 처음 든 것이 0.2.1 이다)
+- route 카드(`service:@<route>`)를 띄울 때만: `PATH` 에 있는 peer-bridge 0.11.0 이상의 `pbridge`(`pbridge doctor` 가 `schema_version` 1 을 내는 판). 서비스 카드의 요구 판은 위 줄과 같다
 - 메인을 peer-bridge 피어로 등록할 때만(`uk main --set <handle> --peer-bridge`): 카드 세션과 메인 세션이 쓰는 `PATH` 에 있는 `pbridge`(peer-bridge 0.9.0 으로 확인했다)
 - 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드는 `git mv` 로 옮긴다).
 - macOS 에서 개발했다. 다른 플랫폼에서는 확인하지 않았다.

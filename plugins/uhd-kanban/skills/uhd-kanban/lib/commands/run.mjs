@@ -3,6 +3,8 @@
 // 모델 · effort 는 카드의 model: · effort: 태그를 프로필 표(profiles.v2.json, 형식 1 보드는 profiles.json)로 바꾼 값이다. 태그가 없으면 그 서비스의 기본값이다. 세션 이름은 k<id> 다.
 // run.env 와 settings 파일을 넘기는 방법은 실행기의 launchSettings · launch 가 갖는다. Claude Code 는 settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs).
 // [assign] 코멘트에 model · effort 와 함께 그 settings 파일 경로를 적는다.
+// route 카드(service:@<route>)는 lock 밖에서 그 route 의 후보마다 pbridge doctor 를 실행해 첫 후보를 고르고(lib/routes.mjs), lock 안에서 카드의 route 와 후보 목록이
+// 고를 때와 같은지 다시 본 뒤 그 후보로 띄운다. 고른 후보는 카드 frontmatter 의 session_model · session_effort 에, 고른 후보와 넘어간 후보는 [assign] 코멘트에 적는다.
 // uhd-kanban run <k id> [--dry-run] [--force]   --force 는 의존성 검사를 건너뛴다.
 
 import { relative } from 'node:path'
@@ -15,6 +17,7 @@ import { forceNote, startedNote, t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
 import { CALLER_EXECUTOR, executorFor, sessionLists } from '../executors/index.mjs'
 import { runSpec } from '../profiles.mjs'
+import { assertSameRoute, choiceLines, chooseRoute } from '../routes.mjs'
 import { ProjectError } from '../errors.mjs'
 import { UNLIMITED, maxParallel } from '../project.mjs'
 import { startPrompt } from '../prompt.mjs'
@@ -29,10 +32,14 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   if (positional[0] == null) throw new UsageError(t('run.usage'))
   const id = cardId(positional[0])
   const force = flags.force == true
+  const dryRun = flags['dry-run'] == true
+  const chosen = await chooseRoute(id, { dryRun })
+  const routeLines = chosen == null ? [] : choiceLines(chosen)
+  routeLines.forEach((line) => console.log(line))
   return editBoard(async ({ project, board }) => {
     const card = findCard(board, id)
-    const executor = executorFor(card)
-    const spec = runSpec(card, project)
+    const spec = assertSameRoute(project, card, chosen) ?? runSpec(card, project)
+    const executor = executorFor(spec.service)
     const settings = executor.launchSettings(project, spec)
     const status = project.config.run.status
     const blocking = card.status == status ? [] : checkMove(project, board, card, status, { force })
@@ -46,14 +53,14 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const name = sessionName(id)
     const prompt = startPrompt(project, card, { skillRoot, reportTo: from, service: spec.service, commit: headCommit(project.root) })
     const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id), service: spec.service, provider: spec.provider, profile: spec.profile }
-    if (flags['dry-run'] == true) {
+    if (dryRun) {
       console.log(`(dry-run) ${executor.command(launch, project.root)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)
       return 0
     }
     const { shortId, session } = await launchCard(project, callers, executor, launch, prompt, project.root)
     if (!session) throw new ProjectError(t('run.notFound', { shortId, list: executor.cli.list, stop: executor.cli.stop }))
-    const text = translator(project.locale)('run.assigned', { launch: executor.cli.launch, session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}` })
-    const moved = assignCard(project, board, card, status, { executor, service: spec.service, from, text, session, force })
+    const text = translator(project.locale)('run.assigned', { launch: executor.cli.launch, session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}${chosen == null ? '' : ` route=@${chosen.route}: ${routeLines.join('; ')}`}` })
+    const moved = assignCard(project, board, card, status, { executor, service: spec.service, choice: chosen?.candidate ?? null, from, text, session, force })
     const path = moved?.path ?? card.path
     console.log(`k${id} ${shortId} ${session.sessionId} ${relative(project.root, path)}${forceNote(blocking)}${startedNote(moved?.started ?? [])}`)
     return 0

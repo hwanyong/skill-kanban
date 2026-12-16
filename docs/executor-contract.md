@@ -12,7 +12,7 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 ## 1. 연동 원칙
 
 - 세 프로그램은 각자 단독으로 동작한다. 연동은 CLI 의 `--json` 출력과 형식 버전이 있는 데이터 파일로만 한다. 남의 모듈을 import 하지 않고 남의 내부 파일을 직접 읽지 않는다.
-- uk 가 읽는 것은 두 가지뿐이다. ① `<실행 파일> cards --json --all` 의 출력 ② 그 출력 항목의 `transcriptPath` 가 가리키는 JSONL 파일. 상태 파일을 두는 디렉터리(stateDir)는 실행기 내부 사항이고 uk 는 그 위치를 모른다.
+- uk 가 읽는 것은 세 가지뿐이다. ① `<실행 파일> cards --json --all` 의 출력 ② 그 출력 항목의 `transcriptPath` 가 가리키는 JSONL 파일 ③ route 카드를 띄울 때 `pbridge doctor --json` 의 출력(8절). 상태 파일을 두는 디렉터리(stateDir)는 실행기 내부 사항이고 uk 는 그 위치를 모른다.
 - 연동 대상이 없으면 명시적으로 실패한다. 실행 파일이 없거나 출력이 이 계약과 다르면 uk 는 오류로 끝나고, 다른 동작(예: Claude Code 로 띄우기)으로 바꾸지 않는다.
 
 ## 2. 세션 항목
@@ -95,7 +95,7 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 
 ## 5. uk 의 판정
 
-uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor 값) · `session_service`(service 값)를 `session` 과 함께 적는다. 두 키가 없는 카드는 Claude Code 로 띄운 카드다. 지원을 뺀 서비스(`RETIRED_SERVICES`)를 그 서비스를 띄우던 실행기와 함께 적은 기록도 위반으로 보지 않는다. 기록은 지난 실행의 값이고, 새로 띄우는 것은 `service:` 태그 검사가 막는다. 판정할 때 `session_executor` 실행기의 `cards --json --all` 에서 카드의 `session` 과 같은 `sessionId` 의 항목을 찾는다. 띄운 뒤 카드의 `service:` 태그를 바꿔도 판정은 기록된 실행기로 한다. `uk recover` 는 `session_service` 와 지금 `service:` 태그가 다르면 이어 가지 않는다. 이어 가기는 그 세션을 띄운 실행기만 할 수 있기 때문이다.
+uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor 값) · `session_service`(service 값)를 `session` 과 함께 적는다. 두 키가 없는 카드는 Claude Code 로 띄운 카드다. 지원을 뺀 서비스(`RETIRED_SERVICES`)를 그 서비스를 띄우던 실행기와 함께 적은 기록도 위반으로 보지 않는다. 기록은 지난 실행의 값이고, 새로 띄우는 것은 `service:` 태그 검사가 막는다. 판정할 때 `session_executor` 실행기의 `cards --json --all` 에서 카드의 `session` 과 같은 `sessionId` 의 항목을 찾는다. 띄운 뒤 카드의 `service:` 태그를 바꿔도 판정은 기록된 실행기로 한다. `uk recover` 는 `session_service` 와 지금 `service:` 태그가 다르면 이어 가지 않는다. 이어 가기는 그 세션을 띄운 실행기만 할 수 있기 때문이다. route 카드(`service:@<route>`)는 고른 후보의 uk 프로필 · effort 를 `session_model` · `session_effort` 에 함께 적고, `uk recover` 는 다시 고르지 않고 그 기록으로 이어 간다(8절).
 
 | 항목 | uk 의 판정 | run.max_parallel |
 |---|---|---|
@@ -151,3 +151,44 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 - 메인 세션이 등록되지 않았거나 `claude agents --json` 목록에 없으면 그 파일이 남는다. `uk check` 가 그 파일을 알린다(`check.executorOutboxNoMain` · `check.executorOutboxMainGone`). 메인이 peer-bridge 피어일 때 남은 파일은 `check.executorOutboxPeer` 로 알린다.
 - 메인이 Claude Code 세션이 아니라 peer-bridge 피어이면(예: `claude-peer serve` 가 `custom:shooter-main` 으로 메인 역할을 하는 프로젝트) 꺼낼 mod 가 없다. 그런 메인은 `uk main --set <handle> --peer-bridge` 로 등록한다. `pbridge peers --all --json` 에 그 handle 의 닫히지 않은 피어가 있어야 하고, `main.json` 은 `{ name: <handle>, bridge: "peer-bridge", set_at }` 이다(session 이 없다). 그 뒤로 `uk comment` 는 받는 이름이 그 메인(`main` 이나 그 handle)인 코멘트를 SendMessage 줄 · outbox 에 넣지 않고, 코멘트를 쓴 뒤 `pbridge send <handle> <알림> --from cli:uhd-kanban --no-reply` 로 알린다(`lib/bridge.mjs`). 부른 쪽이 실행기 카드 세션이든 Claude Code 세션이든 같다. 알림에는 카드 세션 이름 · 코멘트 번호 · 코멘트 글을 읽는 명령(`cd <보드 루트> && node <uhd-kanban.mjs 전체 경로> inbox main`)만 적고 코멘트 글은 넣지 않는다. 받는 쪽에는 그 알림이 kind `prompt` 인 `<peer-message from="cli:uhd-kanban" …>` 로 갔다(2026-12-11 peer-bridge 0.9.0 임시 broker 의 `pbridge poll` 실측). Claude Code 메인 세션의 `$.prompt.submit` 과 같은 이유로 실행기 세션이 쓴 글을 그 자리에 넣지 않는다. 이름 없이 `inbox` 를 부르면 Claude Code 세션이 아닌 쪽은 `claude agents --json` 에서 이름을 찾지 못해 종료 코드 2 로 끝났으므로 명령에 `main` 을 적는다. 그 피어가 쓴 코멘트(`--from` 이 `main` 이나 그 handle)는 그 피어에 알리지 않는다.
 - `pbridge send` 가 실패해도(pbridge 가 PATH 에 없음 · 피어가 닫힘 · broker 가 멈춤) 코멘트는 카드에 있으므로 `uk comment` 는 종료 코드 0 이고 stderr 에 이유 한 줄을 낸다. 세 경우의 소요 시간은 0.11 ~ 0.24초였다(같은 날 시험 보드 실측). 다른 받는 이름(예: 다른 카드 세션) 앞 메시지는 그대로 outbox 에 남고 꺼내는 쪽이 없으므로 `uk check` 가 `check.executorOutboxPeer` 로 알린다.
+
+## 8. doctor 입력
+
+카드의 `service:` 태그 값이 `@` 로 시작하면(`service:@<route>`) 그 카드는 route 카드다. `uk run` 은 프로필 표(`profiles.v2.json`)의 `routes.<route>` 후보를 차례대로 보고, 후보마다 `pbridge doctor --json` 을 실행해 지금 일을 받을 수 있는 첫 후보로 띄운다(`plugins/uhd-kanban/skills/uhd-kanban/lib/routes.mjs`). doctor 의 인자와 출력 형식의 원본은 peer-bridge docs/03-interface-spec.md 의 `pbridge doctor` 다.
+
+route 카드를 띄우려면 peer-bridge 0.11.0 이상이 필요하다. `schema_version` 과 `--settings` · `--cwd` 를 넣은 커밋 55fa554 는 0.10.0 출시 커밋 604dc7c 뒤 · 0.11.0 출시 커밋 e007853 앞에 있고, 0.10.0 의 `src/runtime/doctor.mjs` 에는 `schema_version` 이 없다(2026-12-16 peer-bridge 저장소의 `git grep` 으로 확인). 서비스 카드(`service:agy` 등) 자체의 요구 판은 바뀌지 않는다.
+
+| 후보 | `uk run` 이 실행하는 명령 |
+|---|---|
+| Claude Code(`service` 없음) | `pbridge doctor --json --runtime cc --settings <합친 settings 파일> --cwd <보드 루트>` |
+| `agy` | `pbridge doctor --json --runtime agy` |
+| `codex` | `pbridge doctor --json --runtime codex`. uk 프로필에 `provider` 가 있으면 `--provider <id>` 를 더한다 |
+
+- `--settings` 파일은 그 후보로 띄울 때 `claude --bg --settings` 에 넘길 합친 settings 다(`lib/session-settings.mjs` 의 `sessionSettings`). 실제 run 은 띄울 때 넘길 파일(`~/.claude/uhd-kanban/settings/<SHA-256 앞 16자>.json`)을 써서 그 경로를 넘긴다. `--dry-run` 은 그 파일을 쓰지 않으므로 같은 내용을 권한 0700 임시 디렉터리 안에 0600 으로 써서 넘기고 doctor 가 끝나면 지운다.
+- `--cwd` 는 보드 루트(프로젝트 루트)다. `uk run` 은 모든 카드를 보드 루트에서 띄운다.
+- `claude-peer` 는 doctor 에 runtime 이 없어 route 후보로 받지 않는다(`lib/services.mjs` 의 `DOCTOR_RUNTIMES`).
+
+uk 가 doctor 출력에서 읽는 값은 `schema_version`, `results[0]` 의 `status` · `reason` · `summary`, `status` 가 `warn` 일 때 `details.groups[]` 의 `blocked` · `models` 뿐이다. cc 의 `effective` · `sources` 와 codex 의 `overall_status` · `failing_checks` 는 읽지 않으므로 cc 의 `effective` 가 `null` 이어도 판정은 같다. 2026-12-16 의 codex 결과는 `details.overall_status` 가 `warning` 인데 `status` 가 `ok` 였다. uk 는 결과의 `status` 만 본다.
+
+| doctor 의 결과 | `uk run` |
+|---|---|
+| `status` `ok` | 그 후보를 고른다 |
+| `status` `warn` | 그 후보의 agy 모델 값(`services.agy.models.<uk 프로필>.model`)이 `blocked` 가 `false` 인 group 의 `models` 에 있으면 고른다. 없으면 넘어간다. 막히지 않은 group 의 `models` 가 `null` 이면(`agy models` 실패) 그 모델이 어느 group 인지 확인할 수 없으므로 넘어간다 |
+| `status` `blocked` · `missing` · `error` | 넘어간다. 이유로 `reason` · `summary` 를 적는다 |
+| 모든 후보를 넘어감 | 종료 코드 1. 후보마다 한 줄(후보 위치 · status · 이유)을 낸다 |
+| 실행 파일 없음(ENOENT), 종료 코드가 0 · 1 이 아님, stdout 이 JSON 이 아님 | 종료 코드 1. 다음 후보로 넘어가지 않는다 |
+| `schema_version` 없음 | 종료 코드 1. peer-bridge 0.11.0 이상이 필요하다고 낸다 |
+| `schema_version` 이 1 이 아님, `results[0].status` 가 위 다섯 값이 아님, `warn` 인데 `details.groups` 가 객체 배열이 아님 | 종료 코드 1. 모르는 doctor 형식이라고 낸다 |
+
+- 종료 코드 0 · 1 은 doctor 가 판정을 낸 것이다(1 은 결과에 `blocked` · `missing` · `error` 가 있을 때). 그 밖의 실패를 다음 후보로 넘기지 않는 것은 판이 맞지 않는 것을 감추지 않으려는 것이다.
+- `warn` 판정은 프로필 표의 agy 모델 값을 `models` 의 모델 id 와 글자 그대로 비교한다. 다른 글자로 적은 모델은 막히지 않은 group 에 있어도 넘어간다.
+- 판정 예: uk 가 넘긴 settings 파일을 잃은 경우. 2026-12-16 에 없는 경로를 `--settings` 로 준 `pbridge doctor --json --runtime cc` 는 종료 코드 1 로 `status` `blocked`, `reason` `config`, `summary` `--settings no-such-settings.json: <그 경로> could not be read (not_found); claude exits 1` 을 냈다. uk 는 이 후보를 넘어간다.
+
+**한계.**
+
+- codex 프로필(`profile`, `codex exec -p`)은 doctor 가 받지 않는다. `codex doctor` 가 `-p` 를 거절하기 때문이다(codex-cli 0.177.4, peer-bridge docs/03-interface-spec.md). 그래서 `profile` 이 있는 codex 후보의 `ok` 는 그 프로필 파일의 provider 까지 확인한 것이 아니다. uk 는 uk 프로필의 `provider` 만 `--provider` 로 넘긴다.
+- cc 의 settings 우선순위(다섯 곳 가운데 어느 값이 앞서는가)는 peer-bridge 가 `claude -p` 로만 쟀다. `claude --bg` 로 띄운 세션의 우선순위는 재지 않았다. `--bg` 세션은 부른 셸이 아니라 Claude Code daemon 의 env 를 받으므로, doctor 가 `process_env` 에서 읽은 값은 그 세션에 적용된다는 보장이 없다. uk 는 `effective` 를 읽지 않고 결과의 `status` 만 본다.
+
+**걸린 시간과 lock.** 2026-12-16 이 Mac 에서 doctor 한 번이 cc 0.16 ~ 0.19초, codex 1.16초, agy 2.56초 걸렸다. 같은 날 peer-bridge 0.11.1 로 cc · codex · agy 후보를 차례로 둔 route 의 `uk run --dry-run` 은 앞 두 후보가 `blocked` 일 때 2.51초 걸렸다. 그래서 후보 고르기는 보드 lock(`.uhd-kanban/lock/`) 밖에서 한다. lock 을 쥔 채 고르면 그동안 다른 uk 명령(실행기 카드 세션의 `uk inbox --turn` 포함, 6절)이 lock 을 기다리고, 30초(`lib/lock.mjs` 의 `WAIT_MS`)를 넘으면 그 명령이 실패한다. 고른 뒤 lock 안에서 카드의 route 태그와 그 route 의 후보 목록이 고를 때와 같은지 다시 본다. 고른 후보는 지금 표로 run 값(uk 프로필의 모델 값 · effort · provider · profile)을 다시 만들어 doctor 로 확인한 값과 비교하고, Claude Code 후보는 합친 settings 의 경로(내용 해시라 settings 파일이나 `run.env` 가 바뀌면 달라진다)도 비교한다. 하나라도 다르면 doctor 가 본 것과 다른 것을 띄우게 되므로 띄우지 않고 종료 코드 1(`routes.changed`)로 끝난다(`lib/routes.mjs` 의 `assertSameRoute`).
+
+**기록과 이어 가기.** route 카드는 고른 후보의 uk 프로필을 `session_model` 에, effort 를 `session_effort` 에 적는다. effort 가 없는 후보로 다시 띄우면 `session_effort` 를 지운다. 서비스 후보면 `session_executor` · `session_service` 도 적고, Claude Code 후보면 둘 다 없다. `[assign]` 코멘트에는 고른 후보와 넘어간 후보 · 이유를 적는다. `uk recover` 는 doctor 를 실행하지 않고 이 기록으로 run 값을 만든다. 기록한 uk 프로필 · effort 가 지금 표에 없으면 그 카드 하나를 「이어 갈 수 없다」로 세고 다음 카드로 넘어간다. route 카드인데 `session_model` 이 없으면 route 가 아닌 태그로 띄운 세션이므로 `session_service` 와 태그가 다를 때와 같이 이어 가지 않는다. route 카드가 아닌 카드에 `session_model` · `session_effort` 가 있으면 `uk check` 가 위반으로 알린다. `uk set` 이 route 태그를 뺄 때 두 키를 함께 지우므로 이 위반은 frontmatter 를 직접 고친 카드에서만 생긴다.

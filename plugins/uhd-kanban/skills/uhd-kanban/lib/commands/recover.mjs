@@ -16,8 +16,9 @@ import { editBoard } from '../edit.mjs'
 import { startedNote, t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
 import { CALLER_EXECUTOR, executorFor, sessionLists } from '../executors/index.mjs'
-import { runSpec, serviceOf } from '../profiles.mjs'
+import { candidateProblems, candidateSpec, choiceOf, profilesName, routeOf, runSpec, serviceOf } from '../profiles.mjs'
 import { ProjectError } from '../errors.mjs'
+import { ROUTE_MARK } from '../services.mjs'
 import { maxParallel } from '../project.mjs'
 import { resumePrompt } from '../prompt.mjs'
 import { headCommit } from '../git.mjs'
@@ -38,18 +39,26 @@ const movable = (project, board, card, status) => {
   }
 }
 
-// card 의 실행 인자(profiles.mjs 의 runSpec)와 실행 설정(그 카드 실행기의 launchSettings).
+// card 의 실행 인자(profiles.mjs 의 runSpec · candidateSpec)와 실행 설정(그 카드 실행기의 launchSettings).
 // 프로필이나 settings 가 틀린 카드는 그 카드 하나의 실패로 보고 다음 카드로 넘어가려고 오류 문구를 돌려준다.
 // 세션을 띄운 서비스(session_service, 없으면 Claude Code)와 지금 service: 태그가 다르면 이어 가지 않는다. 이어 가기는 띄운 실행기만 할 수 있다.
 // 같으면 executorFor 의 실행기가 그 세션을 띄운 실행기이고, 그 실행기로 띄우지 못하면 executorFor 가 던진다.
+// route 카드(service:@<route>)는 후보를 다시 고르지 않고 uk run 이 적은 고른 후보(choiceOf: session_service · session_model · session_effort)로 run 값을 만든다.
+// 그 기록이 없으면 route 가 아닌 태그로 띄운 세션이므로 서비스가 바뀐 것과 같이 알린다. 기록한 uk 프로필 · effort 가 지금 표에 없으면 그 카드 하나의 문제다.
+// route 태그를 뺀 카드에는 기록이 없다(uk set 이 지운다). 그 카드는 route 가 아닌 카드와 같이 session_service 와 지금 태그로 본다.
+// 반환의 choice 는 assignCard 에 넘겨 기록을 다시 적는 값이고, route 카드가 아니면 null 이다.
 const specOf = (project, card) => {
   const recorded = card.data.session_service ?? null
-  const current = serviceOf(card)
-  if (recorded != current) return { problem: t('recover.serviceChanged', { recorded, current, id: card.id }) }
+  const route = routeOf(card)
+  const choice = route == null ? null : choiceOf(card)
+  const current = route == null ? serviceOf(card) : `${ROUTE_MARK}${route}`
+  if (route == null ? recorded != current : choice == null) return { problem: t('recover.serviceChanged', { recorded, current, id: card.id }) }
+  const problems = choice == null ? [] : candidateProblems(project.profiles, choice, profilesName(project))
+  if (problems.length > 0) return { problem: t('recover.choiceInvalid', { id: card.id, problems }) }
   try {
-    const executor = executorFor(card)
-    const spec = runSpec(card, project)
-    return { spec, settings: executor.launchSettings(project, spec) }
+    const spec = choice == null ? runSpec(card, project) : candidateSpec(project, choice)
+    const executor = executorFor(spec.service)
+    return { spec, choice, settings: executor.launchSettings(project, spec) }
   } catch (error) {
     if (!(error instanceof ProjectError)) throw error
     return { problem: error.message }
@@ -121,7 +130,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         console.log(t('recover.cannotMove', { id: card.id, status, problem: moveProblem }))
         continue
       }
-      const { spec, settings, problem } = specOf(project, card)
+      const { spec, choice, settings, problem } = specOf(project, card)
       if (problem) {
         counts.failed += 1
         console.log(t('recover.cannotRun', { id: card.id, problem }))
@@ -147,7 +156,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
       counts.resumed += 1
       const { shortId, session: resumed } = launched
       const text = tr('recover.assigned', { why, resume: executor.cli.resume, sessionId, resumed: resumed?.sessionId ?? `${shortId}(${tr('recover.notFound', { list: executor.cli.list })})` })
-      const moved = assignCard(project, current, card, status, { executor, service: spec.service, from, text, session: resumed })
+      const moved = assignCard(project, current, card, status, { executor, service: spec.service, choice, from, text, session: resumed })
       console.log(`k${card.id} ${t('recover.resumed', { why })}: ${shortId} ${resumed?.sessionId ?? ''}${moved ? ` ${card.status} → ${status}: ${relative(project.root, moved.path)}${startedNote(moved.started)}` : ''}`)
     }
     console.log(t(dryRun ? 'recover.summaryDry' : 'recover.summary', { total: targets.length, ...counts }))

@@ -4,7 +4,6 @@ import { callerSessionId, executorName, executorSessionId } from '../agents.mjs'
 import { ProjectError } from '../errors.mjs'
 import { t } from '../i18n.mjs'
 import { isSessionId } from '../outbox.mjs'
-import { serviceOf } from '../profiles.mjs'
 import { EXECUTOR_NAMES, SERVICE_EXECUTORS, serviceTagProblem } from '../services.mjs'
 import * as claudeCode from './claude-code.mjs'
 import { claudePeer } from './claude-peer.mjs'
@@ -27,9 +26,10 @@ export const callerOf = () => {
   return { executor, sessionId }
 }
 
-// 카드를 새로 띄울 실행기. service: 태그가 없으면 Claude Code 이고, 있으면 SERVICE_EXECUTORS 의 실행기다. 모르는 서비스면 명시적으로 실패한다.
-export const executorFor = (card) => {
-  const service = serviceOf(card)
+// 카드를 새로 띄울 실행기. service 는 run 값(lib/profiles.mjs 의 runSpec · candidateSpec)의 service 다.
+// 카드의 service: 태그가 아니라 run 값을 받는 것은 route 카드(service:@<route>)의 서비스가 uk run 이 고른 후보로 정해지기 때문이다.
+// service 가 null 이면 Claude Code 이고, 있으면 SERVICE_EXECUTORS 의 실행기다. 모르는 서비스면 명시적으로 실패한다.
+export const executorFor = (service) => {
   if (service == null) return claudeCode
   const problem = serviceTagProblem(service)
   if (problem != null) throw new ProjectError(problem)

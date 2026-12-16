@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path'
 import { claudeConfigDir } from './agents.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
-import { profilesName } from './profiles.mjs'
+import { isObject, profilesName } from './profiles.mjs'
 import { runEnv } from './project.mjs'
 
 const SETTINGS_FLAG = '--settings'
@@ -46,8 +46,6 @@ const WORKTREE_DEFAULTS = { baseRef: 'head' }
 
 // 합친 settings 를 쓰는 디렉터리(권한 0700). 지우지 않는다: 띄운 세션이 그 파일을 다시 읽을 수 있다.
 const snapshotDir = () => join(claudeConfigDir(), 'uhd-kanban', 'settings')
-
-const isObject = (value) => value != null && typeof value == 'object' && !Array.isArray(value)
 
 // `~/` 로 시작하면 홈 디렉터리 아래, 상대 경로면 프로젝트 루트 아래의 절대 경로.
 export const settingsPath = (root, path) => resolve(root, path.startsWith('~/') ? join(homedir(), path.slice(2)) : path)
@@ -90,7 +88,8 @@ const assertGateway = (shellEnv, envs, project) => {
 }
 
 // 카드 하나의 settings. spec 은 profiles.mjs 의 runSpec 값이고 shellEnv 는 gateway 를 비교할 셸 환경이다.
-// 반환값: source(config · profiles 에 적힌 경로 그대로), args(--settings <합친 파일 경로>), json(그 파일에 쓸 내용).
+// 반환값: source(config · profiles 에 적힌 경로 그대로), path(합친 파일 경로), args(--settings <path>), json(그 파일에 쓸 내용).
+// path 는 route 후보를 고르는 pbridge doctor 에도 넘긴다(lib/routes.mjs).
 // worktree 기본값이 늘 있으므로 args 는 늘 --settings 와 경로다. 파일은 saveSessionSettings 가 쓴다. dry-run 은 쓰지 않는다.
 export const sessionSettings = (project, spec, shellEnv = process.env) => {
   const source = spec.settings ?? project.config.run.settings ?? null
@@ -100,12 +99,11 @@ export const sessionSettings = (project, spec, shellEnv = process.env) => {
   const settings = { ...base, ...(Object.keys(env).length == 0 ? {} : { env }), worktree: { ...WORKTREE_DEFAULTS, ...(base.worktree ?? {}) } }
   const json = JSON.stringify(settings)
   const path = join(snapshotDir(), `${createHash('sha256').update(json).digest('hex').slice(0, 16)}.json`)
-  return { source, args: [SETTINGS_FLAG, path], json }
+  return { source, path, args: [SETTINGS_FLAG, path], json }
 }
 
 // sessionSettings 가 고른 경로에 json 을 쓴다. 임시 파일에 0600 으로 쓰고 rename 하므로 띄우는 세션이 쓰다 만 파일을 읽지 않는다.
-export const saveSessionSettings = ({ args, json }) => {
-  const path = args[1]
+export const saveSessionSettings = ({ path, json }) => {
   mkdirSync(snapshotDir(), { recursive: true, mode: 0o700 })
   chmodSync(snapshotDir(), 0o700)
   const temporary = `${path}.${process.pid}.tmp`
