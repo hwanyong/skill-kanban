@@ -14,7 +14,7 @@ import { hasTriggerLine, bareBodyKeywordLines } from './ultracode.mjs'
 import { ProjectError } from './errors.mjs'
 import { hasServices } from './format.mjs'
 import { ID } from './ids.mjs'
-import { PROVIDER_SERVICES, RETIRED_SERVICES, SERVICE_EXECUTORS, SERVICE_TAG, serviceTagProblem } from './services.mjs'
+import { MODEL_OPTION_SERVICES, RETIRED_SERVICES, SERVICE_EXECUTORS, SERVICE_TAG, serviceTagProblem } from './services.mjs'
 
 const MODEL_TAG = 'model:'
 const EFFORT_TAG = 'effort:'
@@ -29,11 +29,15 @@ const isLevelList = (list) => Array.isArray(list) && list.every((level) => typeo
 // services: 서비스 이름(lib/services.mjs 의 SERVICE_EXECUTORS) → { models: { <프로필>: <그 서비스에 넘길 모델 값> }, effort: [<그 서비스가 받는 effort 값>] }.
 // 프로필 이름은 models 와 같은 규칙이다. 모델 값 · effort 값은 실행기가 바꾸지 않고 서비스에 넘기므로 여기서 맞는 값만 둔다.
 // effort 가 빈 배열이면 그 서비스의 카드는 effort: 태그를 쓰지 못한다.
-// services.<이름>.models.<프로필> 의 값: { model, provider }. model 은 그 서비스에 넘길 모델 값이고, provider 는 PROVIDER_SERVICES 의 서비스만 적는다(없어도 된다).
-// provider id 는 TOML bare key 글자(영문자 · 숫자 · _ · -)다. pbridge 가 그 밖의 id 를 종료 코드 2 로 거절하므로(docs/executor-contract.md 7절) 보드를 읽을 때 먼저 알린다.
-const SERVICE_MODEL_KEYS = ['model', 'provider']
-const PROVIDER_ID = /^[A-Za-z0-9_-]+$/
-const isServiceModel = (value) => isObject(value) && Object.keys(value).every((key) => SERVICE_MODEL_KEYS.includes(key)) && typeof value.model == 'string' && value.model != '' && (value.provider === undefined || (typeof value.provider == 'string' && PROVIDER_ID.test(value.provider)))
+// services.<이름>.models.<uk 프로필> 의 값: { model, provider, profile }. model 은 그 서비스에 넘길 모델 값이다.
+// provider(codex 의 model_provider id)와 profile(codex 프로필 이름, `codex exec -p`)은 MODEL_OPTION_SERVICES 의 서비스만 적고 없어도 된다(MODEL_OPTIONS).
+// 두 값은 TOML bare key 글자(영문자 · 숫자 · _ · -)다. pbridge 가 그 밖의 값을 종료 코드 2 로 거절하므로(docs/executor-contract.md 7절) 보드를 읽을 때 먼저 알린다.
+// profile 의 파일이 있는지는 보지 않는다. run.env 가 CODEX_HOME 을 바꿀 수 있어, 그 env 를 받는 pbridge 가 파일이 없으면 종료 코드 2 로 거절한다.
+const MODEL_OPTIONS = ['provider', 'profile']
+const SERVICE_MODEL_KEYS = ['model', ...MODEL_OPTIONS]
+const CODEX_NAME = /^[A-Za-z0-9_-]+$/
+const isOptionalName = (value) => value === undefined || (typeof value == 'string' && CODEX_NAME.test(value))
+const isServiceModel = (value) => isObject(value) && Object.keys(value).every((key) => SERVICE_MODEL_KEYS.includes(key)) && typeof value.model == 'string' && value.model != '' && MODEL_OPTIONS.every((key) => isOptionalName(value[key]))
 
 // services.<이름> 의 이름 위반. 지원을 뺀 서비스(RETIRED_SERVICES)는 그 항목을 지우라고 알린다. file 은 메시지에 적는 프로필 표 파일이다.
 const serviceNameProblems = (name, file) => {
@@ -50,7 +54,7 @@ const serviceProblems = (services, format, file) => {
   return Object.entries(services).flatMap(([name, table]) => [
     ...serviceNameProblems(name, file),
     ...(isObject(table?.models) && Object.entries(table.models).every(([profile, value]) => ID.test(profile) && isServiceModel(value)) ? [] : [t('profiles.serviceModels', { name })]),
-    ...Object.entries(isObject(table?.models) ? table.models : {}).filter(([, value]) => value?.provider !== undefined && !PROVIDER_SERVICES.includes(name)).map(([profile]) => t('profiles.serviceProvider', { name, profile, services: PROVIDER_SERVICES })),
+    ...(MODEL_OPTION_SERVICES.includes(name) ? [] : Object.entries(isObject(table?.models) ? table.models : {}).flatMap(([profile, value]) => MODEL_OPTIONS.filter((key) => value?.[key] !== undefined).map((key) => t('profiles.serviceOption', { name, profile, key, services: MODEL_OPTION_SERVICES })))),
     ...(isLevelList(table?.effort) ? [] : [t('profiles.serviceEffort', { name })]),
   ])
 }
@@ -82,7 +86,7 @@ const tagValues = (tags, prefix) => (tags ?? []).filter((tag) => tag.startsWith(
 export const serviceOf = (card) => tagValues(card.data.tags, SERVICE_TAG)[0] ?? null
 
 // model: · effort: 태그를 대조할 표. Claude Code 카드는 models · effort.cli 이고, 서비스 카드는 services.<이름> 이다.
-// models 의 값은 그 프로필의 항목(Claude Code 카드는 { cli, agent, ultracode }, 서비스 카드는 { model, provider })이고, where 는 메시지에 적는 표의 위치다.
+// models 의 값은 그 프로필의 항목(Claude Code 카드는 { cli, agent, ultracode }, 서비스 카드는 { model, provider, profile })이고, where 는 메시지에 적는 표의 위치다.
 // 항목이 null 이면 tagProblems 가 모르는 프로필로 본다. cli 가 null 인 프로필(템플릿의 user)은 사람이 하는 카드의 태그라 받고, run 이 띄우지 않는다(runSpec 의 run.profileNoCli).
 // e396a42 에서 값을 cli 로 바꿔 model:user 가 모르는 프로필로 걸렸다(2026-12-11 switch_claude_code_api 보드의 uk check · uk new 가 종료 코드 1).
 const claudeTable = (profiles) => ({ models: profiles.models, effort: profiles.effort.cli, where: { models: 'models', effort: 'effort.cli' } })
@@ -133,8 +137,9 @@ const serviceSpec = (card, project, service) => {
   const entry = profileName == null ? null : table.models[profileName]
   const model = entry?.model ?? null
   const provider = entry?.provider ?? null
-  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''}${provider ? ` provider=${provider}` : ''} effort=${effort ?? t('run.default')}`
-  return { service, ultracode: false, model, provider, effort, label, settings: null }
+  const profile = entry?.profile ?? null
+  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''}${provider ? ` provider=${provider}` : ''}${profile ? ` profile=${profile}` : ''} effort=${effort ?? t('run.default')}`
+  return { service, ultracode: false, model, provider, profile, effort, label, settings: null }
 }
 
 export const runSpec = (card, project) => {
@@ -151,5 +156,5 @@ export const runSpec = (card, project) => {
   const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
   const model = profile?.cli ?? null
   const label = `model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
-  return { service: null, ultracode, model, provider: null, effort, label, settings: profile?.settings ?? null }
+  return { service: null, ultracode, model, provider: null, profile: null, effort, label, settings: profile?.settings ?? null }
 }

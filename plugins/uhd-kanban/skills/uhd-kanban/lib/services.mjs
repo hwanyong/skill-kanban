@@ -25,10 +25,12 @@ export const serviceTagProblem = (service) => {
   return t('tags.serviceRetired', { service, program, version, known })
 }
 
-// 프로필 표의 services.<이름>.models.<프로필> 에 provider 를 적을 수 있는 서비스.
-// codex 는 `codex exec -c model_provider=<id>` 로 provider 를 고르고, 대화를 시작한 provider 와 다른 provider 로 이어 가는 요청을
-// `Cannot change this thread's model provider` 로 거절한다(2026-12-11 peer-bridge 조율 세션이 알림). 그래서 provider 는 모델과 함께 프로필 하나에 묶는다.
-export const PROVIDER_SERVICES = ['codex']
+// 프로필 표의 services.<이름>.models.<uk 프로필> 에 provider · profile 을 적을 수 있는 서비스. 둘 다 pbridge 가 codex 에만 받는다(docs/executor-contract.md 7절).
+// provider: codex 는 `codex exec -c model_provider=<id>` 로 provider 를 고르고, 대화를 시작한 provider 와 다른 provider 로 이어 가는 요청을
+// `Cannot change this thread's model provider` 로 거절한다(2026-12-11 peer-bridge 조율 세션이 알림). 그래서 provider 는 모델과 함께 uk 프로필 하나에 묶는다.
+// profile: codex 프로필(`codex exec -p <이름>`, $CODEX_HOME 의 프로필 파일). claude-switch 가 oMLX provider 표를 `$CODEX_HOME/ccswitch-omlx.config.toml` 프로필 파일에만 써서
+// provider 만으로는 codex 가 그 provider 를 찾지 못했다(2026-12-16 peer-bridge-main 이 알림). pbridge 0.11.0 의 `card launch --profile` 이 받는다.
+export const MODEL_OPTION_SERVICES = ['codex']
 
 // 실행기 이름. UK_EXECUTOR 와 카드 frontmatter 의 session_executor 값이다.
 export const EXECUTOR_NAMES = [...new Set(Object.values(SERVICE_EXECUTORS))]
