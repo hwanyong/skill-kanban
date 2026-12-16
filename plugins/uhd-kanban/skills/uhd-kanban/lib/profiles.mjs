@@ -14,7 +14,7 @@ import { hasTriggerLine, bareBodyKeywordLines } from './ultracode.mjs'
 import { ProjectError } from './errors.mjs'
 import { hasServices } from './format.mjs'
 import { ID } from './ids.mjs'
-import { PROVIDER_SERVICES, SERVICE_EXECUTORS, SERVICE_TAG } from './services.mjs'
+import { PROVIDER_SERVICES, RETIRED_SERVICES, SERVICE_EXECUTORS, SERVICE_TAG, serviceTagProblem } from './services.mjs'
 
 const MODEL_TAG = 'model:'
 const EFFORT_TAG = 'effort:'
@@ -28,27 +28,35 @@ const isLevelList = (list) => Array.isArray(list) && list.every((level) => typeo
 
 // services: 서비스 이름(lib/services.mjs 의 SERVICE_EXECUTORS) → { models: { <프로필>: <그 서비스에 넘길 모델 값> }, effort: [<그 서비스가 받는 effort 값>] }.
 // 프로필 이름은 models 와 같은 규칙이다. 모델 값 · effort 값은 실행기가 바꾸지 않고 서비스에 넘기므로 여기서 맞는 값만 둔다.
-// effort 가 빈 배열이면 그 서비스의 카드는 effort: 태그를 쓰지 못한다(gemini 는 effort 플래그가 없다).
+// effort 가 빈 배열이면 그 서비스의 카드는 effort: 태그를 쓰지 못한다.
 // services.<이름>.models.<프로필> 의 값: { model, provider }. model 은 그 서비스에 넘길 모델 값이고, provider 는 PROVIDER_SERVICES 의 서비스만 적는다(없어도 된다).
 // provider id 는 TOML bare key 글자(영문자 · 숫자 · _ · -)다. pbridge 가 그 밖의 id 를 종료 코드 2 로 거절하므로(docs/executor-contract.md 7절) 보드를 읽을 때 먼저 알린다.
 const SERVICE_MODEL_KEYS = ['model', 'provider']
 const PROVIDER_ID = /^[A-Za-z0-9_-]+$/
 const isServiceModel = (value) => isObject(value) && Object.keys(value).every((key) => SERVICE_MODEL_KEYS.includes(key)) && typeof value.model == 'string' && value.model != '' && (value.provider === undefined || (typeof value.provider == 'string' && PROVIDER_ID.test(value.provider)))
 
-const serviceProblems = (services, format) => {
+// services.<이름> 의 이름 위반. 지원을 뺀 서비스(RETIRED_SERVICES)는 그 항목을 지우라고 알린다. file 은 메시지에 적는 프로필 표 파일이다.
+const serviceNameProblems = (name, file) => {
+  if (Object.hasOwn(SERVICE_EXECUTORS, name)) return []
+  if (!Object.hasOwn(RETIRED_SERVICES, name)) return [t('profiles.serviceName', { name, known: Object.keys(SERVICE_EXECUTORS) })]
+  const { program, version } = RETIRED_SERVICES[name]
+  return [t('profiles.serviceRetired', { name, program, version, file })]
+}
+
+const serviceProblems = (services, format, file) => {
   if (services === undefined) return []
   if (!hasServices(format)) return [t('profiles.servicesFormat', { format })]
   if (!isObject(services)) return [t('profiles.services')]
   return Object.entries(services).flatMap(([name, table]) => [
-    ...(Object.hasOwn(SERVICE_EXECUTORS, name) ? [] : [t('profiles.serviceName', { name, known: Object.keys(SERVICE_EXECUTORS) })]),
+    ...serviceNameProblems(name, file),
     ...(isObject(table?.models) && Object.entries(table.models).every(([profile, value]) => ID.test(profile) && isServiceModel(value)) ? [] : [t('profiles.serviceModels', { name })]),
     ...Object.entries(isObject(table?.models) ? table.models : {}).filter(([, value]) => value?.provider !== undefined && !PROVIDER_SERVICES.includes(name)).map(([profile]) => t('profiles.serviceProvider', { name, profile, services: PROVIDER_SERVICES })),
     ...(isLevelList(table?.effort) ? [] : [t('profiles.serviceEffort', { name })]),
   ])
 }
 
-// format 은 보드 형식이다(format.mjs). services 는 hasServices 인 형식에서만 받는다.
-export const validateProfiles = (profiles, format) => {
+// format 은 보드 형식이다(format.mjs). services 는 hasServices 인 형식에서만 받는다. file 은 메시지에 적는 그 표의 파일 경로다.
+export const validateProfiles = (profiles, format, file) => {
   const problems = []
   const models = profiles?.models
   if (models == null || typeof models != 'object' || Array.isArray(models) || Object.keys(models).length == 0) problems.push(t('profiles.models'))
@@ -62,7 +70,7 @@ export const validateProfiles = (profiles, format) => {
     const list = profiles?.effort?.[key]
     if (!isLevelList(list)) problems.push(t('profiles.effort', { key }))
   }
-  return [...problems, ...serviceProblems(profiles?.services, format)]
+  return [...problems, ...serviceProblems(profiles?.services, format, file)]
 }
 
 // 메시지에 적는 프로필 표 파일. 보드 형식마다 이름이 다르다(root.mjs 의 profilesFile).
@@ -89,7 +97,8 @@ const tagTable = (data, project) => {
     ...(services.length > 1 ? [t('tags.serviceCount', { count: services.length })] : []),
     ...((data.tags ?? []).includes(ULTRACODE_TAG) ? [t('tags.serviceUltracode', { service })] : []),
   ]
-  if (!Object.hasOwn(SERVICE_EXECUTORS, service)) return { table: null, problems: [...problems, t('tags.serviceUnknown', { service, known: Object.keys(SERVICE_EXECUTORS) })] }
+  const serviceProblem = serviceTagProblem(service)
+  if (serviceProblem != null) return { table: null, problems: [...problems, serviceProblem] }
   if (!hasServices(project.format)) return { table: null, problems: [...problems, t('tags.serviceFormat', { service, format: project.format })] }
   if (!Object.hasOwn(project.profiles.services ?? {}, service)) return { table: null, problems: [...problems, t('tags.serviceNoTable', { service, file: profilesName(project) })] }
   return { table: serviceTable(project.profiles, service), problems }

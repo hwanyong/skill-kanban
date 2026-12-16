@@ -5,7 +5,7 @@ import { ProjectError } from '../errors.mjs'
 import { t } from '../i18n.mjs'
 import { isSessionId } from '../outbox.mjs'
 import { serviceOf } from '../profiles.mjs'
-import { EXECUTOR_NAMES, SERVICE_EXECUTORS } from '../services.mjs'
+import { EXECUTOR_NAMES, SERVICE_EXECUTORS, serviceTagProblem } from '../services.mjs'
 import * as claudeCode from './claude-code.mjs'
 import { claudePeer } from './claude-peer.mjs'
 import { peerBridge } from './peer-bridge.mjs'
@@ -31,7 +31,8 @@ export const callerOf = () => {
 export const executorFor = (card) => {
   const service = serviceOf(card)
   if (service == null) return claudeCode
-  if (!Object.hasOwn(SERVICE_EXECUTORS, service)) throw new ProjectError(t('tags.serviceUnknown', { service, known: Object.keys(SERVICE_EXECUTORS) }))
+  const problem = serviceTagProblem(service)
+  if (problem != null) throw new ProjectError(problem)
   return EXECUTORS[SERVICE_EXECUTORS[service]]
 }
 

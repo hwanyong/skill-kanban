@@ -36,7 +36,7 @@ const profilesMove = (root) => {
   if (existsSync(from) && existsSync(to)) throw new ProjectError(t('migrate.profilesBoth', { from, to }))
   if (!existsSync(from) && !existsSync(to)) throw new ProjectError(t('migrate.profilesMissing', { from, to }))
   if (!existsSync(from)) return null
-  const problems = validateProfiles(readJson(from), BOARD_FORMAT)
+  const problems = validateProfiles(readJson(from), BOARD_FORMAT, relative(root, from))
   if (problems.length > 0) throw new ProjectError(t('project.invalid', { path: from, problems }))
   return { from, to }
 }
@@ -80,7 +80,7 @@ export const run = async ({ flags }, { skillRoot }) => {
     const move = profilesMove(root)
     const profilesPath = profilesFile(root, BOARD_FORMAT)
     const servicesText = withServices(readFileSync(move?.from ?? profilesPath, 'utf8'), skillRoot)
-    const servicesProblems = servicesText == null ? [] : validateProfiles(JSON.parse(servicesText), BOARD_FORMAT)
+    const servicesProblems = servicesText == null ? [] : validateProfiles(JSON.parse(servicesText), BOARD_FORMAT, relative(root, profilesPath))
     if (servicesProblems.length > 0) throw new ProjectError(t('project.invalid', { path: profilesPath, problems: servicesProblems }))
     const changed = cards.filter((card) => card.count > 0)
     const configText = formatConfig(next)

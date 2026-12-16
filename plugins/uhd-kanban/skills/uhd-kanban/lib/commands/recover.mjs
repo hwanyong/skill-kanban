@@ -57,7 +57,7 @@ const specOf = (project, card) => {
 }
 
 // 이어 갈 세션을 띄운다(lib/assign.mjs 의 launchCard). 띄우지 못하면(실행 파일이 PATH 에 없음 · 띄우기 명령의 실패) 그 카드 하나의 실패로 보고
-// 다음 카드로 넘어가려고 오류 문구를 돌려준다. 실패 이유는 실행기 · 서비스마다 달라서(예: gemini CLI 만 없음) 한 카드에서 멈추면 열의 다른 카드를 이어 가지 못한다.
+// 다음 카드로 넘어가려고 오류 문구를 돌려준다. 실패 이유는 실행기 · 서비스마다 달라서(예: 한 서비스의 CLI 만 PATH 에 없음) 한 카드에서 멈추면 열의 다른 카드를 이어 가지 못한다.
 const relaunch = async (...args) => {
   try {
     return { launched: await launchCard(...args) }

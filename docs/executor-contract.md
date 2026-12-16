@@ -7,7 +7,7 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 | executor 값 | 실행 파일 | 맡는 service 값 |
 |---|---|---|
 | `claude-peer` | `claude-peer` | `claude-peer` |
-| `peer-bridge` | `pbridge` | `agy` · `codex` · `gemini` |
+| `peer-bridge` | `pbridge` | `agy` · `codex` |
 
 ## 1. 연동 원칙
 
@@ -23,7 +23,7 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 |---|---|---|
 | `schemaVersion` | 정수 `1` | 이 계약의 판. uk 는 1 이 아니면 명시적으로 실패한다 |
 | `executor` | 문서 머리 표의 executor 값 | 이 항목을 낸 실행기 |
-| `service` | 문서 머리 표의 service 값. 그 실행기가 맡는 값이다 | 카드 세션을 실행하는 서비스 |
+| `service` | 문서 머리 표의 service 값. 그 실행기가 맡는 값이다. 지원을 뺀 서비스(`lib/services.mjs` 의 `RETIRED_SERVICES`)의 지난 세션 항목은 그 서비스를 띄우던 실행기의 항목이면 받는다 | 카드 세션을 실행하는 서비스 |
 | `host` | 문자열 또는 null | 감독 프로세스가 도는 기계의 id(2.1절). null 은 이 필드가 없던 상태 파일이고, 읽는 쪽의 기계로 본다 |
 | `sessionId` | UUID 문자열 | 세션 id. uk 가 카드 frontmatter 의 `session` 에 적는다. outbox · message-log 파일 이름에 쓰므로 UUID 형식이어야 한다 |
 | `shortId` | 문자열 | `sessionId` 의 앞 8자 |
@@ -95,7 +95,7 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 
 ## 5. uk 의 판정
 
-uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor 값) · `session_service`(service 값)를 `session` 과 함께 적는다. 두 키가 없는 카드는 Claude Code 로 띄운 카드다. 판정할 때 `session_executor` 실행기의 `cards --json --all` 에서 카드의 `session` 과 같은 `sessionId` 의 항목을 찾는다. 띄운 뒤 카드의 `service:` 태그를 바꿔도 판정은 기록된 실행기로 한다. `uk recover` 는 `session_service` 와 지금 `service:` 태그가 다르면 이어 가지 않는다. 이어 가기는 그 세션을 띄운 실행기만 할 수 있기 때문이다.
+uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor 값) · `session_service`(service 값)를 `session` 과 함께 적는다. 두 키가 없는 카드는 Claude Code 로 띄운 카드다. 지원을 뺀 서비스(`RETIRED_SERVICES`)를 그 서비스를 띄우던 실행기와 함께 적은 기록도 위반으로 보지 않는다. 기록은 지난 실행의 값이고, 새로 띄우는 것은 `service:` 태그 검사가 막는다. 판정할 때 `session_executor` 실행기의 `cards --json --all` 에서 카드의 `session` 과 같은 `sessionId` 의 항목을 찾는다. 띄운 뒤 카드의 `service:` 태그를 바꿔도 판정은 기록된 실행기로 한다. `uk recover` 는 `session_service` 와 지금 `service:` 태그가 다르면 이어 가지 않는다. 이어 가기는 그 세션을 띄운 실행기만 할 수 있기 때문이다.
 
 | 항목 | uk 의 판정 | run.max_parallel |
 |---|---|---|
@@ -137,9 +137,9 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 - `--provider <id>` 는 `peer.spawn` 의 provider 와 같은 규칙이다(2026-12-11 peer-bridge 조율 세션 확정). pbridge 는 codex 를 부르기 전에 세 경우를 종료 코드 2 로 거절한다: codex 가 아닌 service 에 줌, id 가 TOML bare key 글자(영문자 · 숫자 · `_` · `-`) 밖임, `--resume` 과 함께 줌. pbridge 는 launch 때 받은 provider 를 card 상태에 저장하고 `--resume` 이면 그 값을 `codex exec -c model_provider=<id>` 로 다시 넘긴다. codex 가 대화를 시작한 provider 와 다른 provider 로 이어 가는 요청을 `Cannot change this thread's model provider` 로 거절하기 때문이다. 그래서 uk 는 provider 를 카드에 기록하거나 비교하지 않고, 새 세션을 띄울 때만 프로필의 provider 를 넘긴다(`services.codex.models.<프로필>.provider`, `lib/profiles.mjs`).
 - 실행기 인자 이름은 Node 실행 옵션과 겹치지 않게 한다. 2026-12-10 Node 26.10.0 실측: 스크립트 경로 뒤에 둔 `--env-file <없는 경로>` 를 Node 가 가져가 스크립트가 시작되기 전에 stderr 에 `node: <경로>: not found` 를 내고 종료 코드 9 로 끝났다(shebang 으로 실행해도 같다). 파일이 있으면 스크립트는 돌지만 그 변수는 읽히지 않았다. `--env-file-if-exists <없는 경로>` 는 stderr 에 `<경로> not found. Continuing without it.` 를 내고 스크립트를 실행했다. `--env-json` 은 Node 가 가져가지 않고 스크립트의 argv 에 그대로 있었다.
 - uk 가 두 실행기의 띄우기 명령(`claude-peer card` · `pbridge card launch`)에 넘기는 인자: `--name` · `--prompt-file` · `--cwd` · `--model`(태그가 있을 때) · `--effort`(태그가 있을 때) · `--resume`(recover) · `--env-json`(`run.env` 가 있을 때) · `--between-turns` · `--json`. `pbridge card launch` 에는 새 세션일 때만 `--service` 와 `--provider`(codex 프로필에 있을 때)를 더하고, `--resume` 이면 둘 다 넘기지 않는다(이전 세션의 값). `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` 은 실행기의 기본값을 쓴다. `--resume` 으로 띄운 세션은 이전 세션의 between-turns 를 물려받지 않으므로 recover 도 `--between-turns` 를 넘긴다. 프롬프트 파일과 env 파일은 권한 0700 임시 디렉터리 안에 0600 으로 쓰고 띄우기 명령이 반환하면 지운다. 반환값은 `--json` 의 한 줄이고 `plugins/uhd-kanban/skills/uhd-kanban/lib/executors/contract.mjs` 의 `contractExecutor` 한 곳에서만 읽는다. 실행기마다 다른 것(하위 명령 이름, 그 실행기만 받는 인자)은 `lib/executors/claude-peer.mjs` · `lib/executors/peer-bridge.mjs` 에 있다.
-- pbridge 는 `--service cc` 를 받지 않는다(종료 코드 2). cc 카드는 uk 가 `claude --bg` 로 띄우고, uk 의 항목 검사가 executor `peer-bridge` 의 service 를 `agy` · `codex` · `gemini` 로만 받기 때문이다. pbridge 의 `costUsd` 는 세 서비스 모두 null 이다(2026-12-11 peer-bridge 2f1f697).
-- pbridge 는 `serviceSessionId` 가 null 인 세션의 `--resume` 을 종료 코드 2 로 거절한다. 서비스가 세션을 만들기 전에 끝난 세션이다(예: gemini 인증 실패). uk recover 는 `pbridge cards` 항목에서 이것을 보고 띄우기 명령을 실행하지 않으며, 그 카드를 「이어 갈 수 없다」로 세고 `uk run k<id>` 로 새 세션을 띄우라고 출력한다(`lib/executors/peer-bridge.mjs` 의 `resumeProblem`). claude-peer 에는 이 규칙이 필요 없다. claude-peer 는 `serviceSessionId` 에 자기 `sessionId` 를 적고 자기 대화 기록 파일을 복사해 이어 가므로, 이어 가지 못하는 경우는 `transcriptPath` 의 파일이 없을 때이고 uk recover 의 대화 기록 검사가 그 경우를 거른다(2026-12-11 피어 세션이 claude-peer 의 커밋 전 작업 트리 `src/card.mjs` 를 읽어 확인).
-- uk recover 는 띄우기 명령이 실패한 카드(실행 파일 없음 · 종료 코드가 0 이 아님 · stdout 이 `--json` 한 줄이 아님)를 그 카드 하나의 실패로 세고 다음 카드로 넘어간다. 실패 이유가 서비스마다 다르기 때문이다(예: gemini CLI 만 없음).
+- pbridge 는 `--service cc` 를 받지 않는다(종료 코드 2). cc 카드는 uk 가 `claude --bg` 로 띄우고, uk 의 항목 검사가 executor `peer-bridge` 의 service 를 `agy` · `codex` 와 지원을 뺀 서비스의 지난 항목으로만 받기 때문이다. pbridge 의 `costUsd` 는 agy · codex 모두 null 이다(2026-12-11 peer-bridge 2f1f697).
+- pbridge 는 `serviceSessionId` 가 null 인 세션의 `--resume` 을 종료 코드 2 로 거절한다. 서비스가 세션을 만들기 전에 끝난 세션이다(예: 서비스 CLI 의 인증 실패). uk recover 는 `pbridge cards` 항목에서 이것을 보고 띄우기 명령을 실행하지 않으며, 그 카드를 「이어 갈 수 없다」로 세고 `uk run k<id>` 로 새 세션을 띄우라고 출력한다(`lib/executors/peer-bridge.mjs` 의 `resumeProblem`). claude-peer 에는 이 규칙이 필요 없다. claude-peer 는 `serviceSessionId` 에 자기 `sessionId` 를 적고 자기 대화 기록 파일을 복사해 이어 가므로, 이어 가지 못하는 경우는 `transcriptPath` 의 파일이 없을 때이고 uk recover 의 대화 기록 검사가 그 경우를 거른다(2026-12-11 피어 세션이 claude-peer 의 커밋 전 작업 트리 `src/card.mjs` 를 읽어 확인).
+- uk recover 는 띄우기 명령이 실패한 카드(실행 파일 없음 · 종료 코드가 0 이 아님 · stdout 이 `--json` 한 줄이 아님)를 그 카드 하나의 실패로 세고 다음 카드로 넘어간다. 실패 이유가 서비스마다 다르기 때문이다(예: 한 서비스의 CLI 만 PATH 에 없음).
 - 실행기가 카드 세션 프로세스의 env 에 `UK_SESSION_ID`(그 세션의 `sessionId`) · `UK_EXECUTOR`(executor 값)를 넣고 `CLAUDE_CODE_SESSION_ID` 를 지운다. `sessionId` 는 실행기가 만들고, uk 는 띄우기 명령의 반환값에서 읽어 카드 frontmatter 의 `session` 에 적는다. uk 의 명령은 `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 대신 그 값으로 부른 세션을 안다.
 - `UK_SESSION_ID` 가 있으면 UUID 여야 하고 `UK_EXECUTOR` 는 `peer-bridge` · `claude-peer` 중 하나여야 한다(`lib/executors/index.mjs` 의 `callerOf`). 아니면 `uk comment` · `uk inbox --turn` 이 종료 코드 1 로 끝난다. `UK_SESSION_ID` 가 있으면 `CLAUDE_CODE_SESSION_ID` 가 남아 있어도 uk 는 그 값으로 세션 이름 · 메인 세션 · 보드를 찾지 않는다.
 - 실행기 카드 세션이 부른 `uk comment` 는 `SendMessage to=` 줄을 stdout 에 내지 않는다. 그 줄은 `claude agents --json` 목록의 세션이 SendMessage 도구로 보내는 줄이고, 실행기 카드 세션은 그 목록에 없다. 같은 이유로 그 세션의 이름은 `claude agents --json` 에서 찾지 않고, 보드에서 frontmatter `session` 이 `UK_SESSION_ID` 인 카드의 이름(`k<id>`)으로 정한다(`lib/sessions.mjs` 의 `executorSessionName`). `--from` 을 주면 그 값을 쓴다. 그런 카드가 없고 `--from` 도 없으면 종료 코드 2 다. 카드 프롬프트의 `uk comment` 줄에는 `--from` 이 없다. 이 규칙이 없을 때 그 줄이 실행기 카드 세션에서 종료 코드 2 로 끝나는 것을 2026-12-11 실제 codex 카드 E2E 의 보드 사본에서 재현했고, 이 규칙은 그 뒤에 넣었다.

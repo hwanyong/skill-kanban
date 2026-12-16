@@ -39,7 +39,7 @@
 | 기능 | 하는 일 |
 |---|---|
 | 일반 파일 | 카드 하나가 `.md` 파일 하나다. 열은 디렉터리 이름이, 열 안의 순서는 파일 이름 앞의 순서 번호가 갖는다. 그래서 `ls` · `git diff` · 아무 편집기로나 보드를 읽는다. Docker · 서버 · 데이터베이스 · 계정 · npm 패키지가 없다. 명령은 Node.js 내장 모듈(`node:fs` · `node:child_process` 등)만 import 한다. |
-| 다른 서비스 | `service:agy` · `service:codex` · `service:gemini` · `service:claude-peer` 태그를 단 카드는 Claude Code 가 아닌 서비스로 돈다. 실행기(peer-bridge 의 `pbridge` · `claude-peer`)가 띄우고, uk 는 실행기가 낸 세션 상태로 판정한다. |
+| 다른 서비스 | `service:agy` · `service:codex` · `service:claude-peer` 태그를 단 카드는 Claude Code 가 아닌 서비스로 돈다. 실행기(peer-bridge 의 `pbridge` · `claude-peer`)가 띄우고, uk 는 실행기가 낸 세션 상태로 판정한다. |
 | 위임 | 메인 세션은 코드를 고치지 않는다. 카드마다 `claude --bg` 세션이 따로 돌고 그 세션은 카드 본문만 프롬프트로 받으므로, 메인 세션의 문맥에 구현 과정이 쌓이지 않는다. |
 | 편집 확인 | 메인 세션이 Edit · Write · NotebookEdit 로 프로젝트 파일을 고치려 하면 훅이 사용자에게 확인 창을 띄운다. `bypassPermissions` 를 포함한 모든 권한 모드에서 뜬다. |
 | 의존성 · 동시 실행 상한 | `depends_on` 에 적은 카드가 끝나기 전에는 카드를 시작하지 않는다. `run.max_parallel`(기본 3)이 동시에 도는 카드 세션 수를 제한한다. |
@@ -218,16 +218,15 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 |---|---|---|---|
 | `service:agy` | Google Antigravity(`agy`) | peer-bridge | `pbridge card launch --service agy` |
 | `service:codex` | Codex CLI | peer-bridge | `pbridge card launch --service codex` |
-| `service:gemini` | Gemini CLI | peer-bridge | `pbridge card launch --service gemini` |
 | `service:claude-peer` | claude-peer(Anthropic Messages API 를 직접 부르는 에이전트) | claude-peer | `claude-peer card` |
 
 - **태그.** `model:` · `effort:` 태그는 `.uhd-kanban/profiles.v2.json` 의 `services.<서비스>` 표로 검사하고 그 값을 `--model` · `--effort` 로 넘긴다. codex 의 프로필은 `{ "model": "<값>", "provider": "<id>" }` 처럼 codex 의 model provider 를 함께 적을 수 있다. 새 보드의 `services` 표에서 `models` 는 모든 서비스가 비어 있고 `effort` 는 claude-peer · agy 만 값이 있다. 모델 이름은 계정마다 달라서 보드마다 적는다. `model:` 태그가 없으면 서비스의 기본 모델로 띄운다.
 - **코멘트 전달.** 실행기는 턴이 끝날 때마다 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴의 입력으로 넘긴다. 넘길 것이 없으면 기다리고, 카드가 `run.status` 열을 떠났으면 세션을 끝낸다.
 - **보고.** 카드 세션의 `uk comment` 는 Claude Code 카드처럼 코멘트를 카드에 덧붙이고 같은 메시지를 `.uhd-kanban/outbox/<session id>.jsonl` 에 적는다. 그 세션은 Claude Code 세션이 아니라 보드 모니터 mod 가 없으므로, 메인 세션(`.uhd-kanban/main.json` 에 등록된 세션)의 mod 가 `monitor.interval_seconds` 마다 `uk outbox --executors` 로 꺼낸다. 메인 세션 앞 코멘트는 `$.prompt.submit` 으로 메인 세션에 알리고(`Prompt from the uhd-kanban plugin` 으로 나온다), 다른 세션 앞 메시지는 `$.session.send` 로 보내고 보내지 못한 것만 그 prompt 에 적는다. 그 prompt 는 사용자 자리의 메시지로 들어가므로 코멘트 번호(`k<id> c<n> [<kind>]`)만 적고, 메인 세션은 코멘트 글을 `uk inbox` 로 읽는다. 받는 이름 `main` 은 꺼낼 때 정하므로, 꺼내기 전에 메인 세션을 바꾸거나 처음 등록해도 꺼내는 메인 세션이 받는다. 메인 세션이 등록되지 않았거나 `claude agents --json` 목록에 없으면 `uk check` 가 남은 outbox 를 알린다. 메인이 Claude Code 세션이 아니라 peer-bridge 피어(예: `claude-peer serve` 의 `custom:shooter-main`)이면 그 프로젝트에서 `uk main --set custom:shooter-main --peer-bridge` 로 등록한다. 그 뒤로 메인 앞 코멘트는 outbox 를 거치지 않고 `uk comment` 가 `pbridge send` 로 바로 알린다(코멘트 번호와 `inbox main` 명령만 보낸다). 반대로 메인 세션이 그 카드 앞으로 남긴 코멘트는 SendMessage 로 가지 않고 다음 `--turn` 으로 넘어간다.
 - **env.** `run.env` 는 권한 0600 인 JSON 파일로 써서 `--env-json` 으로 넘기고 띄운 뒤 지운다. `run.settings` 와 프로필의 `settings`(Claude Code settings 파일)는 쓰지 않는다.
-- **이어 가기.** `uk recover` 는 실행기의 `cards --json --all` 항목으로 판정하고 `--resume` 으로 이어 간다. 서비스가 세션을 만들기 전에 끝난 pbridge 세션(예: gemini 인증 실패)은 이어 가지 못하므로 `uk run k<id>` 로 새로 띄우라고 출력한다.
+- **이어 가기.** `uk recover` 는 실행기의 `cards --json --all` 항목으로 판정하고 `--resume` 으로 이어 간다. 서비스가 세션을 만들기 전에 끝난 pbridge 세션(예: 서비스 CLI 의 인증 실패)은 이어 가지 못하므로 `uk run k<id>` 로 새로 띄우라고 출력한다.
 
-2026-12-11 에 peer-bridge `2f1f697` 로 codex 카드를 실제로 띄워 확인했다. 세션이 본문의 일을 하고 `progress` · `result` 코멘트를 남긴 뒤 카드를 `in-review` 로 옮기자 실행기가 세션을 끝냈다. 그날 agy 는 사용 한도, gemini 는 인증 설정이 없어 실패로 끝나는 것까지만 확인했다. 실행기와 uk 사이의 약속(세션 항목 · state · 대화 기록 · between-turns 종료 코드 · env)은 [`docs/executor-contract.md`](docs/executor-contract.md) 에 있다.
+2026-12-11 에 peer-bridge `2f1f697` 로 codex 카드를 실제로 띄워 확인했다. 세션이 본문의 일을 하고 `progress` · `result` 코멘트를 남긴 뒤 카드를 `in-review` 로 옮기자 실행기가 세션을 끝냈다. 그날 agy 는 사용 한도로 실패하는 것까지만 확인했다. 실행기와 uk 사이의 약속(세션 항목 · state · 대화 기록 · between-turns 종료 코드 · env)은 [`docs/executor-contract.md`](docs/executor-contract.md) 에 있다.
 
 ## 명령
 
@@ -256,7 +255,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 | `uk flow` | milestone 묶음 · 카드 · `depends_on` · 카드 세션 · 세션 사이 메시지를 출력한다(세션 흐름 pane 이 쓴다) |
 | `uk migrate` | 옛 보드를 형식 2 로 바꾼다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |
 | `uk locale` | 지금 디렉터리에서 쓸 언어를 출력한다(pane 이 쓴다) |
-| `uk skill` | Antigravity · Codex · Gemini CLI 가 함께 읽는 `uhd-kanban` 스킬(`SKILL.md` 와 실행 스크립트 `scripts/uk.mjs`)을 설치 · 갱신 · 제거한다. 기본 경로는 `~/.agents/skills/uhd-kanban` 이다. 이 명령이 쓰지 않은 파일은 덮어쓰거나 지우지 않는다 |
+| `uk skill` | Antigravity · Codex 가 함께 읽는 `uhd-kanban` 스킬(`SKILL.md` 와 실행 스크립트 `scripts/uk.mjs`)을 설치 · 갱신 · 제거한다. 기본 경로는 `~/.agents/skills/uhd-kanban` 이다. 이 명령이 쓰지 않은 파일은 덮어쓰거나 지우지 않는다 |
 
 종료 코드는 `0` 성공 · `1` 규칙 위반이나 실행 실패(내용은 stderr) · `2` 사용법 오류 · `3` 부른 디렉터리 위에 보드가 없음이다. `4` 는 `uk inbox --turn` 만 내고, 카드가 `run.status` 열을 떠나 실행기가 세션을 끝낼 때다. 명령이 받지 않는 플래그 · 인자는 실행 전에 `2` 로 거절하고 아무것도 바꾸지 않는다. `--help` · `-h` 는 어느 명령에서나 사용법만 낸다. 전체 옵션은 [`SKILL.md`](plugins/uhd-kanban/skills/uhd-kanban/SKILL.md#명령) 에 있다.
 
@@ -493,7 +492,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 - Claude Code 2.1.312 이상(hooks 모듈 API 를 이 판에서 확인했다)
 - `PATH` 에 있는 Node.js 21 이상(`Object.groupBy`)
-- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex · gemini 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(claude-peer 0.2.1 이상. npm 에 올라간 판 중 `card` 명령이 처음 든 것이 0.2.1 이다)
+- `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(claude-peer 0.2.1 이상. npm 에 올라간 판 중 `card` 명령이 처음 든 것이 0.2.1 이다)
 - 메인을 peer-bridge 피어로 등록할 때만(`uk main --set <handle> --peer-bridge`): 카드 세션과 메인 세션이 쓰는 `PATH` 에 있는 `pbridge`(peer-bridge 0.9.0 으로 확인했다)
 - 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드는 `git mv` 로 옮긴다).
 - macOS 에서 개발했다. 다른 플랫폼에서는 확인하지 않았다.

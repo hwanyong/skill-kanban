@@ -1,7 +1,7 @@
 // 프로젝트 루트를 찾고 `.uhd-kanban/config.json` 을 읽어 검증한다. 루트를 찾는 규칙은 root.mjs 가 갖는다.
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { LOCALES, configLocale, kindText, t } from './i18n.mjs'
 import { NoProjectError, ProjectError } from './errors.mjs'
 import { ID, ID_PATTERN } from './ids.mjs'
@@ -233,7 +233,7 @@ export const loadProject = (cwd = process.cwd()) => {
   // migrate 는 프로필 표를 옮긴 뒤 config.json 에 format 을 적는다. 그 사이에 끊기면 형식 1 인데 profiles.v2.json 만 있다.
   if (!existsSync(profilesPath) && existsSync(profilesFile(root, BOARD_FORMAT))) throw new ProjectError(t('project.migrateUnfinished', { path: profilesFile(root, BOARD_FORMAT) }))
   const profiles = readJson(profilesPath)
-  const profileProblems = validateProfiles(profiles, format)
+  const profileProblems = validateProfiles(profiles, format, relative(root, profilesPath))
   if (profileProblems.length > 0) throw new ProjectError(t('project.invalid', { path: profilesPath, problems: profileProblems }))
   return {
     root,

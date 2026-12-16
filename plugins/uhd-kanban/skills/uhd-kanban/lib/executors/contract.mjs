@@ -12,7 +12,7 @@ import { sameHost } from '../host.mjs'
 import { t } from '../i18n.mjs'
 import { isSessionId } from '../outbox.mjs'
 import { runEnv } from '../project.mjs'
-import { SERVICE_EXECUTORS } from '../services.mjs'
+import { recordedServices } from '../services.mjs'
 import { isoSeconds } from '../time.mjs'
 
 const CONTRACT_VERSION = 1
@@ -25,10 +25,12 @@ const isPath = (value) => typeof value == 'string' && isAbsolute(value)
 const nullable = (check) => (value) => value == null || check(value)
 
 // 항목 필드마다 값 검사(2절 표). 모든 필드가 있어야 한다. 값이 null 일 수 있는 필드도 키는 있다.
+// service 는 recordedServices 로 받는다. 목록의 지난 항목은 지난 실행의 기록이므로 지원을 뺀 서비스도 받는다. 새로 띄우는 것은 serviceTagProblem 이 막는다.
+// 받지 않으면 실행기 상태에 지난 세션 하나만 남아 있어도 목록 전체가 executors.cardsInvalid 로 거절된다.
 const fieldChecks = (name) => ({
   schemaVersion: (value) => Number.isInteger(value) && value == CONTRACT_VERSION,
   executor: (value) => typeof value == 'string' && value == name,
-  service: (value) => typeof value == 'string' && Object.hasOwn(SERVICE_EXECUTORS, value) && SERVICE_EXECUTORS[value] == name,
+  service: (value) => typeof value == 'string' && recordedServices(name).includes(value),
   host: nullable(isText),
   sessionId: isSessionId,
   shortId: isText,

@@ -92,11 +92,13 @@ export default {
   'profiles.servicesFormat': ({ format }) => `services 는 형식 2 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
   'profiles.services': 'services 는 서비스 이름을 키로 하는 객체다',
   'profiles.serviceName': ({ name, known }) => `services.${name} 은 uhd-kanban 이 모르는 서비스다(있는 것: ${known.join(', ')})`,
+  'profiles.serviceRetired': ({ name, program, version, file }) => `services.${name} 는 ${version} 에서 지원을 뺀 서비스(${program})다. ${file} 에서 그 항목을 지운다`,
   'profiles.serviceModels': ({ name }) => `services.${name}.models 는 프로필 이름(영소문자 · 숫자 · -)을 키로, { "model": 그 서비스에 넘길 모델 값, "provider": provider id } 객체를 값으로 하는 객체다. model 은 빈 문자열이 아닌 문자열이고, provider 는 영문자 · 숫자 · _ · - 로 된 id(TOML bare key)이며 없어도 된다`,
   'profiles.serviceProvider': ({ name, profile, services }) => `services.${name}.models.${profile}.provider: provider 는 ${services.join(', ')} 에만 적는다`,
   'profiles.serviceEffort': ({ name }) => `services.${name}.effort 는 그 서비스가 받는 effort 값 배열이다(받지 않으면 빈 배열)`,
   'tags.serviceCount': ({ count }) => `service: 태그가 ${count}개다`,
   'tags.serviceUnknown': ({ service, known }) => `service:${service} 는 uhd-kanban 이 모르는 서비스다(있는 것: ${known.join(', ')}). Claude Code 카드는 service: 태그를 달지 않는다`,
+  'tags.serviceRetired': ({ service, program, version, known }) => `service:${service} 는 ${version} 에서 지원을 뺀 서비스(${program})다. 다른 service: 태그(${known.join(', ')})로 바꾸거나, Claude Code 로 띄우려면 service: 태그를 뺀다`,
   'tags.serviceFormat': ({ service, format }) => `service:${service} 는 형식 2 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
   'tags.serviceNoTable': ({ service, file }) => `service:${service} 의 표가 ${file} 의 services 에 없다. services.${service} 에 models · effort 를 적는다`,
   'tags.serviceUltracode': ({ service }) => `ultracode 는 Claude Code 카드에만 쓴다. service:${service} 카드에서 뺀다`,
@@ -381,7 +383,7 @@ export default {
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
   migrate [--dry-run]   옛 보드를 지금 형식으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
-  skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex · Gemini CLI 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
+  skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)
   --help · -h           어느 명령에 붙여도 이 사용법만 내고 아무것도 바꾸지 않는다. 명령이 받지 않는 플래그 · 인자는 실행 전에 거절한다(종료 코드 2)`,
 }

@@ -1,5 +1,5 @@
-// Claude Code 가 아닌 에이전트(Antigravity · Codex · Gemini CLI)가 uhd-kanban 기본 기능을 쓰는 스킬(SKILL.md + scripts/uk.mjs)을 설치 · 갱신 · 제거한다.
-// 세 에이전트가 함께 읽는 폴더에 한 벌을 두므로, 이 세션의 이름(--from)은 설치할 때 정하지 않고 스킬을 읽는 에이전트가 고른다.
+// Claude Code 가 아닌 에이전트(Antigravity · Codex)가 uhd-kanban 기본 기능을 쓰는 스킬(SKILL.md + scripts/uk.mjs)을 설치 · 갱신 · 제거한다.
+// 두 에이전트가 함께 읽는 폴더에 한 벌을 두므로, 이 세션의 이름(--from)은 설치할 때 정하지 않고 스킬을 읽는 에이전트가 고른다.
 // 기존 Claude Code 플러그인(.claude-plugin · hooks · SKILL.md)은 건드리지 않는다.
 // uhd-kanban skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]
 
@@ -25,7 +25,7 @@ const defaultLocale = () => {
   return LOCALES.includes(configured) ? configured : envLocale()
 }
 
-// Antigravity · Codex · Gemini CLI 는 셋 다 ~/.agents/skills(전역)와 <프로젝트>/.agents/skills 를 읽는다.
+// Antigravity · Codex 는 둘 다 ~/.agents/skills(전역)와 <프로젝트>/.agents/skills 를 읽는다.
 const resolveTargetDir = ({ scope, dir }) => {
   if (dir != null) return resolve(dir)
   const base = scope == 'project' ? (findRootOrNull(process.cwd()) ?? process.cwd()) : homedir()
@@ -96,7 +96,7 @@ if (!cli) {
 }
 
 // 설치하는 SKILL.md. 이 세션의 이름(--from · uk inbox 에 쓰는 이름)은 그 스킬을 읽는 에이전트가 표에서 고른다.
-// 같은 파일을 세 에이전트가 읽으므로 이름을 설치할 때 정하지 않는다.
+// 같은 파일을 두 에이전트가 읽으므로 이름을 설치할 때 정하지 않는다.
 const agentSkillMd = ({ launcherPath, locale }) => {
   const frontmatter = `---
 name: uhd-kanban
@@ -112,7 +112,7 @@ ${SKILL_MARKERS[0]}`
 
 # uhd-kanban
 
-이 프로젝트의 \`kanban/\` 마크다운 칸반 보드를 읽고 조작한다. Claude Code 가 아닌 에이전트(Antigravity · Codex · Gemini CLI)가 함께 읽는 스킬이다. 파일 잠금(\`.uhd-kanban/lock/\`)을 사용하므로 Claude Code 세션과 동시에 보드를 다뤄도 안전하다.
+이 프로젝트의 \`kanban/\` 마크다운 칸반 보드를 읽고 조작한다. Claude Code 가 아닌 에이전트(Antigravity · Codex)가 함께 읽는 스킬이다. 파일 잠금(\`.uhd-kanban/lock/\`)을 사용하므로 Claude Code 세션과 동시에 보드를 다뤄도 안전하다.
 
 모든 명령은 아래 \`uk\` 런처로 실행한다:
 
@@ -129,7 +129,6 @@ uk = node "${launcherPath}"
 | uk 가 띄운 카드 세션(셸에 \`UK_SESSION_ID\` 가 있고 프롬프트가 「이 작업은 uhd-kanban 카드 k<id> 다」로 시작한다) | \`k<id>\`. \`uk comment\` 에 \`--from\` 을 주지 않는다. uk 가 정한다 |
 | Antigravity | \`antigravity\` |
 | Codex | \`codex\` |
-| Gemini CLI | \`gemini\` |
 
 ## 필수 규칙
 
@@ -169,7 +168,7 @@ uk = node "${launcherPath}"
 
 # uhd-kanban
 
-Read and update the project's \`kanban/\` markdown board. Agents other than Claude Code (Antigravity, Codex, Gemini CLI) all read this skill. File locking (\`.uhd-kanban/lock/\`) makes it safe to work on the board alongside Claude Code sessions.
+Read and update the project's \`kanban/\` markdown board. Agents other than Claude Code (Antigravity and Codex) both read this skill. File locking (\`.uhd-kanban/lock/\`) makes it safe to work on the board alongside Claude Code sessions.
 
 Run all commands via the \`uk\` launcher:
 
@@ -186,7 +185,6 @@ The name used for \`--from\` in \`uk comment\` and for \`uk inbox\`.
 | A card session started by uk (the shell has \`UK_SESSION_ID\` and the prompt starts with "This task is uhd-kanban card k<id>.") | \`k<id>\`. Do not pass \`--from\` to \`uk comment\`; uk sets it |
 | Antigravity | \`antigravity\` |
 | Codex | \`codex\` |
-| Gemini CLI | \`gemini\` |
 
 ## Required Rules
 

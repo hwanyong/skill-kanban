@@ -94,11 +94,13 @@ export default {
   'profiles.servicesFormat': ({ format }) => `services is only for format 2 boards. This board is format ${format}. Convert it with uhd-kanban migrate`,
   'profiles.services': 'services must be an object keyed by service name',
   'profiles.serviceName': ({ name, known }) => `services.${name} is a service uhd-kanban does not know (known: ${known.join(', ')})`,
+  'profiles.serviceRetired': ({ name, program, version, file }) => `services.${name} is a service whose support was removed in ${version} (${program}). Remove that entry from ${file}`,
   'profiles.serviceProvider': ({ name, profile, services }) => `services.${name}.models.${profile}.provider: provider is only for ${services.join(', ')}`,
   'profiles.serviceModels': ({ name }) => `services.${name}.models must be an object keyed by profile name (lowercase letters, digits, -) whose values are { "model": the model value given to that service, "provider": a provider id } objects. model is a non-empty string; provider is an id of letters, digits, _ and - (a TOML bare key) and may be left out`,
   'profiles.serviceEffort': ({ name }) => `services.${name}.effort must be an array of the effort values that service accepts (an empty array if it accepts none)`,
   'tags.serviceCount': ({ count }) => `There are ${count} service: tags`,
   'tags.serviceUnknown': ({ service, known }) => `service:${service} is a service uhd-kanban does not know (known: ${known.join(', ')}). Claude Code cards have no service: tag`,
+  'tags.serviceRetired': ({ service, program, version, known }) => `service:${service} is a service whose support was removed in ${version} (${program}). Change it to another service: tag (${known.join(', ')}), or remove the service: tag to start the card with Claude Code`,
   'tags.serviceFormat': ({ service, format }) => `service:${service} is only for format 2 boards. This board is format ${format}. Convert it with uhd-kanban migrate`,
   'tags.serviceNoTable': ({ service, file }) => `${file} has no services table for service:${service}. Add models and effort to services.${service}`,
   'tags.serviceUltracode': ({ service }) => `ultracode is only for Claude Code cards. Remove it from the service:${service} card`,
@@ -383,7 +385,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
   migrate [--dry-run]   converts an old board to the current format: profiles.json → profiles.v2.json and format in config.json; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
   locale                prints the output language (ko · en) used in this directory
-  skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity, Codex and Gemini CLI read
+  skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity and Codex read
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)
   --help · -h           on any command, prints this usage and changes nothing. Flags and arguments a command does not take are refused before it runs (exit code 2)`,
 }
