@@ -55,6 +55,24 @@ export const statusColor = (board: Board, status: string) => columnColor(board.c
 // 세션 판정이 없는 카드 칸. 막대의 카드 칸과 범례 견본이 쓴다.
 export const plainCell = (color: number): Cell => ({ glyph: CARD, color, background: DEFAULT_COLOR })
 
+// 고른 카드(register.tsx 의 boardSelected)의 칸. 배경은 그 카드의 열 색이고 글자는 그 배경 위에서 읽히는 검정 또는 흰색이다.
+// Raster 의 색은 0x00RRGGBB 와 터미널 기본값(DEFAULT_COLOR) 뿐이라 「터미널 기본 배경색」을 글자 색으로 줄 수 없다. 배경이 열 색이므로 글자와 배경의 대비는 터미널 테마와 무관하다.
+// ◆ 는 CARD 와 같이 East Asian Width 가 Ambiguous 인 글자다.
+const SELECTED = '◆'
+const readableOn = (background: number) => ((background >> 16) & 0xff) * 0.299 + ((background >> 8) & 0xff) * 0.587 + (background & 0xff) * 0.114 > 128 ? 0x000000 : 0xffffff
+export const selectedCell = (board: Board, card: BoardCard): Cell => {
+  const background = statusColor(board, card.status)
+  return { glyph: SELECTED, color: readableOn(background), background, id: card.id }
+}
+
+// 고른 카드가 막대에 있으면 그 칸(판정 기호 칸 포함)을 selectedCell 로 덮는다. 보드에 없는 카드(아카이브 · 지운 카드)면 그대로다.
+export const markSelected = (board: Board, lanes: LaneFrame[], selected: number | null): LaneFrame[] => {
+  const card = selected == null ? undefined : board.lanes.flatMap((lane) => lane.cards).find((item) => item.id == selected)
+  if (card == null) return lanes
+  const cell = selectedCell(board, card)
+  return lanes.map((item) => ({ ...item, rows: item.rows.map((row) => row.map((each) => (each.id == card.id ? cell : each))) }))
+}
+
 const glyphAt = (glyphs: string[], index: number) => glyphs[index % glyphs.length] ?? ' '
 
 // live 는 위치마다 어긋난 물결, pending 은 회전, restart 는 글자색과 배경색의 교대다. 나머지 판정은 프레임과 무관하다.

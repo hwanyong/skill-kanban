@@ -3,9 +3,9 @@ import type { Elements, EngineInterface, Register, RenderElement, StateWrite, Ti
 
 import { ageOf, displayWidth, etaDays, sharedDays, sparkRuns, sparkline, stalestFirst, sum, windowTotals } from './charts'
 import type { Age } from './charts'
-import { cellProps, colorRuns, columnColor, hasMovingCards, laneFrames, packCells, plainCell, planTransition, sessionCell, statusColor } from './frames'
+import { cellProps, colorRuns, columnColor, hasMovingCards, laneFrames, markSelected, packCells, plainCell, planTransition, selectedCell, sessionCell, statusColor } from './frames'
 import type { Cell, LaneFrame, Transition, Verdict } from './frames'
-import type { Board, BoardView, FileAction, FlowView, Locale } from '../types'
+import type { Board, BoardSearchNotice, BoardView, FileAction, FlowView, Locale } from '../types'
 import type { CardActions } from './flow'
 import { FLOW_VIEW, cardDetail, cardTooltip, drawFlow, loadFlowSettings, readFlowCards, readFlowKind, setFlowNotice, setFlowView } from './flow'
 import { fillSlot, hoversKey, offerChoice, offerKey, placementIn, readPlacement, readShownTab } from './pane-grid'
@@ -66,7 +66,16 @@ const TEXT = {
     done: '끝남',
     unknown: '모르는 state',
     none: '세션 없음',
-    description: 'uhd-kanban 보드의 milestone 마다 소속 카드를 pane 에 누적 막대로 그린다',
+    description: 'uhd-kanban 보드의 milestone 마다 소속 카드를 pane 에 누적 막대로 그린다. 인자로 카드 번호(k785)를 주면 그 카드를 ◆ 로 표시하고 상세를 연다',
+    searchLabel: '카드 번호',
+    searchPlaceholder: 'k785',
+    searchSubmit: '찾기',
+    searchSelected: (id: number) => `k${id} 를 골랐다`,
+    searchInvalid: (value: string) => `카드 번호 형식이 아니다: ${value}`,
+    searchMilestone: (id: number) => `k${id} 는 milestone 이다. 막대의 머리 줄이 그 milestone 이다`,
+    searchMissing: (id: number) => `k${id} 를 찾지 못했다. 작업 카드와 막대 머리 줄의 milestone 에서 찾는다`,
+    searchUnread: '카드 목록을 아직 읽지 못했다',
+    searchOffBar: (id: number, status: string | null) => `k${id} 는 막대에 없다(${status == null ? '아카이브한 카드' : `상태 ${status}`})`,
     noBoard: '이 세션의 project root 위에 .uhd-kanban/config.json 이 없고 이 세션을 메인 세션으로 등록한 보드도 없어 pane 을 열지 않았다',
     noBoardHere: '이 세션의 project root 위에 .uhd-kanban/config.json 이 없고 이 세션을 메인 세션으로 등록한 보드도 없다. 다음 turn 에 다시 찾는다',
     opened: (root: string, seconds: number) => `${root} 의 보드를 열었다. ${seconds}초마다 다시 읽는다`,
@@ -116,7 +125,16 @@ const TEXT = {
     done: 'done',
     unknown: 'unknown',
     none: 'none',
-    description: 'Draws the cards of each uhd-kanban board milestone as a stacked bar in a pane',
+    description: 'Draws the cards of each uhd-kanban board milestone as a stacked bar in a pane. With a card number (k785) it marks that card with ◆ and opens its details',
+    searchLabel: 'Card number',
+    searchPlaceholder: 'k785',
+    searchSubmit: 'find',
+    searchSelected: (id: number) => `Selected k${id}`,
+    searchInvalid: (value: string) => `Not a card number: ${value}`,
+    searchMilestone: (id: number) => `k${id} is a milestone. The head line above a bar is that milestone`,
+    searchMissing: (id: number) => `Could not find k${id}. Searches work cards and the milestones on the bar heads`,
+    searchUnread: 'The card list has not been read yet',
+    searchOffBar: (id: number, status: string | null) => `k${id} is not on the bars (${status == null ? 'archived card' : `status ${status}`})`,
     noBoard: 'No .uhd-kanban/config.json above this session\'s project root and no board registers this session as its main session, so the pane was not opened',
     noBoardHere: 'No .uhd-kanban/config.json above this session\'s project root and no board registers this session as its main session. Searches again on the next turn',
     opened: (root: string, seconds: number) => `Opened the board of ${root}. Rereads every ${seconds}s`,
@@ -165,11 +183,59 @@ const collapsedLanes = atom({ plugin: 'uhd-kanban', key: 'collapsedLanes' } as c
 
 const collapsedStoreKey = async ($: EngineInterface) => `collapsedLanes:${await $.session.root()}`
 
-// 상세를 보는 카드 id. 같은 카드를 다시 고르면 null 이다.
+// 상세를 보는 카드 id. 같은 카드를 다시 고르면 null 이다. 막대의 그 칸은 ◆ 로 그린다(frames.ts 의 markSelected).
 const boardSelected = atom({ plugin: 'uhd-kanban', key: 'boardSelected' } as const, null as number | null)
 const selectBoardCard = async ($: EngineInterface, id: number) => {
   await setFlowNotice($, null)
+  await update($, boardSearchNotice, () => null)
   await update($, boardSelected, (selected) => (selected == id ? null : id))
+}
+
+// 카드 검색(보드 pane 의 Input 과 /kanban-board <카드 번호>)의 알림(types 의 BoardSearchNotice). Input 아래 한 줄에 그린다. flowNotice 는 세션 흐름 pane 의 파일 동작 알림이라 따로 둔다.
+// milestone 은 막대 머리 줄의 milestone 번호, missing 은 찾는 범위(flow 의 작업 카드와 막대 머리 줄의 milestone)에 없는 번호, offBar 는 카드는 있는데 막대에 칸이 없는 것(아카이브한 카드)이다.
+// missing 은 「보드에 없다」가 아니다. 끝난 milestone 은 보드의 카드인데 그 범위 밖이다.
+const boardSearchNotice = atom({ plugin: 'uhd-kanban', key: 'boardSearchNotice' } as const, null as BoardSearchNotice | null)
+
+// 검색 글의 해석. 빈 글(공백만 포함)은 선택을 지우고, `k785` · `K785` · `785` 는 카드 번호다.
+type SearchQuery = { kind: 'clear' } | { kind: 'id'; id: number } | { kind: 'invalid'; value: string }
+const parseCardQuery = (value: string): SearchQuery => {
+  const trimmed = value.trim()
+  if (trimmed == '') return { kind: 'clear' }
+  const match = /^[kK]?(\d+)$/.exec(trimmed)
+  return match ? { kind: 'id', id: Number(match[1]) } : { kind: 'invalid', value: trimmed }
+}
+
+// 검색 글로 카드를 고르고 알림을 정한다. 반환: 그 알림(고르기만 했거나 지웠으면 null)과 고른 id.
+// 카드가 있는지는 flow 명령의 카드(readFlowCards)로 본다. 툴팁 Button(selectBoardCard)과 달리 같은 id 여도 지우지 않고 늘 그 id 로 정한다.
+// 막대에 칸이 있는지는 board 명령의 swimlane 카드로 본다. 칸이 없어도 상세는 연다.
+// milestone 은 flow 의 cards 에 없고 상세가 없으므로 고르지 않고 알린다. 막대 머리 줄의 milestone(board 의 lane.id)만 이렇게 알아본다.
+const searchBoardCard = async ($: EngineInterface, value: string) => {
+  const query = parseCardQuery(value)
+  const decide = async (): Promise<{ notice: BoardSearchNotice | null; selected: number | null | undefined }> => {
+    if (query.kind == 'clear') return { notice: null, selected: null }
+    if (query.kind == 'invalid') return { notice: query, selected: undefined }
+    const current = await read($, view)
+    const lanes = current.kind == 'ok' ? current.board.lanes : []
+    if (lanes.some((lane) => lane.id == query.id)) return { notice: { kind: 'milestone', id: query.id }, selected: undefined }
+    const cards = await readFlowCards($)
+    if (cards == null) return { notice: { kind: 'unread' }, selected: undefined }
+    const card = cards.get(query.id)
+    if (card == null) return { notice: { kind: 'missing', id: query.id }, selected: undefined }
+    const onBar = lanes.some((lane) => lane.cards.some((item) => item.id == card.id))
+    return { notice: onBar ? null : { kind: 'offBar', id: card.id, status: card.status }, selected: card.id }
+  }
+  const { notice, selected } = await decide()
+  await update($, boardSearchNotice, () => notice)
+  if (selected !== undefined) await update($, boardSelected, () => selected)
+  return { notice, selected }
+}
+
+const searchNoticeText = (text: PaneText, notice: BoardSearchNotice) => {
+  if (notice.kind == 'invalid') return text.searchInvalid(notice.value)
+  if (notice.kind == 'milestone') return text.searchMilestone(notice.id)
+  if (notice.kind == 'missing') return text.searchMissing(notice.id)
+  if (notice.kind == 'unread') return text.searchUnread
+  return text.searchOffBar(notice.id, notice.status)
 }
 
 const loadCollapsedLanes = async ($: EngineInterface) => {
@@ -204,12 +270,14 @@ const legendLines = (prefix: string, items: LegendItem[], columns: number) => it
 // layout: 지금 그려진 Raster 들의 구성(layoutOf). Text 로 그렸으면 null 이고 이때는 타이머를 돌리지 않는다. painted: Raster 의 key → 그려진 cells. isHidden: 다른 탭 뒤에 있다.
 // collapsed: 지금 그려진 접은 swimlane 의 key. ui.render 가 collapsedLanes 를 읽어 정하므로 타이머의 프레임이 그려진 구성과 어긋나지 않는다.
 // requestId: 마지막으로 그린 pane 의 id. 자기 pane 이면 PANE, grid 칸이면 그 grid pane 의 id 이고, blit 과 보이는지 판정이 이 값을 쓴다.
-type Motion = { timer: Timer | null; periodMs: number; frame: number; elapsedMs: number; transition: Transition | null; step: number; last: Board | null; layout: string | null; painted: Map<string, string>; columns: number; isHidden: boolean; collapsed: string[]; requestId: string }
+// selected: 지금 그려진 고른 카드 id(boardSelected). collapsed 와 같이 ui.render 가 정하므로 타이머의 프레임에도 ◆ 가 남는다.
+type Motion = { timer: Timer | null; periodMs: number; frame: number; elapsedMs: number; transition: Transition | null; step: number; last: Board | null; layout: string | null; painted: Map<string, string>; columns: number; isHidden: boolean; collapsed: string[]; selected: number | null; requestId: string }
 
-const newMotion = (): Motion => ({ timer: null, periodMs: 0, frame: 0, elapsedMs: 0, transition: null, step: 0, last: null, layout: null, painted: new Map(), columns: 1, isHidden: false, collapsed: [], requestId: PANE })
+const newMotion = (): Motion => ({ timer: null, periodMs: 0, frame: 0, elapsedMs: 0, transition: null, step: 0, last: null, layout: null, painted: new Map(), columns: 1, isHidden: false, collapsed: [], selected: null, requestId: PANE })
 
-// 접은 swimlane 은 막대 행이 0개다. 머리 줄 기호는 그대로 재생한다.
-const currentLanes = (board: Board, motion: Motion) => laneFrames(board, motion.transition, motion.step, motion.frame, motion.columns).map((item) => (motion.collapsed.includes(item.lane.key) ? { ...item, rows: [] } : item))
+// 접은 swimlane 은 막대 행이 0개다. 머리 줄 기호는 그대로 재생한다. 고른 카드의 칸은 ◆ 로 덮는다.
+// drawBoard 의 Raster · Text 그리기와 타이머의 blit(paint)이 모두 이 값을 쓴다.
+const currentLanes = (board: Board, motion: Motion) => markSelected(board, laneFrames(board, motion.transition, motion.step, motion.frame, motion.columns).map((item) => (motion.collapsed.includes(item.lane.key) ? { ...item, rows: [] } : item)), motion.selected)
 
 // 이 값이 그려진 것과 다르면 blit 으로 고칠 수 없어 다시 그린다: swimlane 의 구성 · 차례, 막대 행 수, 머리 줄 반전.
 const layoutOf = (lanes: LaneFrame[]) => lanes.map((item) => `${item.lane.key}:${item.rows.length}:${item.isFlashing}`).join(' ')
@@ -606,10 +674,11 @@ type Ui = ReturnType<EngineInterface['ui']['resolve']>
 type PaneText = (typeof TEXT)[Locale]
 
 // 그릴 너비 · 접은 swimlane 으로 재생 상태를 맞추고 그릴 swimlane 을 돌려준다.
-// 차례를 바꾸면 프레임 · 타이머 상태가 바뀐다: columns · collapsed → currentLanes → layout → painted → 재배치 끊기 → syncTimer. legendRows · chartRows 가 쓰는 motion.columns 도 여기서 정한다.
+// 차례를 바꾸면 프레임 · 타이머 상태가 바뀐다: columns · collapsed · selected → currentLanes → layout → painted → 재배치 끊기 → syncTimer. legendRows · chartRows 가 쓰는 motion.columns 도 여기서 정한다.
 const stageMotion = async ($: EngineInterface, motion: Motion, board: Board, columns: number, hasRaster: boolean) => {
   motion.columns = Math.max(1, columns)
   motion.collapsed = await read($, collapsedLanes)
+  motion.selected = await read($, boardSelected)
   const lanes = currentLanes(board, motion)
   const fits = motion.columns <= MAX_RASTER_COLUMNS && lanes.every((item) => item.rows.length <= MAX_RASTER_ROWS)
   motion.layout = hasRaster && fits ? layoutOf(lanes) : null
@@ -673,8 +742,11 @@ const chartRows = ({ Text }: Ui, board: Board, text: PaneText, columns: number, 
 const boardScope = (id: number) => `board-k${id}`
 
 // swimlane 하나: 머리 줄(상태 기호 · 접기 기호와 id · 제목 · 끝낸 수/전체 수 · 예상 일수)과 막대. Raster 는 터미널에서만 있고, 없거나 stageMotion 이 layout 을 null 로 정했으면 Text 로 그린다.
-const laneBlock = ($: EngineInterface, { Box, Button, Text }: Ui, item: LaneFrame, motion: Motion, text: PaneText, windowDays: number, Raster: Elements['terminal']['Raster'] | null) => {
+// 고른 카드가 접은 swimlane 에 있으면 막대 칸이 없으므로 머리 줄에 `◆ k<id>` 를 덧붙인다. 접힘 상태는 바꾸지 않는다.
+const laneBlock = ($: EngineInterface, { Box, Button, Text }: Ui, board: Board, item: LaneFrame, motion: Motion, text: PaneText, windowDays: number, Raster: Elements['terminal']['Raster'] | null) => {
   const { lane, head, rows, isFlashing } = item
+  const collapsedCard = motion.collapsed.includes(lane.key) ? lane.cards.find((card) => card.id == motion.selected) : undefined
+  const mark = collapsedCard ? selectedCell(board, collapsedCard) : null
   const laneEta = () => {
     if (lane.total - lane.finished <= 0) return ''
     const days = etaDays(lane, windowDays)
@@ -693,6 +765,7 @@ const laneBlock = ($: EngineInterface, { Box, Button, Text }: Ui, item: LaneFram
         <Box width={0} flexGrow={1}>
           <Text wrap="truncate-end" inverse={isFlashing} dimColor={!lane.is_running}>{lane.id == null ? '' : ` ${lane.title}`}</Text>
         </Box>
+        {mark ? [<Text> </Text>, <Text {...cellProps(mark)}>{mark.glyph}</Text>, <Text> k{collapsedCard?.id}</Text>] : null}
         <Text dimColor> {lane.finished}/{lane.total}{laneEta()}</Text>
       </Box>
       {rows.length == 0 ? null : Raster && motion.layout != null ? <Raster key={barKey(item)} columns={motion.columns} rows={rows.length} cells={packCells(rows)} /> : textRows()}
@@ -745,10 +818,18 @@ const drawBoard = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
   const flowCards = await readFlowCards($)
   const selectedId = await read($, boardSelected)
   const selectedCard = selectedId == null ? undefined : flowCards?.get(selectedId)
+  const notice = await read($, boardSearchNotice)
   const legend = legendRows(ui, board, text, motion.columns, runColorValue).flat()
   const charts = chartRows(ui, board, text, motion.columns, current.refreshedAt, runColorValue).filter((row) => row != null)
+  // 검색 입력은 머리 줄 바로 아래다. autoFocus 는 이 칸이 키보드를 받을 때(pane 에 포커스 · 클릭)만 그 자리에서 시작하고 prompt 의 키보드를 빼앗지 않는다(InputProps.autoFocus).
+  // autoFocus 는 자기 pane(requestId PANE)에서만 준다. grid 칸은 pane-grid 의 grid pane 이 키보드를 받을 때마다 포커스가 여기서 시작해, 사람이 치는 grid hotkey(z · x 등)가 검색 글자가 된다.
+  // 2026-12-16 시험 mod 실측(2.1.346): 한 pane 에 hotkey k · z Button 과 Input 을 두면, 포커스가 Input 에 있을 때(autoFocus 든 Tab 이든) k2 는 Input 으로 갔고 hotkey 는 불리지 않았다. 포커스가 없을 때 z 는 hotkey 를 눌렀다.
+  // top 의 원소는 한 줄씩이다. cardSpots 가 top.length 로 막대 칸의 줄을 센다.
+  const { Input } = ui
   const top = [
     <Text dimColor wrap="truncate-end">{text.header(clockText(current.refreshedAt), cards, milestones, board.interval_seconds)}</Text>,
+    <Input key="board-search" label={text.searchLabel} placeholder={text.searchPlaceholder} submitLabel={text.searchSubmit} autoFocus={requestId == PANE ? true : undefined} onSubmit={(value: string) => void searchBoardCard($, value)} />,
+    ...(notice ? [<Text color="warning" wrap="truncate-end">{searchNoticeText(text, notice)}</Text>] : []),
     ...legend,
     <Text> </Text>,
     ...charts,
@@ -766,7 +847,7 @@ const drawBoard = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
   return (
     <Box flexDirection="column">
       {top}
-      {lanes.map((item) => laneBlock($, ui, item, motion, text, board.metrics.window_days, Raster))}
+      {lanes.map((item) => laneBlock($, ui, board, item, motion, text, board.metrics.window_days, Raster))}
       {triggers}
       {detail ? [<Text> </Text>, ...detail.elements] : null}
       {tooltips}
@@ -792,13 +873,17 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  on('command.run', { command: COMMAND }, async ($) => {
+  // `/kanban-board k785` 는 pane 을 지금처럼 연 뒤 보드 pane 의 검색 입력과 같은 해석(searchBoardCard)으로 그 카드를 고른다. 인자가 없으면 고르지 않는다.
+  on('command.run', { command: COMMAND }, async ($, e) => {
     // 문구는 start 뒤에 고른다. start 의 refresh 가 root 나 찾은 보드가 바뀐 것을 보면 syncSession 이 locale 을 바꾸기 때문이다.
     const { result, placement } = await start($, polling)
     const text = TEXT[polling.locale]
     if (result.kind == 'none') return { text: text.noBoard }
-    if (placement) return { text: text.inGrid(placement.tab) }
-    return { text: result.kind == 'ok' ? text.opened(result.board.root, result.board.interval_seconds) : text.failed(result.message) }
+    const opened = placement ? text.inGrid(placement.tab) : result.kind == 'ok' ? text.opened(result.board.root, result.board.interval_seconds) : text.failed(result.message)
+    if (e.args.trim() == '') return { text: opened }
+    const { notice, selected } = await searchBoardCard($, e.args)
+    const searched = [selected == null ? null : text.searchSelected(selected), notice ? searchNoticeText(text, notice) : null].filter((part) => part != null)
+    return { text: [opened, ...searched].join('. ') }
   })
 
   on('command.run', { command: FLOW_COMMAND }, async ($) => {

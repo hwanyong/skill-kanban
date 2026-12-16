@@ -32,10 +32,11 @@ export type BoardView =
 export type FlowGroup = { key: string; id: number | null; title: string | null; status: string | null; is_running: boolean; finished: number; total: number; started_at: string | null; cards: number[] }
 // verdict 는 run.status 열 카드에만 있다. column_index: config.json 의 columns 안의 차례. dependents: 이 카드를 depends_on 에 적은 작업 카드.
 // progress · result: 마지막 그 종류 코멘트의 본문(1000자에서 자른다). transcript: 대화 기록 파일 경로. path: 카드 파일의 절대 경로.
+// status: 카드의 열. 아카이브한 카드는 열이 없어 null 이다(lib/board.mjs 의 readBoard 가 아카이브 카드를 열 없이 읽는다).
 export type FlowCard = {
   id: number
   title: string | null
-  status: string
+  status: string | null
   column_index: number | null
   depends_on: number[]
   dependents: number[]
@@ -76,9 +77,12 @@ export type FlowSettings = { group: string | null; direction: 'down' | 'right'; 
 export type FileAction = 'open' | 'reveal'
 // 노드 상세의 recover · 열기 · 위치 보기 Button 을 누른 결과 한 줄과 그 카드 id.
 export type FlowNotice = { id: number; text: string }
+// 보드 pane 의 카드 검색 알림(hooks/register.tsx 의 searchBoardCard). invalid: 카드 번호 형식이 아니다. milestone: 그 번호가 막대 머리 줄의 milestone 이다.
+// missing: 찾는 범위(작업 카드와 막대 머리 줄의 milestone)에 그 번호가 없다. unread: flow 를 아직 읽지 못했다. offBar: 막대에 칸이 없다. status 가 null 이면 아카이브한 카드다(FlowCard.status).
+export type BoardSearchNotice = { kind: 'invalid'; value: string } | { kind: 'milestone'; id: number } | { kind: 'missing'; id: number } | { kind: 'unread' } | { kind: 'offBar'; id: number; status: string | null }
 
 declare module 'claude-code' {
   interface PluginState {
-    'uhd-kanban': { view: Shaped<BoardView>; collapsedLanes: string[]; flowView: Shaped<FlowView>; flowSettings: FlowSettings; flowNotice: Shaped<FlowNotice | null>; boardSelected: number | null }
+    'uhd-kanban': { view: Shaped<BoardView>; collapsedLanes: string[]; flowView: Shaped<FlowView>; flowSettings: FlowSettings; flowNotice: Shaped<FlowNotice | null>; boardSelected: number | null; boardSearchNotice: BoardSearchNotice | null }
   }
 }

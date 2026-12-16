@@ -281,7 +281,7 @@ k1 v1.0 release (active) 7/17
 
 *가상의 작업 카드 24장으로 만든 시험용 `board` 출력을 캡처했다. 세션 상태를 여러 가지 보이려고 만든 출력이고, [보드 파일 배치](#보드-파일-배치) 의 데모 보드와는 다른 보드다.*
 
-pane 은 `uk board --json` 이 보드를 찾으면 열린다. 세션 디렉터리 위의 보드가 먼저이고, 없으면 이 세션을 메인 세션으로 등록한 보드, 그다음 이 세션을 띄운 디렉터리 위의 보드다(「하위 디렉터리나 프로젝트 밖에서 부르면 어느 보드를 쓰는가?」, `plugins/uhd-kanban/skills/uhd-kanban/lib/root.mjs` 의 `findCallerRootOrNull`). 닫힌 pane 은 `/kanban-board` 로 다시 연다. 맨 위 줄은 시각 · 작업 카드 수 · 끝나지 않은 milestone 수 · 갱신 주기이고, 그 아래는 열의 색과 세션 상태의 범례다. 그 아래에 끝나지 않은 milestone 마다 행 하나(swimlane: 소속으로 묶은 가로 행)가 있고, `collection` 이 빈 카드는 마지막 `소속 없음` 행에 든다. 행의 차례는 `active` milestone → `planned` milestone → `소속 없음` 이다.
+pane 은 `uk board --json` 이 보드를 찾으면 열린다. 세션 디렉터리 위의 보드가 먼저이고, 없으면 이 세션을 메인 세션으로 등록한 보드, 그다음 이 세션을 띄운 디렉터리 위의 보드다(「하위 디렉터리나 프로젝트 밖에서 부르면 어느 보드를 쓰는가?」, `plugins/uhd-kanban/skills/uhd-kanban/lib/root.mjs` 의 `findCallerRootOrNull`). 닫힌 pane 은 `/kanban-board` 로 다시 연다. `/kanban-board k785` 처럼 카드 번호를 주면 pane 을 연 뒤 그 카드를 고른다. 맨 위 줄은 시각 · 작업 카드 수 · 끝나지 않은 milestone 수 · 갱신 주기이고, 그 아래는 카드 번호 입력 칸, 그 아래는 열의 색과 세션 상태의 범례다. 입력 칸에 `k785` · `785` 를 넣으면 그 카드를 고른다(pane 에 키보드를 옮기는 키는 ctrl+x tab). 고른 카드는 막대의 그 칸이 `◆` 로 바뀌고(접은 행이면 머리 줄 끝에 `◆ k<id>`) 아래에 상세가 열린다. 번호 형식이 아닌 글, 막대 머리 줄의 milestone 번호(고르지 않는다), 찾는 범위(작업 카드와 막대 머리 줄의 milestone) 밖의 번호, 막대에 칸이 없는 아카이브 카드는 입력 칸 아래 한 줄에 알리고, 빈 글은 선택을 지운다. 그 아래에 끝나지 않은 milestone 마다 행 하나(swimlane: 소속으로 묶은 가로 행)가 있고, `collection` 이 빈 카드는 마지막 `소속 없음` 행에 든다. 행의 차례는 `active` milestone → `planned` milestone → `소속 없음` 이다.
 
 | 행의 부분 | 보이는 것 |
 |---|---|
