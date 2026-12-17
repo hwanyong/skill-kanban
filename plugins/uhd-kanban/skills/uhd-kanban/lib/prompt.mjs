@@ -3,7 +3,6 @@
 // ultracode 카드는 본문 첫 줄이 ultracode 이므로 프롬프트 첫 줄도 ultracode 다. 뒤에 붙이는 글에는 그 낱말을 넣지 않는다.
 
 import { join } from 'node:path'
-import { parseComments } from './comments.mjs'
 import { t, translator } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
 import { finishStatus } from './project.mjs'
@@ -49,7 +48,7 @@ const worktreeAddLine = (project, card, commit, cli) => (commit == null ? '' : t
 // service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않고, 시작 커밋 줄 대신 worktree 를 만드는 줄을 넣는다.
 // commit 은 run 을 부를 때 프로젝트 루트의 HEAD(lib/git.mjs 의 headCommit)다.
 export const startPrompt = (project, card, { skillRoot, reportTo, service, commit }) => {
-  const main = parseComments(card.body).main.trim()
+  const main = card.main.trim()
   if (main == '') throw new ProjectError(t('prompt.emptyBody', { id: card.id }))
   const cli = cliFor(skillRoot)
   const text = translator(project.locale)

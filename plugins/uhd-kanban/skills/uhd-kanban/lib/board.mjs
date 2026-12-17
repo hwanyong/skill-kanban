@@ -2,6 +2,7 @@
 // 읽으면서 규칙 위반을 모아 problems 로 돌려준다. 고치는 일은 하지 않는다.
 // 값 규칙(lib/card-fields.mjs)에 걸린 값은 card.data 에서 빼고 위반으로 적는다. 그래서 위반이 있는 보드를 읽는 명령(board · flow · inbox)도
 // card.data 에서는 규칙을 통과한 값만 본다(docs/card-values.md 불변식 2). 카드 자체는 빼지 않는다. frontmatter 를 파싱하지 못한 카드만 뺀다.
+// card.comments 는 값 규칙을 통과한 코멘트이고 card.main 은 `## Comments` 앞의 본문이다(lib/comments.mjs 의 checkComments). 읽는 쪽은 본문을 다시 파싱하지 않는다.
 // card.raw 는 파일의 frontmatter 그대로다. 카드를 다시 쓰는 함수(lib/cards.mjs 의 updateCard · moveCard)가 그 위에 바꾼 키를 더한다(불변식 5).
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -10,7 +11,7 @@ import { checkFields } from './card-fields.mjs'
 import { FrontmatterError, parse } from './frontmatter.mjs'
 import { ARCHIVE_MONTH, parseName, titleSlug } from './filename.mjs'
 import { parseHistory } from './history.mjs'
-import { commentProblems, parseComments } from './comments.mjs'
+import { checkComments } from './comments.mjs'
 import { t } from './i18n.mjs'
 import { choiceRecordProblems, tagProblems } from './profiles.mjs'
 import { sessionRecordProblems } from './services.mjs'
@@ -33,26 +34,28 @@ const historyProblems = (project, data, column) => {
 }
 
 // 관계 규칙: 필드 사이의 규칙과 config.json · 프로필 표 · 파일 이름과 맞춰 보는 규칙. card.data(값 규칙을 통과한 값)만 본다.
-const checkData = (project, card, column, problems) => {
+// commentFound 는 checkComments 의 위반이다. uk check 의 줄 순서를 지키려고 여기서 넣는다.
+const checkData = (project, card, column, commentFound, problems) => {
   const { data } = card
   const add = (message) => problems.push(`${card.relPath}: ${message}`)
   if (data.title != null && titleSlug(data.title) != card.slug) add(t('card.slugMismatch', { expected: titleSlug(data.title) }))
   if (column && !column.types.includes(data.type)) add(t('card.typeNotAllowed', { type: data.type, status: column.status, types: column.types }))
   historyProblems(project, data, column).forEach(add)
   sessionRecordProblems(data).forEach(add)
-  commentProblems(card.body, project.config.comments.kinds).forEach(add)
-  tagProblems(data, parseComments(card.body).main, project).forEach(add)
+  commentFound.forEach(add)
+  tagProblems(data, card.main, project).forEach(add)
   // session_model · session_effort(route 카드의 고른 후보)는 route 태그가 있는지로 판정한다(lib/profiles.mjs 의 choiceRecordProblems).
   choiceRecordProblems(data).forEach(add)
 }
 
-// 카드 하나의 값 규칙 · 관계 규칙 위반. card 에는 raw 와 relPath 가 있어야 한다. 반환: { data, problems }. problems 의 줄은 relPath 로 시작한다.
+// 카드 하나의 값 규칙 · 관계 규칙 위반. card 에는 raw · body · relPath 가 있어야 한다. 반환: { data, main, comments, problems }. problems 의 줄은 relPath 로 시작한다.
 // readBoard 와 uk set 의 고치기 검사(lib/edit.mjs 의 assertRepair)가 같은 판정을 쓴다.
 const judgeCard = (project, card, column) => {
   const { data, problems: found } = checkFields(card.raw, card.id)
+  const { main, comments, problems: commentFound } = checkComments(card.body, project.config.comments.kinds)
   const problems = found.map((message) => `${card.relPath}: ${message}`)
-  checkData(project, { ...card, data }, column, problems)
-  return { data, problems }
+  checkData(project, { ...card, data, main }, column, commentFound, problems)
+  return { data, main, comments, problems }
 }
 
 // card 의 열은 status 로 찾는다. 아카이브한 카드(status null)는 열이 없다.
@@ -67,9 +70,9 @@ const readCard = (project, path, relPath, name, column, problems) => {
   try {
     const { data: raw, body } = parse(readFileSync(path, 'utf8'))
     const read = { ...parsedName, path, relPath, status: column?.status ?? null, raw, body }
-    const { data, problems: found } = judgeCard(project, read, column)
+    const { data, main, comments, problems: found } = judgeCard(project, read, column)
     problems.push(...found)
-    return { ...read, data }
+    return { ...read, data, main, comments }
   } catch (error) {
     if (!(error instanceof FrontmatterError)) throw error
     problems.push(`${relPath}: ${error.message}`)

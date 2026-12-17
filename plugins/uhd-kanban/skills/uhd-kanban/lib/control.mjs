@@ -5,6 +5,9 @@ const CONTROL_EXCEPT_TAB_NEWLINE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
 
 export const hasControl = (text) => text.search(CONTROL) >= 0
 
+// 여러 줄 값(코멘트 본문)에 탭 · 개행 밖의 제어 문자가 있는가.
+export const hasOutputControl = (text) => text.search(CONTROL_EXCEPT_TAB_NEWLINE) >= 0
+
 // 제목처럼 한 줄로 그리는 값. 개행과 탭도 뺀다.
 export const stripControl = (text) => text.replace(CONTROL, '')
 

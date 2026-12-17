@@ -3,7 +3,6 @@
 // decided · implemented · cancelled 로 끝난 카드는 세지 않는다(2026-11-04 사용자 결정 「done 만」).
 // 날짜는 이 Mac 의 시간대로 나눈다. 아카이브 파일 이름의 날짜(filename.mjs 의 localDate)와 같은 규칙이다.
 
-import { parseComments } from './comments.mjs'
 import { localDate } from './filename.mjs'
 import { isWork } from './lanes.mjs'
 import { DAY_MS, HOUR_MS, timeOf } from './time.mjs'
@@ -29,7 +28,7 @@ const countByDate = (times) => times.reduce((counts, ms) => {
   return counts.set(date, (counts.get(date) ?? 0) + 1)
 }, new Map())
 
-const activityTimes = (card) => parseComments(card.body).comments.filter((comment) => ACTIVITY_KINDS.includes(comment.kind)).map((comment) => timeOf(comment.at)).filter((ms) => ms != null)
+const activityTimes = (card) => card.comments.filter((comment) => ACTIVITY_KINDS.includes(comment.kind)).map((comment) => timeOf(comment.at)).filter((ms) => ms != null)
 
 const latest = (times) => (times.length == 0 ? null : new Date(Math.max(...times)).toISOString())
 

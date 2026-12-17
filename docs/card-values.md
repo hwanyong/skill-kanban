@@ -97,6 +97,8 @@
   - 본문: 탭 · 개행 밖의 제어 문자가 없다.
 - 규칙에 걸린 코멘트는 `card.comments` 에서 빠지고 `board.problems` 에 남는다.
 - `parseComments` 를 부르는 8곳 가운데 읽는 쪽은 `card.comments` 를 읽는다. 쓰는 쪽 두 곳은 쓸 본문을 직접 파싱한다. `lib/comments.mjs:83` 의 `appendComment` 와 `lib/cards.mjs:100` 의 `assertTags` 다.
+- 0.37.0 에서 구현한 모양은 다음과 같다. `parseComments` 는 모든 코멘트를 내고 코멘트마다 값 위반을 붙인다. `appendComment` 는 위반이 있는 코멘트도 다시 써야 하기 때문이다. `checkComments` 는 그 가운데 값 위반이 없고 kind 가 `comments.kinds` 에 있는 코멘트만 낸다. `readBoard` 는 그 결과를 `card.comments` 로, `## Comments` 앞의 본문을 `card.main` 으로 둔다. 읽는 쪽 네 곳(`lib/commands/flow.mjs` · `lib/commands/inbox.mjs` · `lib/metrics.mjs` · `lib/prompt.mjs`)은 이 두 값을 읽는다.
+- 0.37.0 은 `re` 를 읽기만 한다. `re` 를 쓰는 `uk comment --re` 는 `docs/comment-delivery.md` 6절 3단계다. 0.36.0 이하는 `re=` 가 든 머리 줄을 형식 위반(`comments.headerLike`)으로 보므로, 읽는 판을 쓰는 판보다 먼저 낸다.
 
 ### 5.3 지우는 검사
 
@@ -138,7 +140,7 @@
    - 파일을 옮긴 뒤 내용을 쓰는 `moveCard` 와 `uk set` 은 옮기기 전에 같은 검사를 한 번 더 한다. 옮긴 뒤에 `writeCard` 가 거절하면 이름과 내용이 어긋난 파일이 남기 때문이다.
    - `uk new` · `uk set` 이 lock 을 잡기 전에 하는 인자 검사(종료 코드 2)는 필드 표의 `fieldProblems` 를 부르게 바꾼다. 5.3 의 제목 검사 두 곳이 이것이다.
 2. (0.36.0) 5.5 의 고치기 경로와 `card.raw`(불변식 5).
-3. 코멘트를 `readBoard` 에서 한 번 파싱해 읽는 쪽 호출을 `card.comments` 로 바꾸고, 5.2 의 머리 줄 값 규칙(`re` 포함)을 더한다.
+3. (0.37.0) 코멘트를 `readBoard` 에서 한 번 파싱해 읽는 쪽 호출을 `card.comments` 로 바꾸고, 5.2 의 머리 줄 값 규칙(`re` 포함)을 더한다.
 4. 5.3 의 나머지 검사를 지운다.
 5. 0.31.0 의 `service:gemini` 태그는 0단계에서 남은 것이 없음을 확인했으므로 옮기는 단계를 내지 않는다. 저장소에 릴리스 절차 문서가 없으므로 5.4 의 규칙은 이 문서가 갖는다.
 

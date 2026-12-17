@@ -154,7 +154,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 형식이 정해져 있으므로 카드 파일은 `uk check` 하나로 검사한다. 보드를 바꾸는 명령도 먼저 같은 검사를 하고, 규칙 위반이 있으면 아무것도 바꾸지 않는다. 예외는 `uk set` 하나다. 위반이 모두 그 카드의 것이면, 쓴 뒤 그 카드의 위반이 줄고 새 위반이 없을 때만 쓴다. 지원을 뺀 `service:` 태그를 `--remove-tag` 로 빼는 것이 그 예다. `uk set` 이 바꾸지 않는 필드(시각 · `session` · `session_*` · `commits`)의 값 위반은 카드 파일에서 직접 고친다.
 
-frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은 위반이 있는 보드를 읽는 명령(`uk board` · `uk flow` · `uk inbox`)이 그 필드만 빼고 읽는다. 카드는 보드에 그대로 보인다. uk 가 카드를 쓸 때도 이 규칙에 걸리는 값은 쓰지 않는다(`lib/card-fields.mjs`).
+frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은 위반이 있는 보드를 읽는 명령(`uk board` · `uk flow` · `uk inbox`)이 그 필드만 빼고 읽는다. 카드는 보드에 그대로 보인다. uk 가 카드를 쓸 때도 이 규칙에 걸리는 값은 쓰지 않는다(`lib/card-fields.mjs`). 「코멘트」 줄의 규칙에 걸린 코멘트도 같은 명령이 그 코멘트만 빼고 읽는다(`lib/comments.mjs` 의 `checkComments`).
 
 | 대상 | 규칙 |
 |---|---|
@@ -164,7 +164,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | 열과 `type` | 카드의 `type` 이 그 열의 `types` 에 있다 |
 | 카드 id | 카드 id 하나가 보드의 한 곳에만 있다 |
 | frontmatter 값 | `id` 는 정수다. `title` 은 비지 않았고 제어 문자가 없다. `priority` 는 정해진 값이다. `tags` · `commits` 는 제어 문자가 없는 문자열 목록이다. `depends_on` · `collection` 은 카드 id 목록이다. `session` 은 session id(UUID)다. `type` · `session_executor` · `session_service` · `session_model` · `session_effort` 는 제어 문자가 없는 문자열이다. `created_at` · `updated_at` · `completed_at` · `session_started_at` 은 시각 문자열이다 |
-| 코멘트 | `### c<n> [kind]` 의 kind 가 `config.json` 의 `comments.kinds` 에 있다 |
+| 코멘트 | `### c<n> [kind]` 의 kind 가 `config.json` 의 `comments.kinds` 에 있다. `from` · `to` 의 이름은 비지 않았고 공백 · `,` · `=` · `[` · `]` · 제어 문자가 없다. `at` 은 시각 문자열이다. 머리 줄에 `re=c<n>` 이 있으면 n 은 그 코멘트보다 앞 코멘트의 번호다. 본문에는 탭 · 개행 밖의 제어 문자가 없다 |
 | `status_history` | 항목이 `<ISO 8601 UTC> <status>` 형식이고 시각 차례이며, 마지막 항목이 지금 열(아카이브한 카드는 `archive.columns` 의 열)이다. 마지막 항목이 다르면 명령을 거치지 않고 파일을 옮긴 것이다 |
 
 ### 기본 열

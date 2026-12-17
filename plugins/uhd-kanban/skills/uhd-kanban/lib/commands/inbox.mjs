@@ -13,7 +13,6 @@
 import { SWITCH, UsageError, VALUE, cardId, listFrom } from '../args.mjs'
 import { executorSessionId } from '../agents.mjs'
 import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
-import { parseComments } from '../comments.mjs'
 import { viewBoard } from '../edit.mjs'
 import { kindText, t } from '../i18n.mjs'
 import { ASSIGN_KIND } from '../kinds.mjs'
@@ -35,7 +34,7 @@ export const ARGS = { flags: { all: SWITCH, kind: VALUE, json: SWITCH, turn: SWI
 
 // 반환: { card, comment, answered } 목록. all 이 아니면 답하지 않은 것만.
 const inboxItems = (cards, names, kinds, all) => cards.flatMap((card) => {
-  const { comments } = parseComments(card.body)
+  const { comments } = card
   return comments
     .filter((comment) => comment.to.some((to) => names.includes(to)) && (kinds.length == 0 || kinds.includes(comment.kind)))
     .map((comment) => ({ card, comment, answered: comments.some((later) => later.n > comment.n && isReply(later, comment, names)) }))

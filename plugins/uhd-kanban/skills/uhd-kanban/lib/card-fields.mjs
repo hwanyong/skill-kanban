@@ -15,7 +15,8 @@ export const PRIORITIES = ['critical', 'high', 'medium', 'low']
 const isText = (value) => typeof value == 'string' && !hasControl(value)
 const isTextList = (value) => Array.isArray(value) && value.every(isText)
 const isIdList = (value) => Array.isArray(value) && value.every(Number.isInteger)
-const isTime = (value) => isText(value) && timeOf(value) != null
+// 시각 문자열. 코멘트 머리 줄의 at 도 같은 규칙을 쓴다(lib/comments.mjs).
+export const isTime = (value) => isText(value) && timeOf(value) != null
 const shown = (value) => JSON.stringify(value) ?? String(value)
 
 const textRule = (key) => (value) => (isText(value) ? [] : [t('card.fieldText', { key, value: shown(value) })])

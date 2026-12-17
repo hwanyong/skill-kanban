@@ -157,7 +157,7 @@ Frontmatter, file names and directories are changed only through commands. The c
 
 The format is fixed, so `uk check` alone verifies every card file. Commands that change the board run the same check first and change nothing while a rule is broken. `uk set` is the one exception: when every violation belongs to that card, it writes only if the card then has fewer violations and no new one, such as removing with `--remove-tag` a `service:` tag whose support was removed. Fix a value violation in a field that `uk set` does not change (the time fields, `session`, `session_*`, `commits`) in the card file.
 
-When a value breaks a frontmatter value rule (the "Frontmatter values" row below), the commands that read a board with violations (`uk board`, `uk flow`, `uk inbox`) leave out that field only. The card still shows on the board. uk does not write a value that breaks these rules either (`lib/card-fields.mjs`).
+When a value breaks a frontmatter value rule (the "Frontmatter values" row below), the commands that read a board with violations (`uk board`, `uk flow`, `uk inbox`) leave out that field only. The card still shows on the board. uk does not write a value that breaks these rules either (`lib/card-fields.mjs`). The same commands leave out a comment that breaks a rule of the "Comments" row (`checkComments` in `lib/comments.mjs`).
 
 | Target | Rule |
 |---|---|
@@ -167,7 +167,7 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 | Column and `type` | The card `type` is in `types` of its column |
 | Card id | One card id appears in one place on the board |
 | Frontmatter values | `id` is an integer. `title` is not empty and has no control characters. `priority` is a known value. `tags` and `commits` are lists of strings without control characters. `depends_on` and `collection` are lists of card ids. `session` is a session id (UUID). `type`, `session_executor`, `session_service`, `session_model` and `session_effort` are strings without control characters. `created_at`, `updated_at`, `completed_at` and `session_started_at` are time strings |
-| Comments | Each `### c<n> [kind]` kind is in `comments.kinds` of `config.json` |
+| Comments | Each `### c<n> [kind]` kind is in `comments.kinds` of `config.json`. The names in `from` and `to` are not empty and have no space, comma, `=`, `[`, `]` or control character. `at` is a time string. When the header has `re=c<n>`, n is the number of an earlier comment. The text has no control character other than tab and newline |
 | `status_history` | Each entry has the form `<ISO 8601 UTC> <status>`, entries are in time order, and the last entry is the current column (for an archived card, a column of `archive.columns`). A different last entry means the file was moved without a command |
 
 ### Default columns

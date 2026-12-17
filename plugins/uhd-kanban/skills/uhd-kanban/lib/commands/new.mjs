@@ -7,7 +7,7 @@ import { dirname, join, relative } from 'node:path'
 import { fieldProblems } from '../card-fields.mjs'
 import { POSITION_FLAGS, UsageError, VALUE, idsFrom, listFrom, positionFrom, readFlagFile, stringFlag } from '../args.mjs'
 import { assertRefs, assertTags, checkPosition, columnAccepting, entryFields, nextId, place, removeIfEmpty, writeCard } from '../cards.mjs'
-import { commentProblems } from '../comments.mjs'
+import { checkComments } from '../comments.mjs'
 import { now } from '../time.mjs'
 import { editBoard } from '../edit.mjs'
 import { renumberNote, t } from '../i18n.mjs'
@@ -66,7 +66,7 @@ export const run = async ({ flags }) => {
       ...entryFields(project, null, {}, status, at),
     }
     // 본문의 ## Comments 절을 readBoard 와 같은 판정으로 본다. readBoard 가 다음에 위반으로 보고할 카드를 쓰지 않는다.
-    const problems = commentProblems(body, project.config.comments.kinds)
+    const { problems } = checkComments(body, project.config.comments.kinds)
     if (problems.length > 0) throw new ProjectError(t('new.badComments', { id, problems }))
     assertTags(project, data, body)
     const temp = join(project.boardPath, column.dir, `.new-k${id}.md`)

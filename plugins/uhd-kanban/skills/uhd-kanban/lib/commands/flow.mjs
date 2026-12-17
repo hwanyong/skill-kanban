@@ -6,7 +6,6 @@
 // uhd-kanban flow [--json]   --json 이 없으면 묶음마다 board 명령과 같은 한 줄을 낸다.
 
 import { stripControl, stripOutputControl } from '../control.mjs'
-import { parseComments } from '../comments.mjs'
 import { dependentsOf } from '../cards.mjs'
 import { viewBoard } from '../edit.mjs'
 import { t } from '../i18n.mjs'
@@ -75,8 +74,8 @@ export const run = async ({ flags }) => {
   ])
   const pidNames = new Map(sessions.filter((session) => session.pid != null && names.has(session.sessionId)).map((session) => [session.pid, names.get(session.sessionId)]))
   const columnIndex = new Map(config.columns.map((column, index) => [column.status, index]))
-  const commented = members.map((card) => ({ card, comments: parseComments(card.body).comments }))
-  const cards = commented.map(({ card, comments }) => {
+  const cards = members.map((card) => {
+    const { comments } = card
     const verdict = verdicts.get(card.id)
     return {
       id: card.id,
@@ -99,7 +98,7 @@ export const run = async ({ flags }) => {
       path: text(card.path),
     }
   })
-  const fromComments = commented.flatMap(({ card, comments }) => comments.map((comment) => ({ at: text(comment.at), from: text(comment.from), to: text(comment.to.join(',')), kind: text(comment.kind), card: card.id, text: body(comment.text, MESSAGE_CHARS) })))
+  const fromComments = members.flatMap((card) => card.comments.map((comment) => ({ at: text(comment.at), from: text(comment.from), to: text(comment.to.join(',')), kind: text(comment.kind), card: card.id, text: body(comment.text, MESSAGE_CHARS) })))
   const fromLogs = logs.map((entry) => ({ at: text(entry.at), from: text(names.get(entry.from_session) ?? entry.from_session), to: text(recipient(typeof entry.to == 'string' ? entry.to : '', pidNames)), kind: null, card: null, text: body(entry.text, MESSAGE_CHARS) }))
   const messages = [...fromComments, ...fromLogs].filter((message) => timeOf(message.at) != null).toSorted((a, b) => timeOf(a.at) - timeOf(b.at)).slice(-MESSAGES)
   const { running: runningMilestone } = milestoneStatuses(config)
