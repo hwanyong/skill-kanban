@@ -26,7 +26,7 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 | `executor` | 문서 머리 표의 executor 값 | 이 항목을 낸 실행기 |
 | `service` | 문서 머리 표의 service 값. 그 실행기가 맡는 값이다. 지원을 뺀 서비스(`lib/services.mjs` 의 `RETIRED_SERVICES`)의 지난 세션 항목은 그 서비스를 띄우던 실행기의 항목이면 받는다 | 카드 세션을 실행하는 서비스 |
 | `host` | 문자열 또는 null | 감독 프로세스가 도는 기계의 id(2.1절). null 은 이 필드가 없던 상태 파일이고, 읽는 쪽의 기계로 본다 |
-| `sessionId` | UUID 문자열 | 세션 id. uk 가 카드 frontmatter 의 `session` 에 적는다. `uk inbox --turn` · `uk recover` 가 0.38.0 까지의 전달 기록 파일 이름(`.uhd-kanban/turns/<session id>.json`)에 쓰므로 UUID 형식이어야 한다 |
+| `sessionId` | UUID 문자열 | 세션 id. uk 가 카드 frontmatter 의 `session` 에 적는다. 카드 값 규칙(`lib/card-fields.mjs` 의 `session`)이 UUID 만 받으므로 UUID 형식이어야 한다 |
 | `shortId` | 문자열 | `sessionId` 의 앞 8자 |
 | `name` | 문자열 | 카드 세션 이름 `k<id>` |
 | `cwd` | 절대 경로 | 세션의 작업 디렉터리 |
@@ -125,7 +125,7 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 - `--between-turns-timeout` · `--idle-poll` · `--idle-timeout` 은 1 이상 2147483 이하의 정수 초다. 그 밖이면 띄우기 명령이 종료 코드 2 로 끝난다. 2147483 초는 2^31-1 ms 이고 Node `setTimeout` 이 받는 최대값이다. 값을 줄이지 않고 거절한다(2026-12-10 Node 26.10.0 실측: 2147483648 ms 를 주면 `TimeoutOverflowWarning` 을 내고 1 ms 로 바꿔 바로 실행했다).
 - stop 명령은 실행 중인 between-turns 명령이 있으면 그 프로세스 그룹에도 SIGTERM 을 보내고, 5초 뒤에도 남아 있으면 SIGKILL 을 보낸다(시간 초과와 같은 단계).
 - 한계: 실행기 프로세스 자체가 SIGKILL 로 끝나면 신호를 보낼 프로세스가 없어 between-turns 명령이 남을 수 있다.
-- `uk inbox k<id> --turn` 은 그 카드 세션에 아직 전달하지 않은 코멘트(`.uhd-kanban/delivered/k<id>.json` 에 없는 것) 중 `[assign]` 과 그 세션이 쓴 것을 뺀 것의 번호와 읽을 명령(`uk inbox k<id> --refs …`)을 낸다. 코멘트 글은 내지 않는다(`docs/comment-delivery.md` 8절 4). `[assign]` 은 run · recover 가 세션을 띄운 기록이라 넘기면 띄울 때마다 그 기록만 든 턴이 한 번 더 돈다.
+- `uk inbox k<id> --turn` 은 그 카드 세션에 아직 전달하지 않은 코멘트(`.uhd-kanban/delivered.json` 의 `k<id>` 기록에 없는 것) 중 `[assign]` 과 그 세션이 쓴 것을 뺀 것의 번호와 읽을 명령(`uk inbox k<id> --refs …`)을 낸다. 코멘트 글은 내지 않는다(`docs/comment-delivery.md` 8절 4). `[assign]` 은 run · recover 가 세션을 띄운 기록이라 넘기면 띄울 때마다 그 기록만 든 턴이 한 번 더 돈다.
 - 시간 제한은 명령 한 번의 실행에만 건다. 빈 stdout 뒤 `--idle-poll` 초를 기다리는 시간은 들지 않는다. `uk inbox --turn` 은 보드 lock 을 최대 30초 기다린다(`lib/lock.mjs` 의 `WAIT_MS`).
 - 4 를 쓰는 것은 uk 의 기존 종료 코드(0 · 1 위반 · 2 사용법 · 3 보드 없음)와 겹치지 않게 하려는 것이다. 보드 없음(3)이나 `UK_SESSION_ID` 없음(2)이 정상 종료나 무한 재시도로 기록되지 않는다.
 - 보드 lock 대기 시간 초과 같은 일시적 실패도 `failed` 로 끝나고, uk 의 판정(5절)에서 `resume` 이 되어 `uk recover` 가 이어 간다.

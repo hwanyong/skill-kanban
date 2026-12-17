@@ -4,8 +4,8 @@
 // 키가 session id 가 아니라 받는 이름이므로 uk recover 로 이어 간 세션(새 session id, 같은 대화)과 다시 등록한 메인 세션이 기록을 이어 쓴다.
 // 기록에 있는 키는 활성 카드의 코멘트뿐이다. uk archive 가 옮긴 카드의 키와 그 카드 세션의 기록을 지운다(forgetCards).
 // 읽고 쓰는 것은 모두 보드 lock 안에서 한다. 전달은 「답함」(lib/commands/inbox.mjs)을 보지 않고 이 기록만 본다.
-// 앞 판의 기록을 읽어 옮긴다. 0.39.0 은 받는 이름마다 .uhd-kanban/delivered/<이름>.json 에 { delivered: [...] } 를 적었고(이름은 k<id> 와 main 뿐이었다),
-// 0.38.0 까지 실행기 카드 세션의 기록은 session id 가 키인 .uhd-kanban/turns/<session id>.json 이었다. 둘 다 이 파일을 쓸 때 지운다.
+// 앞 판의 전달 파일은 uk migrate 가 이 파일에 옮기고 지운다(legacyPlan · clearLegacy, docs/comment-delivery.md 6절 4). 이 판은 그 파일을 읽지 않는다.
+// 옮기지 않은 기록이 남아 있으면 readRecords 가 멈춘다. 읽지 않고 넘어가면 그 이름의 첫 가져가기가 기준선만 적어(pending), 전달하지 않은 코멘트를 전달한 것으로 기록한다.
 
 import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,11 +14,9 @@ import { t } from './i18n.mjs'
 import { ASSIGN_KIND } from './kinds.mjs'
 import { addressNames } from './main.mjs'
 import { readJson } from './project.mjs'
-import { DELIVERED_FILE, DELIVERED_NAME, TURNS_NAME } from './root.mjs'
+import { DELIVERED_FILE, DELIVERED_NAME, OUTBOX_NAME, TURNS_NAME } from './root.mjs'
 
-const recordFile = (project) => join(project.settingsPath, DELIVERED_FILE)
-const legacyDir = (project) => join(project.settingsPath, DELIVERED_NAME)
-const turnsFile = (project, sessionId) => join(project.settingsPath, TURNS_NAME, `${sessionId}.json`)
+const recordFile = (settingsPath) => join(settingsPath, DELIVERED_FILE)
 
 // 전달 알림(lib/prompt.mjs 의 deliveryText)에 적는 받는 이름. 그 글은 세션에 넣는 글이고 읽을 명령(`uk inbox <이름> --refs …`)에 이름이 들어가므로
 // 셸이 다르게 읽는 글자가 없는 이름만 받는다: 글자 · 숫자 · `_.:-` 64자 이하. 코멘트 받는 이름의 규칙(lib/comments.mjs 의 isName)은 `;` · `$` · 따옴표를 막지 않는다.
@@ -44,34 +42,67 @@ const parseRecords = (path) => {
   return new Map(Object.entries(value))
 }
 
-// 0.39.0 의 받는 이름별 파일. 이 판의 파일에 없는 이름만 옮긴다.
-const legacyRecords = (project) => {
-  if (!existsSync(legacyDir(project))) return []
-  return readdirSync(legacyDir(project)).filter((file) => file.endsWith('.json')).flatMap((file) => {
-    const keys = readJson(join(legacyDir(project), file))?.delivered
-    return isKeyList(keys) ? [[file.slice(0, -'.json'.length), keys]] : []
-  })
+const readRecordFile = (settingsPath) => {
+  const path = recordFile(settingsPath)
+  return existsSync(path) ? parseRecords(path) : new Map()
 }
 
-const readRecords = (project) => {
-  const path = recordFile(project)
-  const records = existsSync(path) ? parseRecords(path) : new Map()
-  legacyRecords(project).filter(([name]) => !records.has(name)).forEach(([name, keys]) => records.set(name, keys))
-  return records
-}
-
-// 임시 파일에 쓰고 rename 하므로 끊겨도 반쯤 쓴 파일이 남지 않는다. 0.39.0 의 파일은 readRecords 가 옮겼으므로 지운다.
-const writeRecords = (project, records) => {
-  const path = recordFile(project)
+// 임시 파일에 쓰고 rename 하므로 끊겨도 반쯤 쓴 파일이 남지 않는다.
+const writeRecords = (settingsPath, records) => {
+  const path = recordFile(settingsPath)
   const temp = `${path}.${process.pid}.tmp`
   writeFileSync(temp, `${JSON.stringify(Object.fromEntries(records))}\n`)
   renameSync(temp, path)
-  rmSync(legacyDir(project), { recursive: true, force: true })
 }
 
-const readTurns = (project, sessionId) => {
-  const path = turnsFile(project, sessionId)
-  return existsSync(path) ? readJson(path)?.delivered ?? null : null
+// 앞 판의 전달 파일이 있던 디렉터리. outbox 는 0.39.0 까지 uk comment 가 보낼 알림을 적던 <session id>.jsonl 이고 0.40.0 부터 읽는 코드가 없다.
+// delivered 는 0.39.0 의 받는 이름별 기록 <이름>.json({ delivered: [...] }, 이름은 k<id> 와 main 뿐이었다),
+// turns 는 0.38.0 까지 실행기 카드 세션의 기록 <session id>.json({ delivered: [...] })이다.
+const LEGACY_DIRS = [OUTBOX_NAME, DELIVERED_NAME, TURNS_NAME]
+const RECORD_DIRS = [DELIVERED_NAME, TURNS_NAME]
+const JSON_SUFFIX = '.json'
+
+// 반환: 디렉터리 이름 → 그 안의 파일 이름 목록. 디렉터리가 없으면 null.
+export const legacyFiles = (settingsPath) => Object.fromEntries(LEGACY_DIRS.map((name) => {
+  const dir = join(settingsPath, name)
+  return [name, existsSync(dir) ? readdirSync(dir) : null]
+}))
+
+// 옮기지 않은 앞 판의 기록 파일(delivered · turns 의 .json). 경로는 .uhd-kanban/ 아래의 상대 경로다.
+const leftRecords = (settingsPath) => {
+  const files = legacyFiles(settingsPath)
+  return RECORD_DIRS.flatMap((name) => (files[name] ?? []).filter((file) => file.endsWith(JSON_SUFFIX)).map((file) => `${name}/${file}`))
+}
+
+const readRecords = (settingsPath) => {
+  const left = leftRecords(settingsPath)
+  if (left.length > 0) throw new ProjectError(t('delivery.legacyLeft', { path: settingsPath, files: left }))
+  return readRecordFile(settingsPath)
+}
+
+// uk migrate 가 delivered.json 에 옮길 기록. delivered 의 <이름>.json 과 turns 의 <session id>.json 중 delivered.json 에 그 이름이 없는 것이다.
+// turns 의 session id 는 sessionNames(활성 카드의 session → 그 카드 세션 이름 k<id>)로 이름을 찾는다. 그런 카드가 없으면 그 기록을 쓸 세션이 없어 옮기지 않는다.
+// 한 이름의 기록이 두 파일에 있으면 delivered 의 것을 쓴다(RECORD_DIRS 차례). 0.39.0 의 기록이 0.38.0 의 것보다 나중이기 때문이다.
+// 반환: { files, moved, records }. files 는 legacyFiles 의 값, moved 는 옮길 기록 수, records 는 옮길 것이 있으면 새 기록이고 없으면 null 이다.
+export const legacyPlan = (settingsPath, sessionNames) => {
+  const files = legacyFiles(settingsPath)
+  const records = readRecordFile(settingsPath)
+  const nameOf = { [DELIVERED_NAME]: (stem) => stem, [TURNS_NAME]: (stem) => sessionNames.get(stem) ?? null }
+  const added = new Map()
+  RECORD_DIRS.flatMap((dir) => (files[dir] ?? []).filter((file) => file.endsWith(JSON_SUFFIX))
+    .map((file) => ({ name: nameOf[dir](file.slice(0, -JSON_SUFFIX.length)), path: join(settingsPath, dir, file) })))
+    .filter(({ name }) => isDeliveryName(name) && !records.has(name))
+    .forEach(({ name, path }) => {
+      const keys = readJson(path)?.delivered
+      if (!added.has(name) && isKeyList(keys)) added.set(name, keys)
+    })
+  return { files, moved: added.size, records: added.size > 0 ? new Map([...records, ...added]) : null }
+}
+
+// legacyPlan 의 기록을 쓰고 앞 판의 디렉터리를 지운다. 기록을 먼저 쓰므로 중간에 끊겨도 다시 실행하면 이미 옮긴 이름은 건너뛰고 지운다.
+export const clearLegacy = (settingsPath, plan) => {
+  if (plan.records != null) writeRecords(settingsPath, plan.records)
+  LEGACY_DIRS.forEach((name) => rmSync(join(settingsPath, name), { recursive: true, force: true }))
 }
 
 // name 앞으로 온 코멘트: 활성 카드의 코멘트 중 to 에 name 이 있고 [assign] 이 아니며 name 이 쓴 것이 아닌 것.
@@ -85,39 +116,34 @@ export const addressed = (project, board, name) => {
     .map((comment) => ({ card, comment })))
 }
 
-// name 의 기록. 없으면 legacy(그 세션의 session id)의 turns 파일, 그것도 없으면 null.
-const recorded = (project, name, legacy) => readRecords(project).get(name) ?? (legacy == null ? null : readTurns(project, legacy))
-
 // 반환: { items, earlier }. items 는 이번에 전달할 코멘트다. kinds 가 비지 않았으면 그 kind 만 낸다.
 // 기록이 없으면 지금 있는 코멘트를 하나씩 알리지 않고 earlier 로 낸다. 호출하는 쪽은 그 수와 읽을 명령만 알리고 둘 다 deliver 로 기록한다.
 // 처음 가져가는 메인 세션이 지금까지의 코멘트 수백 개(2026-12-17 doghoodie 보드 사본의 main 앞 809개)를 ref 로 받지 않게 하려는 것이다.
-export const pending = (project, board, name, { kinds = [], legacy = null } = {}) => {
+export const pending = (project, board, name, { kinds = [] } = {}) => {
   const all = addressed(project, board, name)
-  const keys = recorded(project, name, legacy)
+  const keys = readRecords(project.settingsPath).get(name) ?? null
   if (keys == null) return { items: [], earlier: all }
   const seen = new Set(keys)
   return { items: all.filter((item) => !seen.has(itemKey(item)) && (kinds.length == 0 || kinds.includes(item.comment.kind))), earlier: [] }
 }
 
 // items 를 name 의 기록에 더한다. 기록이 없으면 더할 것이 없어도 빈 기록을 쓴다. 그래야 다음 코멘트가 earlier 가 아니라 items 로 나온다.
-// legacy 의 turns 파일은 이 기록으로 옮겼으므로 지운다.
 // replace 면 기록을 items 로 바꾼다. uk run 이 새 대화를 띄울 때 그 프롬프트에 넣은 코멘트가 그 대화가 본 코멘트이기 때문이다.
-export const deliver = (project, name, items, { legacy = null, replace = false } = {}) => {
-  const records = readRecords(project)
+export const deliver = (project, name, items, { replace = false } = {}) => {
+  const records = readRecords(project.settingsPath)
   const current = records.get(name) ?? null
-  const before = replace ? [] : current ?? (legacy == null ? null : readTurns(project, legacy)) ?? []
+  const before = replace ? [] : current ?? []
   const known = new Set(before)
   const added = items.map(itemKey).filter((key) => !known.has(key))
   if (current != null && !replace && added.length == 0) return
   records.set(name, [...before, ...added])
-  writeRecords(project, records)
-  if (legacy != null) rmSync(turnsFile(project, legacy), { force: true })
+  writeRecords(project.settingsPath, records)
 }
 
 // uk archive 가 카드를 옮긴 뒤 부른다. 그 카드 세션의 기록을 지우고, 다른 기록에서 그 카드의 키를 뺀다. 아카이브한 카드의 코멘트는 전달하지 않는다(addressed 는 활성 카드만 본다).
 export const forgetCards = (project, ids) => {
   if (ids.length == 0) return
-  const records = readRecords(project)
+  const records = readRecords(project.settingsPath)
   if (records.size == 0) return
   const names = new Set(ids.map((id) => `k${id}`))
   const prefixes = ids.map((id) => `k${id}:`)
@@ -125,5 +151,5 @@ export const forgetCards = (project, ids) => {
     .filter(([name]) => !names.has(name))
     .map(([name, keys]) => [name, keys.filter((key) => !prefixes.some((prefix) => key.startsWith(prefix)))]))
   const changed = kept.size < records.size || [...kept].some(([name, keys]) => keys.length < records.get(name).length)
-  if (changed) writeRecords(project, kept)
+  if (changed) writeRecords(project.settingsPath, kept)
 }

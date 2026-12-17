@@ -17,7 +17,6 @@
 //   보드 루트를 세션에 넣는 알림에 적지 않으려는 것이다(docs/comment-delivery.md 5.6). --board · --board-key 로 고른 보드는 첫 줄에 그 루트를 낸다.
 // --turn: 실행기(peer-bridge · claude-peer)의 between-turns 명령으로 부른다(docs/executor-contract.md 6절). --pull 과 같고, 다른 것은 종료 코드 4 하나다.
 //   낼 것이 없으면 stdout 이 비어 실행기가 기다린다. 카드가 run.status 열을 떠났고 낼 것도 없으면 TURN_FINISHED 로 끝나 실행기가 세션을 끝낸다.
-//   환경 변수 UK_SESSION_ID 의 세션이 0.38.0 까지 쓴 .uhd-kanban/turns/ 의 기록이 있으면 그 카드 세션의 전달 기록으로 옮긴다.
 // uhd-kanban inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   이름을 주지 않으면 이 세션의 이름. --all 은 모든 kind 의 코멘트와 답한 question, 아카이브한 카드까지 낸다. --kind 는 그 kind 의 코멘트만 낸다.
 // uhd-kanban inbox [<이름>] --pull [--kind a,b]   이름은 글자 · 숫자 · `_.:-` 64자 이하다(lib/delivery.mjs 의 isDeliveryName).
 // uhd-kanban inbox k<id> --turn [--kind a,b]
@@ -79,20 +78,20 @@ const printItems = (items) => items.forEach(({ card, comment, answered }) => {
 const jsonItem = ({ card, comment, answered }) => ({ card: card.id, path: card.relPath, comment: comment.n, kind: comment.kind, from: comment.from, to: comment.to, at: comment.at, answered, text: comment.text })
 
 // --pull · --turn 의 공통 절차: lock 안에서 전달할 코멘트를 고르고, 그 알림을 내고, 전달 기록에 더한다.
-// legacy 는 0.38.0 까지의 turns 기록을 옮길 session id 다(--turn 만 준다). other 는 부른 세션의 디렉터리에서 찾는 보드가 아니면 true 다(읽을 명령에 --board-key 를 붙인다).
+// other 는 부른 세션의 디렉터리에서 찾는 보드가 아니면 true 다(읽을 명령에 --board-key 를 붙인다).
 // 반환: { board, printed }. printed 는 stdout 에 낸 것이 있는가.
-const pullComments = (project, skillRoot, name, kinds, legacy, other = false) => withBoard(project, (board) => {
-  const found = pending(project, board, name, { kinds, legacy })
+const pullComments = (project, skillRoot, name, kinds, other = false) => withBoard(project, (board) => {
+  const found = pending(project, board, name, { kinds })
   const text = deliveryText(project, skillRoot, name, found, other ? boardKey(project.root) : null)
   if (text != '') console.log(text)
-  deliver(project, name, [...found.earlier, ...found.items], { legacy })
+  deliver(project, name, [...found.earlier, ...found.items])
   return { board, printed: text != '' }
 })
 
 const runTurn = async (project, skillRoot, name, kinds) => {
-  const { executor, sessionId } = callerOf()
+  const { executor } = callerOf()
   if (executor == null) throw new UsageError(t('inbox.turnNoSession', { value: executorSessionId() ?? '' }))
-  const { board, printed } = await pullComments(project, skillRoot, name, kinds, sessionId)
+  const { board, printed } = await pullComments(project, skillRoot, name, kinds)
   if (printed) return 0
   const card = board.cards.find((item) => item.id == cardId(name))
   return card?.status == project.config.run.status ? 0 : TURN_FINISHED
@@ -130,7 +129,7 @@ const runPull = async (skillRoot, name, given, kindFlag) => {
     try {
       const project = loadProject(root)
       const kinds = listFrom(kindFlag).map((kind) => assertKind(project, kind))
-      await pullComments(project, skillRoot, roleName(project, name), kinds, null, root != own)
+      await pullComments(project, skillRoot, roleName(project, name), kinds, root != own)
     } catch (error) {
       if (!(error instanceof ProjectError)) throw error
       errors.push(`${root}: ${error.message}`)

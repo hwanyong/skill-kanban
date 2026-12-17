@@ -295,7 +295,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk show` | Prints one card file as it is. Card sessions read their card file with this command instead of a path |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |
 | `uk flow` | Prints milestone groups, cards, `depends_on`, card sessions and messages between sessions (used by the session flow pane) |
-| `uk migrate` | Converts an older board to format 4. On a format 2 or 3 board it moves `profiles.v2.json` to `profiles.json`. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |
+| `uk migrate` | Converts an older board to format 4. On a format 2 or 3 board it moves `profiles.v2.json` to `profiles.json`. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale`. Delivery files written by 0.39.0 or earlier (`outbox/`, `delivered/` and `turns/` in `.uhd-kanban/`) are removed after their records are moved into `delivered.json` |
 | `uk locale` | Prints the language used in the current directory (used by the pane) |
 | `uk skill` | Installs, updates or removes the `uhd-kanban` skill that Antigravity and Codex both read (`SKILL.md` and the launcher `scripts/uk.mjs`), by default in `~/.agents/skills/uhd-kanban`. It does not overwrite or remove files it did not write |
 

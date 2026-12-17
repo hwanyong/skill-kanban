@@ -271,6 +271,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'delivery.items': ({ name, count: n, command }) => `Delivering ${count(n, 'comment')} addressed to ${name}. Read the comment text with \`${command}\`.`,
   'delivery.earlier': ({ name, count: n, command }) => `There was no delivery record for ${name}, so this recorded as delivered the ${count(n, 'comment')} addressed to ${name} now on the board, without listing their numbers. Read the unanswered ones with \`${command}\`.`,
   'recipients.badFile': ({ path }) => `${path} is not in the recipient board list format ({ "<recipient>": ["<board root>", …] }). Fix or delete it. After deletion, a session running outside a board's directory does not pick up that board's comments until the next comment to its name`,
+  'delivery.legacyLeft': ({ path, files }) => `${path} still holds delivery records written by uk 0.39.0 or earlier (${files.join(', ')}). This version does not read them: move them into delivered.json with uk migrate, then run the command again`,
   'delivery.badRecord': ({ path }) => `${path} is not in the delivery record format ({ "<recipient>": ["k<id>:c<n>", …] }). Fix or delete it. After deletion, the next pull of each recipient records the comments then on the board as delivered`,
   'inbox.answered': 'answered',
   'inbox.summary': ({ name, count: n }) => `${count(n, 'unanswered question')} addressed to ${name}`,
@@ -308,6 +309,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'main.badFile': ({ path }) => `The name in ${path} is not a session name that can be the main session`,
   'migrate.unknownKinds': ({ items }) => `Some comments use a kind that is neither in comments.kinds nor in the LEGACY_KINDS table, so nothing was changed. Add that kind to comments.kinds in config.json as an English id (lowercase letters, digits, -) or fix the card header lines:${list(items)}`,
   'migrate.config': ({ before, after, locale }) => `config.json: locale ${locale} · comments.kinds ${before.join(', ')} → ${after.join(', ')}`,
+  'migrate.legacy': ({ files, moved }) => `Removed delivery files written by uk 0.39.0 or earlier (${files.map(({ name, count }) => `${name}/ ${count} files`).join(', ')}). ${moved} records among them were moved into .uhd-kanban/delivered.json`,
+  'migrate.legacyDry': ({ files, moved }) => `(dry-run) Would remove delivery files written by uk 0.39.0 or earlier (${files.map(({ name, count }) => `${name}/ ${count} files`).join(', ')}). ${moved} records among them would be moved into .uhd-kanban/delivered.json`,
   'migrate.summary': ({ cards, total, headers, config }) => `Changed ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'changed' : 'unchanged'}`,
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) Would change ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'would change' : 'unchanged'}`,
   'migrate.format': ({ from, to, profiles, next }) => `Format ${from} → ${to}: moved ${profiles} to ${next}`,
@@ -332,6 +335,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'init.columns': ({ count: n, dirs }) => `${count(n, 'column')}: ${dirs.join(' · ')}`,
   'init.idStart': ({ start }) => `First card id: k${start} (ids.start in config.json)`,
   'check.summary': ({ cards, archived, root }) => `${count(cards, 'card')} · ${archived} archived (${root})`,
+  'check.legacyDelivery': ({ root, dirs }) => `.uhd-kanban/ of this board (${root}) still holds delivery files written by uk 0.39.0 or earlier (${dirs.map(({ name, count }) => `${name}/ ${count} files`).join(', ')}). uk migrate moves and removes them`,
   'check.home': ({ root }) => `This board (${root}) is in the home directory or the filesystem root. uk in every project below it that has no board of its own uses this board`,
   'check.ancestor': ({ root, ancestor }) => `This board (${root}) is inside the board of ${ancestor}. uk called below ${root} does not use the board in ${ancestor}`,
   'check.children': ({ root, children }) => `Directories right below this board (${root}) have other boards: ${children.join(' · ')}. uk called below those directories does not use this board`,
@@ -432,7 +436,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
-  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
+  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale; delivery files written by 0.39.0 or earlier (outbox/, delivered/, turns/) are removed after their records are moved into delivered.json
   locale                prints the output language (ko · en) used in this directory
   skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity and Codex read
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)

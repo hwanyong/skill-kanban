@@ -28,14 +28,15 @@ export const mainFile = (root) => join(root, SETTINGS_DIR, MAIN_NAME)
 // lock 의 임시 이름은 `lock.<LOCK_SUFFIXES 의 값>-*` 이다(lock.mjs). 쥔 프로세스가 죽으면 남는다.
 export const LOCK_NAME = 'lock'
 export const LOCK_SUFFIXES = { acquire: 'new', discard: 'old', claim: 'break' }
-// 0.39.0 까지 uk comment 가 보낼 메시지를 적던 디렉터리. 0.40.0 부터 읽고 쓰는 코드가 없고, 남은 파일은 uk migrate 가 지운다(docs/comment-delivery.md 6절 4).
+// 0.39.0 까지 uk comment 가 보낼 메시지를 적던 디렉터리. 0.40.0 부터 읽고 쓰는 코드가 없고, 남은 파일은 uk migrate 가 지운다(lib/delivery.mjs 의 clearLegacy).
 export const OUTBOX_NAME = 'outbox'
 export const MESSAGE_LOG_NAME = 'message-log'
 export const MAIN_NAME = 'main.json'
-// 코멘트 전달 기록(delivery.mjs). 임시 파일은 `delivered.json.<pid>.tmp` 다. DELIVERED_NAME 은 0.39.0 의 받는 이름별 기록 디렉터리이고 delivery.mjs 가 읽어 옮긴다.
+// 코멘트 전달 기록(delivery.mjs). 임시 파일은 `delivered.json.<pid>.tmp` 다. DELIVERED_NAME 은 0.39.0 의 받는 이름별 기록 디렉터리이고 uk migrate 가 옮기고 지운다(lib/delivery.mjs 의 legacyPlan).
 export const DELIVERED_FILE = 'delivered.json'
 export const DELIVERED_NAME = 'delivered'
-// 0.38.0 까지 실행기 카드 세션의 전달 기록이 있던 디렉터리. delivery.mjs 가 남은 파일을 읽어 옮긴다.
+// 0.38.0 까지 실행기 카드 세션의 전달 기록이 있던 디렉터리. uk migrate 가 옮기고 지운다(lib/delivery.mjs 의 legacyPlan).
+// 세 디렉터리를 무시 규칙에 두는 것은 uk migrate 를 실행하기 전의 보드에 그 파일이 남아 있기 때문이다.
 export const TURNS_NAME = 'turns'
 
 // 저장소에 추적하면 안 되는 실행 중 파일. config.json · profiles.json(형식 2 · 3 보드는 profiles.v2.json)은 보드의 설정이라 추적한다.

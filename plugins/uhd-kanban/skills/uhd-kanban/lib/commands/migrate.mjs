@@ -10,15 +10,21 @@
 // 4. 형식 2 까지의 보드: question 코멘트마다 0.41.0 까지의 inbox 가 답으로 본 뒤 코멘트(comments.mjs 의 guessedReply)의 머리 줄 re 에 그 question 의 번호를 더하고
 //    형식 3 이상은 답함을 re 로만 세므로, 적지 않으면 답한 question 이 다시 답하지 않은 것으로 목록에 나온다(docs/comment-delivery.md 5.4).
 //    형식으로 한 번만 하는 것은, 형식 3 이상에서 다시 추정하면 --re 를 빠뜨린 답까지 답함으로 세기 때문이다.
+// 5. 0.39.0 까지 쓰던 전달 파일(.uhd-kanban/ 의 outbox/ · delivered/ · turns/): 기록은 delivered.json 에 옮기고 세 디렉터리를 지운다(lib/delivery.mjs 의 legacyPlan · clearLegacy).
+//    형식과 상관없이 그 디렉터리가 있으면 한다. 파일을 지우는 일이라 읽는 형식이 바뀌지 않으므로 형식을 올리지 않는다.
+//    outbox 의 알림은 전달하지 않고 지운다. 0.40.0 부터 받는 세션이 delivered.json 에 없는 코멘트를 보드에서 가져가므로 그 알림이 가리키던 코멘트도 그때 전달된다.
 // 보드가 옛 config.json 으로는 loadProject 를 통과하지 못하므로 config.json 을 직접 읽는다. 쓰기 전에 모든 파일의 새 내용을 계산하고 검사한다.
-// 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다. 카드 → 프로필 표 옮기기 → 프로필 표의 services → config.json 차례로 쓰므로, 중간에 끊겨도 다시 실행하면 이어서 바꾼다.
+// 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다. 카드 → 프로필 표 옮기기 → 프로필 표의 services → 전달 파일 → config.json 차례로 쓰므로, 중간에 끊겨도 다시 실행하면 이어서 바꾼다.
 // uhd-kanban migrate [--dry-run]
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
+import { isSessionId } from '../agents.mjs'
 import { cardPaths } from '../board.mjs'
 import { moveFile } from '../cards.mjs'
 import { addReplies, checkComments, guessedReply, renameKinds } from '../comments.mjs'
+import { clearLegacy, legacyPlan } from '../delivery.mjs'
+import { FrontmatterError, parse } from '../frontmatter.mjs'
 import { t } from '../i18n.mjs'
 import { LEGACY_KINDS, QUESTION_KIND, RUN_KINDS, kindId } from '../kinds.mjs'
 import { addressNames } from '../main.mjs'
@@ -73,6 +79,18 @@ const replyBody = (body, kinds, addressed) => {
   return { body: addReplies(body, replies).body, questions }
 }
 
+// 활성 카드의 session → 그 카드 세션 이름 k<id>. 0.38.0 까지의 turns/<session id>.json 을 그 이름의 기록으로 옮길 때 쓴다(lib/delivery.mjs 의 legacyPlan).
+// 아카이브한 카드는 뺀다. uk archive 가 그 카드 세션의 기록을 지우기 때문이다(forgetCards). frontmatter 를 읽지 못한 카드는 찾을 수 없어 건너뛴다.
+const cardSessions = (cards, archivePath) => new Map(cards.filter((card) => !card.path.startsWith(`${archivePath}${sep}`)).flatMap((card) => {
+  try {
+    const { data } = parse(card.text)
+    return isSessionId(data.session) && Number.isInteger(data.id) ? [[data.session, `k${data.id}`]] : []
+  } catch (error) {
+    if (error instanceof FrontmatterError) return []
+    throw error
+  }
+}))
+
 // 바뀐 줄 수. renameKinds · addReplies 는 머리 줄만 그 자리에서 바꾸므로 줄 수가 같다.
 const changedLines = (before, after) => {
   const lines = after.split('\n')
@@ -116,6 +134,8 @@ export const run = async ({ flags }, { skillRoot }) => {
     const servicesText = withServices(readFileSync(move?.from ?? profilesPath, 'utf8'), skillRoot)
     const servicesProblems = servicesText == null ? [] : validateProfiles(JSON.parse(servicesText), BOARD_FORMAT, relative(root, profilesPath))
     if (servicesProblems.length > 0) throw new ProjectError(t('project.invalid', { path: profilesPath, problems: servicesProblems }))
+    const legacy = legacyPlan(settingsPath, cardSessions(cards, join(boardPath, config.archive.dir)))
+    const legacyDirs = Object.entries(legacy.files).filter(([, files]) => files != null).map(([name, files]) => ({ name, count: files.length }))
     const changed = cards.filter((card) => card.count > 0)
     const configText = formatConfig(next)
     const configChanged = configText != readFileSync(configPath, 'utf8')
@@ -126,11 +146,13 @@ export const run = async ({ flags }, { skillRoot }) => {
     if (servicesText != null) console.log(t(dryRun ? 'migrate.servicesDry' : 'migrate.services', { path: relative(root, profilesPath) }))
     const replied = cards.filter((card) => card.questions > 0)
     if (replying) console.log(t(dryRun ? 'migrate.repliesDry' : 'migrate.replies', { from: format ?? LEGACY_FORMAT, to: BOARD_FORMAT, questions: replied.reduce((sum, card) => sum + card.questions, 0), headers: replied.reduce((sum, card) => sum + card.replyHeaders, 0), cards: replied.length }))
+    if (legacyDirs.length > 0) console.log(t(dryRun ? 'migrate.legacyDry' : 'migrate.legacy', { files: legacyDirs, moved: legacy.moved }))
     console.log(t(dryRun ? 'migrate.summaryDry' : 'migrate.summary', { cards: changed.length, total: cards.length, headers, config: configChanged }))
     if (dryRun) return 0
     changed.forEach((card) => writeFileSync(card.path, card.body))
     if (move) moveFile({ root, boardPath }, move.from, move.to)
     if (servicesText != null) writeFileSync(profilesPath, servicesText)
+    if (legacyDirs.length > 0) clearLegacy(settingsPath, legacy)
     if (configChanged) writeFileSync(configPath, configText)
     return 0
   })

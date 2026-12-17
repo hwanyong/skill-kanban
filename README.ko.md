@@ -292,7 +292,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk show` | 카드 파일 하나를 그대로 출력한다. 카드 세션은 카드 파일을 경로 대신 이 명령으로 읽는다 |
 | `uk board` | 열마다 카드 수, 세션 상태, milestone 마다 끝난 수 / 전체 수를 출력한다(pane 이 쓴다) |
 | `uk flow` | milestone 묶음 · 카드 · `depends_on` · 카드 세션 · 세션 사이 메시지를 출력한다(세션 흐름 pane 이 쓴다) |
-| `uk migrate` | 옛 보드를 형식 4 로 바꾼다. 형식 2 · 3 보드는 `profiles.v2.json` 을 `profiles.json` 으로 옮긴다. 형식 2 까지의 보드는 답함으로 센 `question` 의 번호를 답으로 본 코멘트의 `re` 에 적는다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |
+| `uk migrate` | 옛 보드를 형식 4 로 바꾼다. 형식 2 · 3 보드는 `profiles.v2.json` 을 `profiles.json` 으로 옮긴다. 형식 2 까지의 보드는 답함으로 센 `question` 의 번호를 답으로 본 코멘트의 `re` 에 적는다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다. 0.39.0 까지 쓰던 전달 파일(`.uhd-kanban/` 의 `outbox/` · `delivered/` · `turns/`)은 기록을 `delivered.json` 에 옮기고 지운다 |
 | `uk locale` | 지금 디렉터리에서 쓸 언어를 출력한다(pane 이 쓴다) |
 | `uk skill` | Antigravity · Codex 가 함께 읽는 `uhd-kanban` 스킬(`SKILL.md` 와 실행 스크립트 `scripts/uk.mjs`)을 설치 · 갱신 · 제거한다. 기본 경로는 `~/.agents/skills/uhd-kanban` 이다. 이 명령이 쓰지 않은 파일은 덮어쓰거나 지우지 않는다 |
 

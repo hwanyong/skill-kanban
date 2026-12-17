@@ -3,7 +3,7 @@
 // 2026-10-29 실측: `--bg --resume` 은 이전 대화를 이어받은 새 session id 로 떴다. 그래서 카드의 session 을 새 id 로 고쳐 적는다.
 // 체크포인트는 카드의 [progress] 코멘트다. 이어 간 세션에 그 코멘트를 읽으라고 프롬프트로 준다.
 // 그 카드 세션의 전달 기록(lib/delivery.mjs)에 없는 코멘트의 번호와 읽을 명령을 프롬프트 끝에 적고, 띄운 뒤 기록에 더한다. 이어 간 세션은 같은 대화라 기록을 이어 쓴다.
-// 기록이 없으면(0.38.0 까지 띄운 카드) 앞 세션의 .uhd-kanban/turns/<session id>.json 을 옮기고, 그것도 없으면 지금 코멘트를 하나씩 적지 않고 기록한다. 프롬프트가 이미 마지막 [progress] 뒤의 코멘트를 읽으라고 한다.
+// 기록이 없으면 지금 코멘트를 하나씩 적지 않고 기록한다. 프롬프트가 이미 마지막 [progress] 뒤의 코멘트를 읽으라고 한다.
 // uhd-kanban recover [<k id>…] [--dry-run] [--force]   id 를 주지 않으면 run.status 열의 카드 전부.
 // --force 는 끝난(state done) 세션도 이어 간다. 세션이 끝났는데 카드에 작업이 남은 때다. 이어 감 판정과 같이 run.max_parallel 에 센다.
 // 재부팅으로 pid 없이 state failed 가 된 세션은 --force 없이 이어 간다(lib/executors/claude-code.mjs 의 classify).
@@ -139,7 +139,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         continue
       }
       const launch = { name: sessionName(card.id), resume: sessionId, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, card.id) }
-      const comments = pending(project, current, launch.name, { legacy: sessionId })
+      const comments = pending(project, current, launch.name)
       const tr = translator(project.locale)
       const why = verdict == 'restart' ? tr('recover.whyRestart', { startedAt: executor.startedAt(session), toolPending: found.toolPending }) : session ? `state ${session.state}${found.verdict == 'done' ? ', --force' : ''}` : tr('recover.whyMissing', { list: executor.cli.list })
       if (dryRun) {
@@ -155,7 +155,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
         console.log(t('recover.cannotRun', { id: card.id, problem: launchProblem }))
         continue
       }
-      deliver(project, launch.name, [...comments.earlier, ...comments.items], { legacy: sessionId })
+      deliver(project, launch.name, [...comments.earlier, ...comments.items])
       if (!counted) running += 1
       counts.resumed += 1
       const { shortId, session: resumed } = launched

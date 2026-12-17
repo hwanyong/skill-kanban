@@ -62,7 +62,7 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
   - `pending(project, board, name)`: name 앞 코멘트 중 `[assign]` 이 아니고, name 이 쓴 것이 아니고, 기록에 없는 것.
   - `deliver(project, name, keys)`: 기록에 더한다.
 - 기록이 없는 이름이 처음 가져가면 지금 있는 코멘트를 하나씩 적지 않고 전달한 것으로 기록하고, 그 수와 `uk inbox <이름>` 만 낸다(8절 5). 2026-12-17 보드 사본에서 센 main 앞 코멘트는 doghoodie 809개, poieve 889개였다.
-  - 예외: 0.38.0 까지 띄운 실행기 카드 세션에 `.uhd-kanban/turns/<session id>.json` 이 있으면 그 키를 옮겨 시작하고 그 파일을 지운다. `--turn` 은 `UK_SESSION_ID` 의, `uk recover` 는 카드에 적힌 앞 세션의 session id 로 찾는다.
+  - 0.38.0 까지 띄운 실행기 카드 세션의 `.uhd-kanban/turns/<session id>.json` 과 0.39.0 의 `.uhd-kanban/delivered/<이름>.json` 은 0.45.0 부터 `uk migrate` 가 이 기록에 옮긴다(6절 4). 옮기지 않은 파일이 남아 있으면 기록을 읽는 명령이 멈추고 `uk migrate` 를 실행하라고 알린다.
 - 기록에는 활성 카드의 키만 둔다. `uk archive` 가 카드를 옮기면 그 카드 세션의 기록을 지우고 다른 기록에서 그 카드의 키를 뺀다. 아카이브한 카드의 코멘트는 전달하지 않는다.
 - 전달은 「답함」을 보지 않는다. 기록만 본다. 그래서 5.4 의 답함 판정이 틀려도 전달에는 영향이 없다.
 
@@ -91,6 +91,7 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 - (0.40.0) `.uhd-kanban/outbox/` 를 읽고 쓰는 코드(`lib/outbox.mjs`), `uk outbox` 의 두 모드, `uk check` 의 outbox 검사. 남은 파일은 6절 4 의 `uk migrate` 가 지운다.
 - (0.40.0) mod 의 `deliverOutbox` · `deliverExecutorOutbox` 와 `tool.call` 훅의 outbox 처리
 - (0.39.0) `.uhd-kanban/turns/`. 5.1 의 전달 기록으로 옮겼다.
+- (0.45.0) `lib/delivery.mjs` 가 `.uhd-kanban/delivered/` · `turns/` 의 기록을 읽어 옮기던 코드와 `--turn` · `uk recover` 가 그 코드에 넘기던 session id. `uk migrate` 가 옮긴다(6절 4).
 
 남기는 것: 세션 흐름 view 가 읽는 `uk message-log` 기록. 이것은 모델이 SendMessage 도구로 직접 보낸 메시지를 적는다. mod 가 보낸 것은 적지 않는다(`register.tsx` 의 `session.send` 훅이 `origin.kind` 가 `model` 인 것만 적는다).
 
@@ -126,7 +127,7 @@ pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 
 1. (0.39.0) 전달 기록, `pending` · `deliver`, `uk inbox --pull` 을 만든다. `--turn` 을 같은 함수로 바꾼다. `uk run` · `uk recover` 의 프롬프트에 ref 목록을 넣는다.
 2. (0.40.0) mod 가 Claude Code 세션에서 `--pull` 을 실행하게 하고 push 방식 1 · 2 · 3 을 지웠다. 받는 이름을 `k<id>` · `main` 밖으로 넓히고(8절 7) 받는 이름별 보드 목록을 더했다(8절 8).
 3. (0.42.0) `uk comment --re` 와 머리 줄의 `re` 목록을 더하고, `uk inbox` 의 답함 판정을 그것으로 바꿨다(8절 2). 답함을 `question` 에만 두고(8절 10), 보드 형식을 3 으로 올려 `uk migrate` 가 기존 답함을 `re` 로 적게 했다(8절 9).
-4. 기존 보드의 이전: 남은 `.uhd-kanban/outbox/` · `.uhd-kanban/turns/` 파일을 `uk migrate` 가 전달 기록으로 옮기거나 지운다.
+4. (0.45.0) 기존 보드의 이전: `uk migrate` 가 남은 `.uhd-kanban/delivered/` · `turns/` 의 기록을 `delivered.json` 에 옮기고 `outbox/` · `delivered/` · `turns/` 를 지운다(`lib/delivery.mjs` 의 `legacyPlan` · `clearLegacy`). `turns/<session id>.json` 은 그 session 을 적은 활성 카드의 세션 이름으로 옮기고, 그런 카드가 없으면 옮기지 않는다. `outbox/` 의 알림은 전달하지 않는다. 그 알림이 가리키던 코멘트는 받는 세션이 보드에서 가져가기 때문이다. 형식은 올리지 않는다. 읽는 형식이 바뀌지 않기 때문이다. 대신 옮기지 않은 기록이 남은 보드에서는 기록을 읽는 명령이 멈추고, `uk check` 는 세 디렉터리가 남아 있으면 stderr 로 알린다.
 
 각 차례는 따로 릴리스하고, 앞 차례를 확인한 뒤 다음 차례를 시작한다.
 
@@ -157,7 +158,7 @@ pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 
 
 1단계를 구현하기 전에 정한 것 두 가지. 2026-12-17 사용자 결정(「둘 다 권장안대로 진행해」).
 
-5. **기록이 없는 이름의 첫 가져가기는 기준선만 적는다.** 지금 있는 코멘트를 모두 전달한 것으로 기록하고 그 수와 `uk inbox <이름>` 만 낸다. 실행기 세션에 `.uhd-kanban/turns/` 기록이 있으면 그것을 옮긴다(5.1).
+5. **기록이 없는 이름의 첫 가져가기는 기준선만 적는다.** 지금 있는 코멘트를 모두 전달한 것으로 기록하고 그 수와 `uk inbox <이름>` 만 낸다. 0.39.0 까지의 기록 파일이 남아 있으면 기준선을 적지 않고 멈춘다(6절 4).
 6. **`uk run` 은 기록을 새로 쓰고 `uk recover` 는 더한다.** 기록이 「그 대화가 본 코멘트」와 같게 하려는 것이다(5.2).
 
 2단계를 구현하며 정한 것 두 가지. 2026-12-17 사용자 결정.
