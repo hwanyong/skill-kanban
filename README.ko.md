@@ -527,8 +527,9 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 - `service:` 태그 카드를 띄울 때만: 그 실행기. agy · codex 는 peer-bridge 0.9.0 이상(`pbridge card` 가 있는 `pbridge`, codex 프로필에 `profile` 을 적은 보드는 0.11.0 이상)과 그 서비스의 CLI, claude-peer 는 `claude-peer card` 가 있는 `claude-peer`(claude-peer 0.2.1 이상. npm 에 올라간 판 중 `card` 명령이 처음 든 것이 0.2.1 이다)
 - route 카드(`service:@<route>`)를 띄울 때만: `PATH` 에 있는 peer-bridge 0.11.0 이상의 `pbridge`(`pbridge doctor` 가 `schema_version` 1 을 내는 판). 서비스 카드의 요구 판은 위 줄과 같다
 - 메인을 peer-bridge 피어로 등록할 때만(`uk main --set <handle> --peer-bridge`): 카드 세션과 메인 세션이 쓰는 `PATH` 에 있는 `pbridge`(peer-bridge 0.9.0 으로 확인했다)
-- 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드는 `git mv` 로 옮긴다).
-- macOS 에서 개발했다. 다른 플랫폼에서는 확인하지 않았다.
+- 그 밖에 설치할 것은 없다. Docker · 데이터베이스 · npm 패키지를 쓰지 않는다. `git` 은 프로젝트가 git 저장소일 때만 쓴다(git 이 추적하는 카드를 옮기면 git 색인에도 그 이동을 적는다).
+- macOS 에서 개발했다. Windows 는 2026-12-17 에 Windows 11 ARM64(Node.js 26.10.0 · Git for Windows 2.56.1 · peer-bridge 0.11.6)에서 Claude Code 대신 npm 으로 설치한 시험용 `claude` 명령으로 확인했다. 확인한 것은 `uk` 명령 21가지(`recover` · `migrate` 는 `--dry-run` 만), 한 보드와 서로 다른 보드 여덟 개에서 동시에 실행한 `uk comment` 여덟 개, Claude Code 카드의 `uk run`, route 카드의 `uk run --dry-run` 이다. Windows 에서 확인하지 않은 것: 보드 모니터 mod 와 세션 흐름 pane, 실제 `claude --bg` 세션, 서비스 카드(agy · codex · claude-peer), x64 Windows. Linux 는 확인하지 않았다.
+- Windows 에서 npm 으로 설치한 `claude` · `pbridge` · `claude-peer` 는 `<이름>.cmd` 파일이다. uk 는 그 `.cmd` 의 마지막 줄에 적힌 스크립트를 읽어 `cmd.exe` 를 거치지 않고 Node.js 로 실행하므로, 카드 본문의 `& | < > % ^` 가 그대로 프로그램에 전달된다(`lib/spawn-target.mjs`). npm 이 만들지 않은 `.cmd` · `.bat` 는 실행하지 않는다.
 
 ## 사용 주의사항
 

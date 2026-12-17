@@ -4,10 +4,10 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { callerSessionId, claudeConfigDir, readAgents, sessionById } from './agents.mjs'
 import { BOARD_FORMAT, LEGACY_FORMAT } from './format.mjs'
-import { git } from './git.mjs'
+import { git, gitPath } from './git.mjs'
 
 export const SETTINGS_DIR = '.uhd-kanban'
 export const BOARD_DIR = 'kanban'
@@ -53,8 +53,8 @@ export const hasBoard = (dir) => existsSync(configFile(dir))
 
 const gitMainRoot = (cwd) => {
   try {
-    const common = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim()
-    return common.endsWith('/.git') ? dirname(common) : null
+    const common = gitPath(git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())
+    return basename(common) == '.git' ? dirname(common) : null
   } catch {
     return null
   }
@@ -70,7 +70,7 @@ const walkUp = (start) => {
 // cwd 가 든 git worktree 의 루트. git 저장소가 아니면 null.
 const gitToplevel = (cwd) => {
   try {
-    return git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel']).trim()
+    return gitPath(git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel']).trim())
   } catch {
     return null
   }

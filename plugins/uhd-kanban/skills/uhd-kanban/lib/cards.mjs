@@ -2,12 +2,12 @@
 // 저장소가 git 이고 파일이 추적 중이면 디스크에서 rename 한 뒤 git 색인을 그 경로로 갱신해 이력을 잇는다. 색인에 적는 이름은 디렉터리 엔트리가 돌려준 이름과 같은 정규형으로 한다(아래 indexEntry · diskEntry).
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative } from 'node:path'
+import { basename, dirname, join, posix, relative, sep } from 'node:path'
 import { readBoard } from './board.mjs'
 import { checkFields } from './card-fields.mjs'
 import { serialize } from './frontmatter.mjs'
 import { activeName } from './filename.mjs'
-import { git } from './git.mjs'
+import { git, gitRelative } from './git.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
 import { COLLECTION_TYPE, completedStatuses, idStart, milestoneStatuses } from './project.mjs'
@@ -48,8 +48,8 @@ const insideWorkTree = (root) => {
 // 작업 트리 밖이거나 색인에 없으면 null 이고, moveFile 은 그때 디스크에서만 옮긴다.
 const indexEntry = (root, path) => {
   if (!insideWorkTree(root)) return null
-  const dir = relative(root, dirname(path))
-  const target = join(dir, basename(path)).normalize('NFC')
+  const dir = gitRelative(root, dirname(path))
+  const target = posix.join(dir, basename(path)).normalize('NFC')
   // -z 를 쓴다. 기본값 core.quotePath=true 는 비ASCII 이름을 8진 전위로 바꿔 적어 나오므로 정규형 비교가 성립하지 않는다.
   return git(root, ['ls-files', '-z', '--', dir]).split('\0').find((name) => name.normalize('NFC') == target) ?? null
 }
@@ -63,7 +63,7 @@ const diskEntry = (path) => {
 // 옮긴 뒤 원래 디렉터리가 비었으면 지운다. 열 디렉터리는 카드가 들어갈 때 만들므로(init.mjs) 빈 열 디렉터리를 남기지 않는다.
 // kanban/ 자체와 그 위는 지우지 않는다. 숨김 파일(.DS_Store 등)이 남은 디렉터리는 비지 않은 것으로 본다.
 export const removeIfEmpty = (project, dir) => {
-  if (!dir.startsWith(`${project.boardPath}/`) || !existsSync(dir) || readdirSync(dir).length > 0) return
+  if (!dir.startsWith(`${project.boardPath}${sep}`) || !existsSync(dir) || readdirSync(dir).length > 0) return
   rmdirSync(dir)
   removeIfEmpty(project, dirname(dir))
 }
@@ -86,7 +86,7 @@ export const moveFile = (project, from, to) => {
   // `git mv` 는 요청받은 목적지 철자를 색인에 그대로 적는다. 그래서 디스크가 NFD 로 저장한 카드와 색인이 NFC 로 갈린다(2026-11-24 실측: SMB 저장소에서 카드 이동 뒤 `git status --porcelain -M0` 가 같은 카드를 R 과 ?? 로 나눠 찍었다). rename 뒤 git add 로 두 경로를 담으면 색인이 디스크 철자를 따른다.
   if (entry != null) {
     const spec = (p) => (precomposed(project.root) ? p.normalize('NFC') : p)
-    git(project.root, ['add', '-A', '--', entry, spec(relative(project.root, join(dirname(to), diskEntry(to))))])
+    git(project.root, ['add', '-A', '--', entry, spec(gitRelative(project.root, join(dirname(to), diskEntry(to))))])
   }
   removeIfEmpty(project, dirname(from))
 }

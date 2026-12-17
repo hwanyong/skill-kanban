@@ -530,8 +530,9 @@ The design and verification notes are in [`docs/session-flow-view.md`](docs/sess
 - Only to start `service:` tagged cards: the executor. For agy and codex, peer-bridge 0.9.0 or later (`pbridge`, which has `pbridge card`; 0.11.0 or later for a board whose codex profiles set `profile`) and the service's CLI; for claude-peer, a `claude-peer` that has `claude-peer card` (claude-peer 0.2.1 or later; 0.2.1 is the first version on npm with the `card` command)
 - Only to start route cards (`service:@<route>`): `pbridge` of peer-bridge 0.11.0 or later on `PATH` (the release whose `pbridge doctor` prints `schema_version` 1). The requirement for service cards stays as in the line above
 - Only when a peer-bridge peer is registered as the main (`uk main --set <handle> --peer-bridge`): `pbridge` on the `PATH` of the card sessions and the main session (checked with peer-bridge 0.9.0)
-- Nothing else to install: no Docker, no database, no npm packages. `git` is used only when the project is a git repository (cards tracked by git move with `git mv`).
-- Developed on macOS. Other platforms have not been verified.
+- Nothing else to install: no Docker, no database, no npm packages. `git` is used only when the project is a git repository (moving a card that git tracks also records the rename in the git index).
+- Developed on macOS. Windows was checked on 2026-12-17 on Windows 11 ARM64 (Node.js 26.10.0, Git for Windows 2.56.1, peer-bridge 0.11.6) with a test `claude` command installed by npm in place of Claude Code: all 21 `uk` commands (`recover` and `migrate` with `--dry-run` only), eight `uk comment` runs at once on one board and on eight boards, the `uk run` of a Claude Code card, and the `uk run --dry-run` of a route card. Not checked on Windows: the board monitor mod and the session flow pane, real `claude --bg` sessions, service cards (agy, codex, claude-peer), and Windows on x64. Linux has not been checked.
+- On Windows, `claude`, `pbridge` and `claude-peer` installed by npm are `<name>.cmd` files. uk reads the script named in the last line of the `.cmd` and runs it with Node.js instead of going through `cmd.exe`, so `& | < > % ^` in a card body reach the program unchanged (`lib/spawn-target.mjs`). A `.cmd` or `.bat` that npm did not make is not run.
 
 ## Usage notes
 

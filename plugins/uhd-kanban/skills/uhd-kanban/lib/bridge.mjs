@@ -7,12 +7,12 @@
 // 받는 쪽(pbridge poll)에는 kind prompt 인 메시지가 <peer-message from="cli:uhd-kanban" …> 로 갔다. 그래서 코멘트 글은 넣지 않고
 // 코멘트 번호와 읽을 명령만 적는다(docs/comment-delivery.md 4절 불변식 2).
 
-import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { ProjectError } from './errors.mjs'
 import { PBRIDGE } from './executors/peer-bridge.mjs'
 import { t } from './i18n.mjs'
 import { inboxReadCommand } from './prompt.mjs'
+import { spawnCommand } from './spawn-target.mjs'
 
 // 받는 쪽의 peer-message 에 from 으로 나오는 보낸 쪽 이름.
 const FROM = 'cli:uhd-kanban'
@@ -25,7 +25,7 @@ const TIMEOUT_MS = 35000
 // 0.39.0 까지는 `cd <보드 루트> && node … inbox main` 이었다. 보드 밖 세션의 읽을 명령(lib/prompt.mjs 의 deliveryText)과 같은 꼴로 맞췄다.
 export const inboxCommand = (root) => inboxReadCommand(fileURLToPath(new URL('..', import.meta.url)), 'main', { board: root })
 
-const pbridge = (args) => spawnSync(PBRIDGE, [...args, '--json'], { encoding: 'utf8', timeout: TIMEOUT_MS })
+const pbridge = (args) => spawnCommand(PBRIDGE, [...args, '--json'], { encoding: 'utf8', timeout: TIMEOUT_MS })
 
 const parsed = (stdout) => {
   try {

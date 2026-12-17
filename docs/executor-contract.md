@@ -14,6 +14,7 @@ uhd-kanban 은 Claude Code 카드를 지금처럼 `claude --bg` 로 띄운다. C
 - 세 프로그램은 각자 단독으로 동작한다. 연동은 CLI 의 `--json` 출력과 형식 버전이 있는 데이터 파일로만 한다. 남의 모듈을 import 하지 않고 남의 내부 파일을 직접 읽지 않는다.
 - uk 가 읽는 것은 세 가지뿐이다. ① `<실행 파일> cards --json --all` 의 출력 ② 그 출력 항목의 `transcriptPath` 가 가리키는 JSONL 파일 ③ route 카드를 띄울 때 `pbridge doctor --json` 의 출력(8절). 상태 파일을 두는 디렉터리(stateDir)는 실행기 내부 사항이고 uk 는 그 위치를 모른다.
 - 연동 대상이 없으면 명시적으로 실패한다. 실행 파일이 없거나 출력이 이 계약과 다르면 uk 는 오류로 끝나고, 다른 동작(예: Claude Code 로 띄우기)으로 바꾸지 않는다.
+- Windows 에서 npm 전역 설치는 실행 파일을 cmd-shim 이 만든 `<이름>.cmd` 로 둔다. uk 는 `PATH` 와 `PATHEXT` 로 그 파일을 찾고, 마지막 줄에 적힌 실제 스크립트를 node 로 실행한다. `cmd.exe` 를 거치지 않으므로 인자(`--prompt-file` 경로 · `--between-turns` 의 JSON 등)를 `cmd.exe` 가 다시 해석하지 않는다(`lib/spawn-target.mjs`, peer-bridge `src/runtime/spawn-target.mjs` 와 같은 방법). cmd-shim 이 만들지 않은 `.cmd` · `.bat` 는 Node 가 셸 없는 실행을 EINVAL 로 거부하고, uk 는 그 오류로 끝난다.
 
 ## 2. 세션 항목
 

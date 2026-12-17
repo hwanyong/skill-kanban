@@ -2,7 +2,6 @@
 // 읽는 것은 실행 파일의 `cards --json [--all]` 출력과 그 항목의 transcriptPath 가 가리키는 JSONL 뿐이다(1절). 실행 파일이 없거나 출력이 계약과 다르면 명시적으로 실패한다.
 // 반환하는 값은 lib/executors/claude-code.mjs 의 export 중 stopCommand · stop · startedAt 을 뺀 것이다. 계약 실행기의 판정에는 restart 가 없어 recover 가 세 가지를 부르지 않는다.
 
-import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -12,6 +11,7 @@ import { sameHost } from '../host.mjs'
 import { t } from '../i18n.mjs'
 import { runEnv } from '../project.mjs'
 import { recordedServices } from '../services.mjs'
+import { spawnCommand } from '../spawn-target.mjs'
 import { isoSeconds } from '../time.mjs'
 
 const CONTRACT_VERSION = 1
@@ -74,7 +74,7 @@ const parseList = (command, stdout) => {
 const readSessions = (name, bin, all) => {
   const args = ['cards', '--json', ...(all ? ['--all'] : [])]
   const command = `${bin} ${args.join(' ')}`
-  const result = spawnSync(bin, args, { encoding: 'utf8' })
+  const result = spawnCommand(bin, args, { encoding: 'utf8' })
   if (result.error?.code == 'ENOENT') throw new ProjectError(t('executors.noBin', { executor: name, bin }))
   if (result.error) throw result.error
   if (result.status != 0) throw new ProjectError(t('executors.cardsFailed', { command, status: result.status, stderr: (result.stderr ?? '').trim().split('\n')[0] || '-' }))
@@ -162,7 +162,7 @@ export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopC
         const files = { prompt: join(dir, 'prompt.md'), env: hasEnv(spec.settings) ? join(dir, 'env.json') : null }
         writeFileSync(files.prompt, prompt, { mode: 0o600 })
         if (files.env) writeFileSync(files.env, JSON.stringify(spec.settings.env), { mode: 0o600 })
-        const result = spawnSync(bin, launchArgs(spec, cwd, files), { cwd, encoding: 'utf8' })
+        const result = spawnCommand(bin, launchArgs(spec, cwd, files), { cwd, encoding: 'utf8' })
         if (result.error?.code == 'ENOENT') throw new ProjectError(t('executors.noBin', { executor: name, bin }))
         if (result.error) throw result.error
         const launched = result.status == 0 ? launchedOf(result.stdout) : null

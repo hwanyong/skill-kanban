@@ -6,7 +6,6 @@
 // doctor 가 판정을 내지 못한 경우(실행 파일 없음 · 제한 시간 초과(DOCTOR_TIMEOUT_MS) · 종료 코드 0 · 1 밖 · stdout 이 JSON 아님 · schema_version 이 없거나 다름)는 다음 후보로 넘어가지 않고 명시적으로 실패한다.
 // 판이 맞지 않는 것을 다음 후보로 감추지 않으려는 것이다.
 
-import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +18,7 @@ import { candidatePath, candidateSpec, isObject, routeOf } from './profiles.mjs'
 import { loadProject } from './project.mjs'
 import { saveSessionSettings, sessionSettings } from './session-settings.mjs'
 import { DOCTOR_RUNTIMES } from './services.mjs'
+import { spawnCommand } from './spawn-target.mjs'
 
 // Claude Code 후보의 doctor runtime. 서비스 후보는 DOCTOR_RUNTIMES 의 값이다.
 const CLAUDE_RUNTIME = 'cc'
@@ -64,7 +64,7 @@ const doctor = (runtime, args) => {
   const argv = ['doctor', '--json', '--runtime', runtime, ...args]
   const command = `${PBRIDGE} ${argv.join(' ')}`
   const timeout = DOCTOR_TIMEOUT_MS[runtime]
-  const result = spawnSync(PBRIDGE, argv, { encoding: 'utf8', timeout })
+  const result = spawnCommand(PBRIDGE, argv, { encoding: 'utf8', timeout })
   if (result.error?.code == 'ENOENT') throw new ProjectError(t('routes.noBin', { bin: PBRIDGE, version: DOCTOR_SINCE }))
   if (result.error?.code == 'ETIMEDOUT') throw new ProjectError(t('routes.doctorTimeout', { command, seconds: timeout / 1000 }))
   if (result.error) throw result.error

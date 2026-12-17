@@ -59,7 +59,9 @@ const main = async () => {
     return 2
   }
   const skillRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
-  const { run, ARGS } = await import(join(skillRoot, 'lib', 'commands', file))
+  // import() 는 모듈 지정자로 URL 을 받는다. 파일 경로를 주면 Windows 에서 `C:\…` 의 `c:` 를 URL scheme 으로 읽어
+  // ERR_UNSUPPORTED_ESM_URL_SCHEME 으로 거절했다(2026-12-17 Windows 11 ARM64 · Node 26.10.0 에서 모든 명령이 시작하자마자 종료 코드 1).
+  const { run, ARGS } = await import(new URL(`../lib/commands/${file}`, import.meta.url).href)
   try {
     // 인자를 run 보다 먼저 검사한다. 도움말 요청이면 명령을 실행하지 않는다.
     const args = parseArgs(rest, ARGS)

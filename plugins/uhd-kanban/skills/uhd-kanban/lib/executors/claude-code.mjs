@@ -6,7 +6,6 @@
 // Claude Code 가 아닌 서비스의 실행기는 docs/executor-contract.md 의 계약으로 읽는다(lib/executors/contract.mjs). 이 실행기는 그 계약을 쓰지 않고 claude CLI 를 직접 부른다.
 // 2026-10-29 실측(2.1.312): `claude agents --json` 의 항목마다 pid · id(짧은 id) · cwd · kind · startedAt · sessionId · name · status · state 가 있다. pid · status 는 프로세스가 있을 때만 있다.
 
-import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -14,6 +13,7 @@ import { claudeConfigDir, readAgents } from '../agents.mjs'
 import { t } from '../i18n.mjs'
 import { ProjectError } from '../errors.mjs'
 import { saveSessionSettings, sessionSettings } from '../session-settings.mjs'
+import { spawnCommand } from '../spawn-target.mjs'
 import { isoSeconds } from '../time.mjs'
 
 export const name = 'claude-code'
@@ -54,7 +54,7 @@ export const command = (spec) => `claude ${[...BACKGROUND_ARGS, ...launchArgs(sp
 // 프롬프트는 `--` 뒤에 둔다. 카드 본문이 `-` 로 시작하면(마크다운 목록) claude 가 그 줄을 옵션으로 읽는다.
 export const launch = (spec, prompt, cwd) => {
   saveSessionSettings(spec.settings)
-  const result = spawnSync('claude', [...BACKGROUND_ARGS, ...launchArgs(spec), '--', prompt], { cwd, encoding: 'utf8' })
+  const result = spawnCommand('claude', [...BACKGROUND_ARGS, ...launchArgs(spec), '--', prompt], { cwd, encoding: 'utf8' })
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
   const match = /claude stop (\S+)/.exec(output)
   if (result.status != 0 || !match) throw new ProjectError(t('sessions.launchFailed', { status: result.status, output }))
@@ -84,7 +84,7 @@ export const spawned = async ({ shortId }) => {
 export const stopCommand = (session) => `${cli.stop} ${session.id}`
 
 export const stop = (session) => {
-  const result = spawnSync('claude', ['stop', session.id], { encoding: 'utf8' })
+  const result = spawnCommand('claude', ['stop', session.id], { encoding: 'utf8' })
   if (result.status != 0) throw new ProjectError(t('sessions.stopFailed', { shortId: session.id, status: result.status, output: `${result.stdout}${result.stderr}`.trim() }))
 }
 
