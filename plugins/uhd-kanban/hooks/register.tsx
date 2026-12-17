@@ -21,6 +21,7 @@ import { fillSlot, hoversKey, offerChoice, offerKey, placementIn, readPlacement,
 // pane-grid 의 배치에 이 mod 의 칸이 있으면 자기 pane 을 닫고 그 grid pane 의 칸에 같은 그림을 그린다(plugin-pane-grid 의 docs/grid-and-tabs.md §3.3 · §3.5).
 // 두 번째 pane 은 세션 흐름 view 다(flow.tsx, docs/session-flow-view.md). `/kanban-flow` 나 pane-grid 의 member id `uhd-kanban.flow` 로만 열고, 같은 갱신 타이머가 flow 명령을 실행한다.
 // session.send 훅이 이 세션의 모델이 SendMessage 도구로 보낸 메시지를 message-log 명령으로 적는다. 세션 흐름 view 의 최근 메시지가 그 기록을 읽는다.
+// 이 세션 앞으로 온 코멘트는 턴이 끝날 때와 갱신 주기마다 `uhd-kanban inbox --pull` 로 가져와 $.prompt.submit 으로 넣는다(pullComments, docs/comment-delivery.md 5.2).
 // 막대 칸에 포인터를 올리면 그 카드의 hover 툴팁이 보이고, 툴팁 안의 Button 을 누르면 pane 맨 아래에 그 카드의 상세가 보인다(2026-11-27 사용자 요청).
 // 툴팁 · 상세는 flow.tsx 의 것이고 값은 flow 명령의 결과다. 그래서 보드 모니터가 열려 있으면 flow 명령도 같은 주기로 실행한다.
 // 칸을 바로 누르게 하려면 막대를 칸마다 Button 으로 그려야 한다. 2026-11-27 시험에서 그 방식은 움직이는 카드가 있을 때 claude 프로세스 CPU 가
@@ -38,8 +39,6 @@ const FLOW_PANE = 'uhd-kanban-flow'
 const FLOW_TITLE = 'uhd-kanban flow'
 const FLOW_COMMAND = 'kanban-flow'
 const FLOW_MEMBER = `${PLUGIN}.${FLOW_VIEW}`
-// uk comment 가 stdout 에 내는 SendMessage 줄의 앞머리(lib/commands/comment.mjs). Bash 결과에 이 줄이 있을 때만 outbox 명령을 부른다.
-const SEND_LINE = /^SendMessage to=/m
 // 메인 세션에서 guard 명령으로 판정하는 도구. 이 셋의 입력은 고칠 파일을 file_path · notebook_path 로 갖는다.
 const GUARDED_TOOLS = ['Edit', 'Write', 'NotebookEdit'] as const
 // 격자의 프레임 간격. 터미널에서만 재생한다. 2.1.312 의 실측은 README 의 보드 모니터 pane 절에 있다.
@@ -98,17 +97,8 @@ const TEXT = {
     runningPrefix: (status: string) => `${status} 마지막 활동: `,
     eta: (days: number) => ` · 약 ${days}일`,
     etaStalled: (days: number) => ` · ${days}일 처리 0`,
-    outboxReport: (lines: string[]) => `uhd-kanban 보드 모니터 mod 가 이 명령의 SendMessage 줄을 처리했다. 「보냄」 줄은 SendMessage 도구로 다시 보내지 않는다. 「보내지 못함」 줄만 SendMessage 도구로 보낸다.\n${lines.join('\n')}`,
-    outboxSent: (line: string) => `보냄: ${line}`,
-    outboxNotSent: (line: string, reason: string) => `보내지 못함(${reason}): ${line}`,
-    outboxFailed: (message: string) => `uhd-kanban 보드 모니터 mod 가 outbox 를 꺼내지 못해 SendMessage 줄을 보내지 않았다(${message}). 그 줄을 SendMessage 도구로 보낸다.`,
-    executorPrompt: (lines: string[], inbox: string) => `uhd-kanban 보드 모니터 mod 의 알림: 실행기 카드 세션이 uk comment 로 코멘트를 남겼다. 이 알림에는 코멘트 번호만 적고 코멘트 글은 넣지 않는다. 메인 세션 앞 코멘트는 \`${inbox}\` 로 읽고, 「보내지 못함」 줄의 코멘트는 \`${inbox} <받는 이름>\` 으로 읽는다.\n${lines.join('\n')}`,
-    executorReport: (from: string, ref: string) => `${from}: ${ref}`,
-    executorNotSent: (from: string, ref: string, to: string) => `보내지 못함: ${from} 의 ${ref}, 받는 이름 ${to}`,
-    executorRelay: (from: string, ref: string, inbox: string) => `uhd-kanban 메인 세션이 실행기 카드 세션 ${from} 의 코멘트 ${ref} 를 전한다. 이 메시지에는 코멘트 글을 넣지 않는다. 코멘트는 \`${inbox}\` 로 읽는다.`,
-    executorNoRef: '코멘트 번호 없음',
-    executorFailed: (message: string) => `실행기 카드 세션의 outbox 를 꺼내지 못했다. 다음 주기에 다시 꺼낸다: ${message}`,
-    executorDropped: (reason: string) => `실행기 카드 세션의 메시지를 이 세션에 넣지 못했다(${reason}). 그 코멘트는 카드에 있고 uhd-kanban inbox 로 읽는다`,
+    pullFailed: (message: string) => `이 세션 앞 코멘트를 가져오지 못했다. 다음 주기에 다시 가져온다: ${message}`,
+    pullDropped: (reason: string) => `가져온 코멘트 알림을 이 세션에 넣지 못했다(${reason}). 그 코멘트는 전달 기록에 들어갔으니 uhd-kanban inbox 로 읽는다`,
     flowDescription: 'uhd-kanban 보드의 milestone 묶음 하나를 카드 · depends_on · 세션 판정 · 세션 사이 메시지로 pane 에 그린다',
     flowOpened: (root: string) => `${root} 의 세션 흐름을 열었다`,
     flowInGrid: (tab: string) => `세션 흐름을 pane-grid 의 배치 ${tab} 칸에 그린다. 자기 pane 은 열지 않았다`,
@@ -157,17 +147,8 @@ const TEXT = {
     runningPrefix: (status: string) => `${status} last activity: `,
     eta: (days: number) => ` · ~${days}d`,
     etaStalled: (days: number) => ` · 0 finished in ${days}d`,
-    outboxReport: (lines: string[]) => `The uhd-kanban board monitor mod handled the SendMessage lines of this command. Do not send a "sent" line again with the SendMessage tool. Send only the "not sent" lines with the SendMessage tool.\n${lines.join('\n')}`,
-    outboxSent: (line: string) => `sent: ${line}`,
-    outboxNotSent: (line: string, reason: string) => `not sent (${reason}): ${line}`,
-    outboxFailed: (message: string) => `The uhd-kanban board monitor mod could not take the outbox, so it sent no SendMessage line (${message}). Send those lines with the SendMessage tool.`,
-    executorPrompt: (lines: string[], inbox: string) => `Notice from the uhd-kanban board monitor mod: executor card sessions left comments with uk comment. This notice gives only the comment numbers, not the comment text. Read the comments to the main session with \`${inbox}\`, and the comment of a "not sent" line with \`${inbox} <recipient>\`.\n${lines.join('\n')}`,
-    executorReport: (from: string, ref: string) => `${from}: ${ref}`,
-    executorNotSent: (from: string, ref: string, to: string) => `not sent: ${ref} from ${from}, recipient ${to}`,
-    executorRelay: (from: string, ref: string, inbox: string) => `The uhd-kanban main session passes on comment ${ref} of the executor card session ${from}. This message does not include the comment text. Read the comment with \`${inbox}\`.`,
-    executorNoRef: 'no comment number',
-    executorFailed: (message: string) => `Could not take the outbox of the executor card sessions. Takes it again in the next period: ${message}`,
-    executorDropped: (reason: string) => `Could not put the messages of the executor card sessions into this session (${reason}). The comments are on the cards; read them with uhd-kanban inbox`,
+    pullFailed: (message: string) => `Could not take the comments addressed to this session. Takes them again in the next period: ${message}`,
+    pullDropped: (reason: string) => `Could not put the notice of the taken comments into this session (${reason}). The comments are in the delivery record now; read them with uhd-kanban inbox`,
     flowDescription: 'Draws one milestone group of the uhd-kanban board as cards, depends_on, session verdicts and messages between sessions in a pane',
     flowOpened: (root: string) => `Opened the session flow of ${root}`,
     flowInGrid: (tab: string) => `The session flow is drawn in a cell of the pane-grid layout ${tab}, so its own pane was not opened`,
@@ -390,8 +371,9 @@ const beginTransition = async ($: EngineInterface, motion: Motion, board: Board)
 // locale 은 session.start 와, refresh 가 세션 root 나 찾은 보드가 바뀐 것을 본 때 locale 명령으로 정한다. 정하기 전에 쓰는 값은 en 이다.
 // synced: 마지막으로 syncSession 을 실행했을 때의 세션 root 와 찾은 보드의 root(보드가 없으면 null). 실행하기 전에는 null 이다.
 // boardRoot 가 undefined 이면 아직 board 를 읽지 않은 것이다. session.start 는 board 를 실행하기 전에 syncSession 을 실행하므로 보드를 모른다.
-// outboxError: deliverExecutorOutbox 가 마지막으로 알린 실패 글. 같은 실패를 주기마다 다시 알리지 않으려고 두고, 꺼내기가 성공하면 null 로 돌린다.
-type Polling = { timer: Timer | null; periodMs: number; locale: Locale; motion: Motion; synced: { root: string; boardRoot: string | null | undefined } | null; outboxError: string | null }
+// pullError: pullComments 가 마지막으로 알린 실패 글. 같은 실패를 주기마다 다시 알리지 않으려고 두고, 가져오기가 성공하면 null 로 돌린다.
+// running: 이 세션의 main loop 턴이 도는 중인가. turn.start 에서 true, turn.complete 에서 false 로 둔다. 도는 중이면 주기의 가져오기를 건너뛴다(pullComments).
+type Polling = { timer: Timer | null; periodMs: number; locale: Locale; motion: Motion; synced: { root: string; boardRoot: string | null | undefined } | null; pullError: string | null; running: boolean }
 
 const skillArgv = ($: EngineInterface, args: string[]) => ['node', `${$.plugin.root}/${SKILL_BIN}`, ...args]
 
@@ -400,76 +382,39 @@ const skillArgv = ($: EngineInterface, args: string[]) => ['node', `${$.plugin.r
 const runSkill = async ($: EngineInterface, argv: string[], timeoutMs: number) =>
   $.process.run(argv, { cwd: await $.session.root(), env: { CLAUDE_CODE_SESSION_ID: await $.session.id() }, timeoutMs })
 
-// outbox 명령이 내는 배열의 항목(lib/outbox.mjs). to 는 SendMessage 가 받는 이름, line 은 uk comment 가 낸 줄이다.
-type OutboxMessage = { to: string; text: string; line: string }
+// uk inbox --pull 의 종료 코드. 3: 이 세션의 보드도, 이 세션의 이름 앞으로 코멘트를 쓴 보드도 없다. 5: 이 세션의 이름이 claude agents --json 에 없어 받는 이름이 없다(lib/commands/inbox.mjs 의 PULL_UNNAMED).
+// 둘 다 가져올 코멘트가 없는 세션이라 알리지 않는다.
+const QUIET_PULL_EXITS = [3, 5]
 
-// 이 세션의 outbox 를 꺼내 $.session.send 로 보내고, 모델에게 붙일 알림을 돌려준다. 꺼낼 것이 없으면 null.
-// outbox 는 카드 세션의 uk comment 만 적으므로(lib/commands/comment.mjs) 다른 세션에서는 늘 비어 있다.
-// 보내는 글(text)을 그대로 보낸다. 그 글을 쓴 것이 이 세션 자신이라 받는 쪽에 보낸 세션으로 나오는 것이 사실과 같다. 실행기 카드 세션의 글은 deliverExecutorOutbox 가 넘기지 않는다.
-const deliverOutbox = async ($: EngineInterface, text: PaneText) => {
-  const ran = await runSkill($, skillArgv($, ['outbox', '--session', await $.session.id()]), 30000).catch((error) => ({ exitCode: -1, stdout: '', stderr: String(error?.message ?? error) }))
-  if (ran.exitCode == 3) return null
-  if (ran.exitCode != 0) return text.outboxFailed(ran.stderr.trim() || text.exitCode(ran.exitCode))
-  const messages = JSON.parse(ran.stdout) as OutboxMessage[]
-  if (messages.length == 0) return null
-  const lines: string[] = []
-  for (const message of messages) {
-    const sent = await $.session.send({ to: message.to, text: message.text }).catch((error) => ({ isDelivered: false as const, reason: String(error?.message ?? error) }))
-    lines.push(sent.isDelivered ? text.outboxSent(message.line) : text.outboxNotSent(message.line, sent.reason))
-  }
-  return text.outboxReport(lines)
+// 이 세션 앞으로 온 코멘트 중 아직 전달하지 않은 것의 번호와 읽을 명령을 uk inbox --pull 로 가져와 $.prompt.submit 으로 넣는다(docs/comment-delivery.md 5.2).
+// 받는 이름은 그 명령이 이 세션의 이름(claude agents --json)으로 정하고, 등록된 메인 세션이면 main 이다. 전달 기록(.uhd-kanban/delivered.json)도 그 명령이 쓴다.
+// 넣는 글은 그 명령의 stdout 이고 uk 가 검사한 값(카드 id · 코멘트 번호 · kind · 보낸 이름 · 받는 이름)과 읽을 명령만 있다(lib/prompt.mjs 의 deliveryText, 불변식 2).
+// $.prompt.submit 의 글은 대화 기록에 role user 로 남고 「it starts this turn in the user's place」 가 붙었다(2026-12-11 Claude Code 2.1.341 대화 기록 실측).
+// 그래서 코멘트 글(다른 세션이 쓴 글)을 넣지 않는다. 0.27.0 은 실행기 세션이 쓴 코멘트 첫 줄을 넣었고 보안 검토가 이것을 지적했다.
+// $.prompt.submit 은 세션이 idle 이면 바로 턴을 열고, 턴이 도는 중이면 그 턴이 끝난 뒤 따로 턴을 열었다(같은 날 실측).
+// 그 명령이 stdout 을 낸 뒤 기록하므로, 넣지 못하면(세션이 끝남 · 훅이 거절) 그 알림은 사라지고 코멘트는 uk inbox 로 읽어야 한다. 그때 $.ui.notify 로 알린다.
+// 종료 코드가 0 이 아니어도 stdout 은 넣는다. 그 명령은 보드마다 알림을 낸 뒤 기록하고, 한 보드에서 오류가 나도 다른 보드를 읽고 종료 코드 1 로 끝난다(lib/commands/inbox.mjs 의 runPull).
+// 그 stdout 을 버리면 이미 기록한 보드의 알림이 사라진다. 기록하지 못한 보드의 코멘트는 다음 주기에 다시 가져온다.
+// 실패(종료 코드가 0 · 3 · 5 가 아니다)는 $.ui.notify 로 알리고, 같은 글은 가져오기가 한 번 성공할 때까지 다시 알리지 않는다.
+const pullComments = async ($: EngineInterface, polling: Polling) => {
+  const text = TEXT[polling.locale]
+  const ran = await runSkill($, skillArgv($, ['inbox', '--pull']), 30000).catch((error) => ({ exitCode: -1, stdout: '', stderr: String(error?.message ?? error) }))
+  const notice = ran.stdout.trim()
+  if (notice != '') await submitNotice($, polling, notice)
+  if (QUIET_PULL_EXITS.includes(ran.exitCode)) return
+  // 사용법 오류(종료 코드 2)는 stderr 의 첫 줄이 이유이고 그 뒤는 사용법 전문이라 첫 줄만 알린다.
+  if (ran.exitCode != 0) return notifyOnce($, polling, text.pullFailed(ran.stderr.trim().split('\n')[0] || text.exitCode(ran.exitCode)))
+  polling.pullError = null
 }
 
-// outbox --executors 가 내는 배열의 항목(lib/commands/outbox.mjs). from 은 보낸 실행기 카드 세션의 이름(k<id>)이고, ref 는 코멘트를 가리키는 `k<id> c<n> [<kind>]` 다.
-// ref 가 null 이면(형식이 맞지 않거나 0.27.0 이 ref 없이 적은 항목) prompt 에 executorNoRef 를 적는다. 그 코멘트는 uk inbox 로 읽는다.
-// delivery 는 그 명령이 정한 다루는 방법이다(lib/commands/outbox.mjs 의 deliveryOf). main: 이 세션 앞, session: to 세션에 보낸다, held: 보내지 않고 prompt 에 적는다.
-// session 인 항목은 ref 가 늘 있다(그 명령이 ref 가 null 이면 held 로 낸다). 실행기 세션이 쓴 글(코멘트 첫 줄)은 항목에 없다. 보내는 글은 이 값과 inbox 명령으로만 만든다.
-type ExecutorMessage = { from: string; to: string } & ({ delivery: 'main'; ref: string | null } | { delivery: 'held'; ref: string | null } | { delivery: 'session'; ref: string })
-
-// 이 세션이 보드의 메인 세션이면 실행기 카드 세션의 outbox 를 꺼내 보낸다. 메인 세션이 아니면 명령이 [] 를 낸다. 2026-12-11 사용자 결정(claude-peer 카드 보고 경로 2번).
-// 실행기 카드 세션(claude-peer · peer-bridge 가 띄운 세션)은 Claude Code 세션이 아니라 이 mod 가 없다. 그래서 Claude Code 카드 세션의 tool.call 훅이 자기 outbox 로 하는 일을 메인 세션의 이 mod 가 주기마다 한다.
-// 이 세션 앞(to 가 main)인 것은 $.prompt.submit 으로 이 세션에 넣는다. $.session.send 는 자기 session id 를 「no live session on this machine has id …」로 거절했다(2026-12-11 Claude Code 2.1.341 실측).
-// prompt 에는 uk 가 검사한 값(카드 세션 이름 · ref · 받는 이름)만 적고 코멘트 글은 넣지 않는다. 코멘트 글은 메인 세션이 uk inbox 의 stdout 으로 읽는다.
-// $.session.send 의 reason 도 넣지 않는다. 그 글에는 받는 이름이 들어갈 수 있고, 받는 이름은 실행기 세션이 outbox 파일에 직접 쓸 수 있는 값이다(0.28.1 보안 검토).
-// 받는 이름은 uk outbox --executors 가 글자 · 숫자 · `_.:-` 64자 이하만 낸다(lib/outbox.mjs 의 isRecipient).
-// $.prompt.submit 의 글은 대화 기록에 role user 로 남고 「it starts this turn in the user's place」 가 붙었다(같은 날 대화 기록 실측). 실행기 세션이 쓴 글을 넣으면
-// Claude Code 카드 세션의 코멘트(세션 간 메시지로 온다)와 달리 그 글이 사용자 지시와 같은 자리에 놓인다. 0.27.0 은 코멘트 첫 줄을 넣었고 보안 검토가 이것을 지적했다.
-// $.prompt.submit 은 세션이 idle 이면 바로 턴을 열고, 턴이 도는 중이면 그 턴이 끝난 뒤 따로 턴을 열었다(같은 날 실측). 그래서 끝날 때까지 기다리는 동안 다음 주기가 새로 꺼낸 것은 따로 넣는다.
-// 다른 세션 앞인 것은 uk 가 이 보드의 Claude Code 카드 세션 앞이고 ref 가 있다고 본 것(delivery session)만 $.session.send 로 알린다. 보내는 글은 uk 가 검사한 값
-// (보낸 카드 세션 이름 · ref · 받는 이름)과 inbox 명령으로 만들고, 코멘트 글은 받는 세션이 uk inbox 로 읽는다. 0.31.0 까지는 실행기 세션이 쓴 코멘트 첫 줄을 보내
-// 받는 쪽에는 그 글이 메인 세션이 보낸 메시지로 왔고, 받는 이름은 글자 형식만 보아 보드와 상관없는 세션에도 보냈다(2026-12-16 kanban-main 보안 검토).
-// held 인 것과 보내지 못한 것은 그 prompt 에 「보내지 못함」으로 적는다. 넣을 줄이 없으면 prompt 를 넣지 않는다.
-// 명령이 실패하면 outbox 는 그대로 남아 다음 주기에 다시 꺼낸다. 실패는 사람에게 $.ui.notify 로 알리고, 같은 글은 꺼내기가 한 번 성공할 때까지 다시 알리지 않는다.
-// 꺼낸 뒤 prompt 를 넣지 못하면(세션이 끝남 · 훅이 거절) 그 알림은 사라지지만 코멘트는 카드에 있다.
-const deliverExecutorOutbox = async ($: EngineInterface, polling: Polling) => {
-  const text = TEXT[polling.locale]
-  const ran = await runSkill($, skillArgv($, ['outbox', '--executors', '--session', await $.session.id()]), 30000).catch((error) => ({ exitCode: -1, stdout: '', stderr: String(error?.message ?? error) }))
-  if (ran.exitCode == 3) return
-  if (ran.exitCode != 0) return notifyOnce($, polling, text.executorFailed(ran.stderr.trim() || text.exitCode(ran.exitCode)))
-  polling.outboxError = null
-  // 읽을 명령은 전체 경로로 적는다. uk 는 SKILL.md 가 정한 줄임말이라 PATH 에 없고, 스킬을 열지 않은 세션은 uk inbox 를 종료 코드 127 로 실행하지 못했다(2026-12-11 시험 세션).
-  const inbox = skillArgv($, ['inbox']).join(' ')
-  const lines: string[] = []
-  for (const message of JSON.parse(ran.stdout) as ExecutorMessage[]) {
-    if (message.delivery == 'main') {
-      lines.push(text.executorReport(message.from, message.ref ?? text.executorNoRef))
-      continue
-    }
-    if (message.delivery == 'held') {
-      lines.push(text.executorNotSent(message.from, message.ref ?? text.executorNoRef, message.to))
-      continue
-    }
-    const sent = await $.session.send({ to: message.to, text: text.executorRelay(message.from, message.ref, `${inbox} ${message.to}`) }).catch((error) => ({ isDelivered: false as const, reason: String(error?.message ?? error) }))
-    if (!sent.isDelivered) lines.push(text.executorNotSent(message.from, message.ref, message.to))
-  }
-  if (lines.length == 0) return
-  const submitted = await $.prompt.submit({ text: text.executorPrompt(lines, inbox) }).catch((error) => ({ drop: String(error?.message ?? error) }))
-  if (submitted.drop != null) await notifyOnce($, polling, text.executorDropped(submitted.drop))
+const submitNotice = async ($: EngineInterface, polling: Polling, notice: string) => {
+  const submitted = await $.prompt.submit({ text: notice }).catch((error) => ({ drop: String(error?.message ?? error) }))
+  if (submitted.drop != null) await notifyOnce($, polling, TEXT[polling.locale].pullDropped(submitted.drop))
 }
 
 const notifyOnce = async ($: EngineInterface, polling: Polling, message: string) => {
-  if (polling.outboxError == message) return
-  polling.outboxError = message
+  if (polling.pullError == message) return
+  polling.pullError = message
   await $.ui.notify(message, { title: TITLE }).catch(() => null)
 }
 
@@ -572,10 +517,14 @@ const openCardFile = async ($: EngineInterface, polling: Polling, id: number, pa
   await setFlowNotice($, { id, text: failure || text.fileFailed('wslpath', text.exitCode(-1)) })
 }
 
-// 주기는 board · flow 가 낸 interval_seconds 다(같은 config 값이다). 보드가 없으면 멈추고(다시 찾는 것은 turn.start 가 한다), 명령이 실패하면 마지막 주기를 그대로 둔다.
+// 보드가 없는 세션의 주기. 그 세션도 다른 보드가 그 이름 앞으로 쓴 코멘트를 가져온다(lib/recipients.mjs). 값은 templates/config.json 의 monitor.interval_seconds 기본값이다.
+const NO_BOARD_PULL_MS = 60 * 1000
+
+// 주기는 board · flow 가 낸 interval_seconds 다(같은 config 값이다). 보드가 없으면 NO_BOARD_PULL_MS 이고(보드를 다시 찾는 것은 turn.start 가 한다), 명령이 실패하면 마지막 주기를 그대로 둔다.
+// 0.39.0 까지는 보드가 없으면 타이머를 껐다. 그때 주기마다 하는 일은 보드를 다시 읽는 것뿐이었다.
 const schedule = ($: EngineInterface, polling: Polling, result: BoardRun | FlowRun) => {
   if (result.kind == 'error') return
-  const ms = result.kind == 'ok' ? ('board' in result ? result.board : result.flow).interval_seconds * 1000 : 0
+  const ms = result.kind == 'ok' ? ('board' in result ? result.board : result.flow).interval_seconds * 1000 : NO_BOARD_PULL_MS
   setPeriod($, polling, ms, () => void tick($, polling))
 }
 
@@ -583,9 +532,10 @@ const schedule = ($: EngineInterface, polling: Polling, result: BoardRun | FlowR
 // flow 는 보드 모니터의 툴팁 · 상세도 쓰므로 두 view 중 하나라도 열려 있으면 실행한다.
 const isOpenView = async ($: EngineInterface, pane: string, memberId: string) => (await $.ui.panes()).some((item) => item.id == pane) || (await readPlacement($, memberId)) != undefined
 
-// 실행기 카드 세션의 outbox 는 pane 이 닫혀 있어도 꺼낸다. 기다리지 않는 것은 그 $.prompt.submit 이 이 세션의 턴이 끝날 때까지 기다릴 수 있기 때문이다.
+// 이 세션 앞 코멘트는 pane 이 닫혀 있어도 가져온다. 턴이 도는 중이면 건너뛴다. 그 턴이 끝날 때 turn.complete 훅이 가져오므로, 긴 턴 동안 주기마다 가져온 알림이 턴을 하나씩 더 열지 않는다.
+// 기다리지 않는 것은 그 $.prompt.submit 이 이 세션의 턴이 끝날 때까지 기다릴 수 있기 때문이다.
 const tick = async ($: EngineInterface, polling: Polling) => {
-  void deliverExecutorOutbox($, polling)
+  if (!polling.running) void pullComments($, polling)
   const isBoardOpen = await isOpenView($, PANE, PLUGIN)
   const results = [
     ...(isBoardOpen ? [await refresh($, polling)] : []),
@@ -857,7 +807,7 @@ const drawBoard = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
 
 // 타이머는 모듈을 다시 읽으면 엔진이 버린다. 그래서 상태도 register 가 돌 때마다 새로 만든다.
 export const register: Register = (on) => {
-  const polling: Polling = { timer: null, periodMs: 0, locale: 'en', motion: newMotion(), synced: null, outboxError: null }
+  const polling: Polling = { timer: null, periodMs: 0, locale: 'en', motion: newMotion(), synced: null, pullError: null, running: false }
 
   on('session.start', async ($, e, next) => {
     await syncSession($, polling, undefined)
@@ -868,9 +818,20 @@ export const register: Register = (on) => {
   // 보드가 없던 세션은 turn 마다 다시 찾는다. `/cd` 로 보드가 있는 디렉터리에 옮겼거나, 그 사이 보드가 이 세션을 메인 세션으로 등록했을 수 있다.
   // mod 에는 디렉터리를 옮긴 것을 알리는 이벤트가 없다(CwdChanged 는 settings 의 hook 이벤트다).
   on('turn.start', async ($, e, next) => {
+    if (e.agentId == null) polling.running = true
     if ((await read($, view)).kind == 'none') void start($, polling)
     if ((await readFlowKind($)) == 'none' && (await isOpenView($, FLOW_PANE, FLOW_MEMBER))) void startFlow($, polling)
     return next(e)
+  })
+
+  // main loop 의 턴이 끝나면 이 세션 앞 코멘트를 가져온다(docs/comment-delivery.md 5.2). subagent 의 턴(agentId 가 있다)은 보지 않는다.
+  // 사람이 턴을 끊었으면(isAborted) 바로 새 턴을 열지 않고 다음 주기에 가져온다. 이 세션의 보드도, 이 세션의 이름 앞으로 코멘트를 쓴 보드도 없으면 명령이 종료 코드 3 으로 끝난다.
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId != null) return result
+    polling.running = false
+    if (!e.isAborted) void pullComments($, polling)
+    return result
   })
 
   // `/kanban-board k785` 는 pane 을 지금처럼 연 뒤 보드 pane 의 검색 입력과 같은 해석(searchBoardCard)으로 그 카드를 고른다. 인자가 없으면 고르지 않는다.
@@ -895,7 +856,7 @@ export const register: Register = (on) => {
   })
 
   // 이 세션의 모델(subagent 포함)이 SendMessage 도구로 보낸 메시지를 message-log 명령으로 적는다(docs/session-flow-view.md 3.2 절).
-  // origin.kind 가 plugin 인 것($.session.send, 위 outbox 전달)은 적지 않는다. 그 보고는 카드 코멘트에 이미 있다.
+  // 모델이 보낸 것(origin.kind 가 model)만 적는다.
   // 보드가 없으면 명령이 종료 코드 3 으로 끝나고 아무것도 적지 않는다. 기록이 실패해도 보낸 결과는 그대로 돌려준다.
   on('session.send', async ($, e, next) => {
     const sent = await next(e)
@@ -915,16 +876,6 @@ export const register: Register = (on) => {
     if (ran.exitCode != 1) return next(e)
     return { ask: ran.stderr.trim() }
   }).catch(($, e, next) => (next.called ? next(e) : { ask: TEXT[polling.locale].notRun(`${SKILL_BIN} guard`, next.error.message ?? next.error.kind) }))
-
-  // 카드 세션의 progress · question · result 보고를 AI 의 판단 없이 메인 세션에 보낸다. uk comment 가 outbox 에 적은 메시지를 그 Bash 호출이 끝난 자리에서 꺼내 보낸다.
-  // 2026-11-19 사용자 지시. 그 전에는 uk comment 가 낸 SendMessage 줄을 AI 가 SendMessage 도구로 보내야 했고, rea_cathode 의 카드 k291 세션은 [result] 를 두 번 남기고 한 번도 보내지 않았다.
-  // 보낸 결과는 context 로 모델에 붙인다. 모델은 「보냄」 줄을 다시 보내지 않고 「보내지 못함」 줄만 SendMessage 도구로 보낸다.
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const result = await next(e)
-    if (result.deny != null || !SEND_LINE.test(result.text ?? '')) return result
-    const report = await deliverOutbox($, TEXT[polling.locale])
-    return report == null ? result : { ...result, context: [...(result.context ?? []), report] }
-  })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => drawBoard($, e, polling, PANE, e.props.bodyColumns, { recover: (id) => recoverCard($, polling, id), file: (id, path, action) => openCardFile($, polling, id, path, action) }))
 

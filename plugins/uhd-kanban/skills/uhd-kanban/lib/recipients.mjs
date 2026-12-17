@@ -1,0 +1,57 @@
+// 받는 이름별 보드 목록. 보드 밖 디렉터리에서 도는 세션이 그 보드의 코멘트를 가져가게 한다(docs/comment-delivery.md 5.6).
+// uk inbox --pull 은 부른 세션의 디렉터리에서 보드를 찾는다(lib/root.mjs 의 findCallerRootOrNull). 그래서 그 보드 밖에서 도는 세션은 그 보드의 코멘트를 가져가지 못한다.
+// 2026-12-17 claude agents --json 에서 switch-sub-local 의 cwd 는 /Users/uhd/LOCAL 이었고, switch_claude_code_api 보드 사본에는 그 이름 앞 코멘트가 82개 있었다.
+// uk comment 가 받는 이름과 그 보드의 루트를 여기 적고(addRecipientBoard), uk inbox --pull 이 그 이름 앞으로 적힌 보드를 모두 읽는다(recipientBoards).
+// 카드 세션 이름 k<id> · main · user 는 적지 않는다(lib/commands/comment.mjs 의 listedNames). k<id> 는 보드마다 같은 이름이 있고 카드 세션은 그 보드 아래 worktree 에서 돈다.
+// main 은 등록된 메인 세션이 그 보드를 찾는다(lib/root.mjs 의 mainBoardOf). user 는 세션이 아니다.
+// 파일: <Claude 설정 디렉터리>/uhd-kanban/recipients.json = { "<받는 이름>": ["<보드 루트>", …] }. boards.json(lib/root.mjs)과 같은 디렉터리다.
+// 쓰기는 그 디렉터리의 lock(lib/lock.mjs) 안에서 한다. 서로 다른 보드의 uk comment 가 함께 쓰면 한쪽의 추가가 빠지고, 빠진 보드의 코멘트는 그 이름에 전달되지 않기 때문이다.
+// 읽기는 lock 없이 한다. 쓰기가 임시 파일을 rename 하므로 쓰다 만 파일을 읽지 않는다. 보드가 없어진 루트는 읽을 때 빼고 다음 쓰기에서 지운다.
+// 받는 이름을 객체 키로 두면 __proto__ 같은 이름이 Object.prototype 을 가리키므로 안에서는 Map 으로 다룬다(lib/delivery.mjs 와 같다).
+
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { claudeConfigDir } from './agents.mjs'
+import { ProjectError } from './errors.mjs'
+import { t } from './i18n.mjs'
+import { withLock } from './lock.mjs'
+import { readJson } from './project.mjs'
+import { hasBoard } from './root.mjs'
+
+const registryDir = () => join(claudeConfigDir(), 'uhd-kanban')
+
+export const recipientsFile = () => join(registryDir(), 'recipients.json')
+
+const isRoots = (value) => Array.isArray(value) && value.every((root) => typeof root == 'string')
+
+// 형식이 맞지 않으면 그 파일을 고치거나 지우라고 알린다. JSON 이 아니면 readJson 이 알린다.
+const readRegistry = () => {
+  const path = recipientsFile()
+  if (!existsSync(path)) return new Map()
+  const value = readJson(path)
+  if (value == null || typeof value != 'object' || Array.isArray(value) || !Object.values(value).every(isRoots)) throw new ProjectError(t('recipients.badFile', { path }))
+  return new Map(Object.entries(value))
+}
+
+const writeRegistry = (registry) => {
+  const path = recipientsFile()
+  const temporary = `${path}.${process.pid}.tmp`
+  writeFileSync(temporary, `${JSON.stringify(Object.fromEntries(registry), null, 2)}\n`)
+  renameSync(temporary, path)
+}
+
+// 그 이름 앞으로 코멘트를 쓴 보드 중 지금 보드가 있는 것의 루트.
+export const recipientBoards = (name) => (readRegistry().get(name) ?? []).filter(hasBoard)
+
+// names 마다 root 를 더한다. 모두 이미 있으면 lock 을 잡지 않고 쓰지 않는다.
+export const addRecipientBoard = async (names, root) => {
+  const missing = (registry) => names.filter((name) => !(registry.get(name) ?? []).includes(root))
+  if (missing(readRegistry()).length == 0) return
+  mkdirSync(registryDir(), { recursive: true })
+  await withLock(registryDir(), () => {
+    const registry = readRegistry()
+    missing(registry).forEach((name) => registry.set(name, [...(registry.get(name) ?? []), root]))
+    const kept = [...registry].map(([name, roots]) => [name, roots.filter(hasBoard)]).filter(([, roots]) => roots.length > 0)
+    writeRegistry(new Map(kept))
+  })
+}

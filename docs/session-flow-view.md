@@ -73,7 +73,7 @@ member id 는 pane-grid 0.6.0(origin/main 036e392)이 받는다. 그 판의 `ski
 
 - `from` 이름은 적지 않는다. 이름은 `/rename` 으로 바뀌므로 `uk flow` 가 읽을 때 session id 로 찾는다(3.1).
 - `message-log` 이름을 `lib/root.mjs` 의 `MESSAGE_LOG_NAME` 으로 두고 실행 중 파일 이름 목록에 더해 `.uhd-kanban/.gitignore` 가 무시하게 했다(0.18.1 의 `IGNORE_ENTRIES`).
-- 카드 세션의 보고(progress · question · result)는 `uk comment` 가 카드 코멘트로 이미 적는다. mod 가 그 보고를 `$.session.send` 로 보낼 때의 `origin` 은 엔진 타입에서 `{ kind: 'plugin', name }` 이므로 1단계의 조건에서 빠진다. 이 경로를 실제로 실행해 확인하지는 않았다.
+- 카드 세션의 보고(progress · question · result)는 `uk comment` 가 카드 코멘트로 이미 적는다. 0.39.0 까지 mod 가 그 보고를 `$.session.send` 로 보낼 때의 `origin` 은 엔진 타입에서 `{ kind: 'plugin', name }` 이므로 1단계의 조건에서 빠졌다. 이 경로를 실제로 실행해 확인하지는 않았다. 0.40.0 은 그 전송을 지웠다(`docs/comment-delivery.md` 5.3).
 - 메시지 본문은 전문을 적는다. `.uhd-kanban/` 은 프로젝트 안에 있고 위 무시 규칙으로 git 에 들어가지 않는다.
 - `uk message-log` 의 종료 코드: 0 적었다, 2 session id 나 입력의 형식이 다르다, 3 보드가 없다.
 

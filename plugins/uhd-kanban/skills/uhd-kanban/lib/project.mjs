@@ -84,10 +84,13 @@ export const milestoneStatuses = (config) => {
   return { open, waiting, running: open.findLast((status) => status != waiting) ?? null, finished: statuses.find((status) => config.dependencies.resolved.includes(status)) ?? null }
 }
 
+// cwd 에서 보드를 찾지 못했다는 오류. 종료 코드 3 이다(bin/uhd-kanban.mjs).
+export const noRootError = (cwd) => new NoProjectError(t('project.noRoot', { cwd, settings: SETTINGS_DIR }))
+
 // cwd 위에 보드가 없으면 부른 세션을 띄운 디렉터리에서 다시 찾는다(root.mjs 의 findCallerRootOrNull).
 export const findRoot = (cwd = process.cwd()) => {
   const root = findCallerRootOrNull(cwd)
-  if (root == null) throw new NoProjectError(t('project.noRoot', { cwd, settings: SETTINGS_DIR }))
+  if (root == null) throw noRootError(cwd)
   return root
 }
 

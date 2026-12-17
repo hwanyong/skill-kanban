@@ -34,7 +34,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 | 카드로 나눌 만큼 읽기 | Read · Grep · Glob · `git log` · `git diff` 같은 읽기 명령. 나눌 범위를 정하는 데까지만 읽는다 |
 | 카드 만들기 · 고치기 · 옮기기 | `uk new` · `uk set` · `uk move` · `uk order` · `uk check` |
 | 카드 실행 · 이어 가기 | `uk run` · `uk recover` · `uk board` |
-| 카드 세션과 주고받기 | `uk inbox` · `uk comment`, 명령이 낸 SendMessage 줄 |
+| 카드 세션과 주고받기 | `uk inbox` · `uk comment` |
 | 결과 검토 | `[result]` 코멘트 · 카드 세션이 바꾼 파일의 `git diff` 읽기 |
 | 카드 세션의 커밋 합치기 | `uk merge k<id>`(검토를 마친 카드. fast-forward 만 한다). 실행기 카드는 `[result]` 에 적힌 worktree 경로를 `--worktree` 로 준다: `uk merge k<id> --worktree <경로>` |
 | 사용자에게 보고 | 채팅 답변 |
@@ -51,7 +51,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 3. **태그를 단다.** `model:<프로필>` · `effort:<값>` · `ultracode` 는 아래 「모델 · effort · `ultracode` 고르기」 대로 단다. `model:` · `effort:` 태그가 없으면 claude 기본값으로 뜬다. 사람이 할 일은 `model:user` 를 단다(`uk run` 이 띄우지 않는다).
 4. **만든다.** `uk new --type task --title <제목> --tags model:deep,effort:medium --depends k455 --body-file <경로>` 뒤 `uk check` 가 종료 코드 0 인지 본다. type 은 아래 「열 옮기기」의 첫 표로 고른다.
 5. **맡긴다.** 의존 카드가 모두 끝난 카드부터 `uk run k<id>` 로 띄운다. 나머지는 앞 카드가 끝난 뒤 띄운다. 도는 카드 세션이 `run.max_parallel` 개에 차면 `uk run` 이 종료 코드 1 로 거절하므로, 우선순위가 높은 카드부터 띄우고 남은 카드는 하나가 끝난 뒤 띄운다.
-6. **지켜본다.** 카드 세션의 `progress` · `question` · `result` 코멘트는 `--to` 가 무엇이든(`user` 여도) 이 세션 앞으로 오고, 보드 모니터 mod 가 그 요약을 SendMessage 와 같은 경로로 이 세션에 보낸다(`../uhd-kanban/SKILL.md` 「지킬 것」 4). 받은 메시지 · `uk inbox` 로 읽는다. `user` 앞으로 온 질문을 사용자에게 넘기는 것은 이 세션의 일이다. `question` 은 아래 「결정 모으기」 대로 처리한다. 멈춘 세션은 `uk board` 로 보고 `uk recover` 로 이어 간다. 세션이 끝났는데(state done) 작업이 남은 카드는 `uk recover --force k<id>` 로 이어 간다.
+6. **지켜본다.** 카드 세션의 `progress` · `question` · `result` 코멘트는 `--to` 가 무엇이든(`user` 여도) 이 세션 앞으로 오고, 보드 모니터 mod 가 턴이 끝날 때와 `monitor.interval_seconds` 마다 그 코멘트의 번호와 읽을 명령을 이 세션의 다음 입력으로 넣는다(`../uhd-kanban/SKILL.md` 「지킬 것」 4). 그 명령이나 `uk inbox` 로 읽는다. `user` 앞으로 온 질문을 사용자에게 넘기는 것은 이 세션의 일이다. `question` 은 아래 「결정 모으기」 대로 처리한다. 멈춘 세션은 `uk board` 로 보고 `uk recover` 로 이어 간다. 세션이 끝났는데(state done) 작업이 남은 카드는 `uk recover --force k<id>` 로 이어 간다.
 7. **검토한다.** 카드 세션은 `[result]` 를 남긴 뒤 카드를 `run.finish` 의 열(task · bug 는 `in-review`, decision 은 `decided`)로 옮긴다. `[result]` 코멘트와 `git diff` 를 읽고 끝난 판정을 만족하는지 본다. 판정에 따라 옮기는 열은 아래 「열 옮기기」가 갖는다. 고칠 것이 있으면 그 카드에 `--kind answer` 코멘트로 고칠 것과 끝난 판정을 남기고 `uk recover --force k<id>` 로 이어 가게 하거나(`[result]` 를 남긴 세션은 대개 state done 이라 `--force` 가 없으면 건너뛴다. `recover` 가 카드를 `in-progress` 로 되돌린다) 고칠 일을 새 카드로 만든다. 검토하다 고칠 자리를 찾아도 메인 세션이 고치지 않는다.
 8. **보고한다.** 사용자에게 카드 id · 판정 · 남은 결정을 알린다.
 
@@ -98,8 +98,8 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 메인 세션의 대화가 길어지면 새 세션을 열어 이어받는다. 카드 세션은 역할 이름 `main` 앞으로 보고하고, `main` 이 가리키는 세션은 `.uhd-kanban/main.json` 한 곳에 있다(`../uhd-kanban/SKILL.md` 「코멘트」).
 
 1. 옛 세션이 대화에만 있는 지시와 남은 결정을 그 카드에 `uk comment` 로 남긴다. 새 세션은 옛 세션의 대화를 읽지 못한다.
-2. 새 세션을 옛 세션과 다른 이름으로 연다. SendMessage 는 이름으로 보내므로 같은 이름의 세션이 둘이면 `uk main --set` 이 거절한다.
-3. 새 세션에서 `uk main --set` 을 실행한다. 그 뒤로 `uk comment` 가 `main` 앞으로 내는 SendMessage 줄은 새 세션 이름으로 나온다.
+2. 새 세션을 옛 세션과 다른 이름으로 연다. uk 는 세션 이름으로 그 세션을 찾으므로 같은 이름의 세션이 둘이면 `uk main --set` 이 거절한다.
+3. 새 세션에서 `uk main --set` 을 실행한다. 그 뒤로 `main` 앞으로 온 코멘트는 새 세션이 가져간다. 전달 기록(`.uhd-kanban/delivered.json`)은 받는 이름 `main` 으로 적혀 있으므로, 옛 세션이 이미 받은 코멘트는 새 세션에 다시 오지 않는다.
 4. 새 세션에서 `uk inbox` 로 답하지 않은 코멘트를 읽고 `uk board` 로 도는 카드를 본다.
 5. 옛 세션을 `claude stop` 으로 멈춘다.
 
@@ -151,7 +151,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
    - 질문마다 카드 id · 정해야 할 것 · 선택지 · 각 선택지의 결과와 대가 · 권장안을 적는다. 질문 본문에 근거가 모자라면 그 카드 파일과 앞 코멘트를 읽어 채운다.
    - 다른 결정을 막고 있는 질문(그 답을 기다리는 카드가 많은 것)을 앞에 둔다.
 4. **고르게 한다.** AskUserQuestion 으로 묻는다. 한 번에 질문 네 개까지, 질문마다 선택지 2~4개다. 권장안을 첫 선택지에 두고 레이블 끝에 `(권장)` 을 붙인다. 질문 글은 대화의 앞 내용 없이 읽혀야 하므로 카드 id 와 정해야 할 것을 질문 안에 적는다. 질문이 네 개를 넘으면 앞의 네 개부터 묻는다. 선택지가 다섯 개 이상이거나 글이 길어 AskUserQuestion 에 맞지 않으면 채팅 답변에 표로 적고 답을 받는다.
-5. **남긴다.** 고른 답을 카드마다 `uk comment k<id> --kind user-decision --to k<id> --text "c<번호> 결정: <고른 것> (사용자 선택)"` 로 남기고, 명령이 낸 SendMessage 줄을 보낸다. 합친 질문은 걸린 카드 모두에 남긴다. 사용자가 「Other」 로 적은 답은 그 글을 그대로 옮긴다.
+5. **남긴다.** 고른 답을 카드마다 `uk comment k<id> --kind user-decision --to k<id> --text "c<번호> 결정: <고른 것> (사용자 선택)"` 로 남긴다. 카드 세션이 보드에서 가져가므로 따로 알리지 않는다. 합친 질문은 걸린 카드 모두에 남긴다. 사용자가 「Other」 로 적은 답은 그 글을 그대로 옮긴다.
 6. **확인한다.** `uk inbox --kind question` 이 사용자가 아직 고르지 않은 질문만 내는지 본다. 고르지 않은 질문은 다음 보고에 다시 올린다.
 
 ## 막히는 때

@@ -53,7 +53,7 @@ export const run = async ({ flags }) => {
   const name = stringFlag(flags, 'set') ?? currentSessionName(sessions)
   if (name == null) throw new UsageError(t('main.noName'))
   if (!isMainName(name)) throw new UsageError(t('main.badName', { name }))
-  // SendMessage 는 이름으로 보내므로 같은 이름의 세션이 둘이면 받는 쪽을 고르지 못한다.
+  // 코멘트의 받는 이름과 전달 기록(lib/delivery.mjs)이 세션 이름으로 가르므로, 같은 이름의 세션이 둘이면 어느 세션이 가져갈지 정해지지 않는다.
   const matches = sessions.filter((session) => session.name == name)
   if (matches.length == 0) throw new ProjectError(t('main.unknown', { name }))
   if (matches.length > 1) throw new ProjectError(t('main.duplicate', { name, count: matches.length }))

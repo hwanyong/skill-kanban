@@ -17,19 +17,27 @@ const finishLine = (project, card, cli) => {
   return translator(project.locale)('prompt.finish', { cli, id: card.id, status })
 }
 
-const cliFor = (skillRoot) => `node ${join(skillRoot, 'bin', 'uhd-kanban.mjs')}`
+// 세션이 Bash 로 그대로 실행하는 명령의 인자 하나. 셸이 따로 읽는 글자가 없으면 그대로 두고, 있으면 작은따옴표로 감싼다(Python shlex.quote 와 같은 규칙).
+// 그래서 보통 경로는 0.39.0 까지의 출력과 같고, 공백이나 따옴표가 든 경로도 한 인자로 읽힌다.
+export const shellQuote = (value) => (/^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`)
+
+const cliFor = (skillRoot) => `node ${shellQuote(join(skillRoot, 'bin', 'uhd-kanban.mjs'))}`
+
+// 받는 세션이 코멘트를 읽는 uk inbox 명령. board 는 부른 세션의 디렉터리에서 찾는 보드가 아닌 보드의 루트다(lib/recipients.mjs). refs 는 commentKey 목록이다.
+export const inboxReadCommand = (skillRoot, name, { board = null, refs = [] } = {}) =>
+  [cliFor(skillRoot), 'inbox', shellQuote(name), ...(board == null ? [] : ['--board', shellQuote(board)]), ...(refs.length == 0 ? [] : ['--refs', refs.join(',')])].join(' ')
 
 // 세션에 넣는 코멘트 알림(docs/comment-delivery.md 4절 불변식 2). uk 가 검사한 값(카드 id · 코멘트 번호 · kind · 보낸 이름)과 읽을 명령만 적고 코멘트 글은 넣지 않는다.
 // 글은 받는 세션이 --refs 를 준 uk inbox 의 stdout 으로 읽는다. --refs 는 「답함」과 상관없이 그 코멘트를 내므로, 답함 판정(lib/commands/inbox.mjs)이 틀려도 전달한 코멘트를 읽는다.
 // delivered 는 lib/delivery.mjs 의 pending 이 낸 { items, earlier } 다. 쓰는 곳은 uk inbox --pull · --turn 의 stdout 과 uk run · uk recover 의 프롬프트이고, 보드의 locale 로 쓴다.
-export const deliveryText = (project, skillRoot, name, { items, earlier }) => {
+// board 는 받는 세션의 디렉터리에서 찾는 보드가 아닐 때 그 보드의 루트다. 읽을 명령에 --board 로 적는다.
+export const deliveryText = (project, skillRoot, name, { items, earlier }, board = null) => {
   const text = translator(project.locale)
-  const cli = cliFor(skillRoot)
-  const lines = earlier.length == 0 ? [] : [text('delivery.earlier', { name, count: earlier.length, command: `${cli} inbox ${name}` })]
+  const lines = earlier.length == 0 ? [] : [text('delivery.earlier', { name, count: earlier.length, command: inboxReadCommand(skillRoot, name, { board }) })]
   if (items.length == 0) return lines.join('\n')
-  const refs = items.map(({ card, comment }) => commentKey(card, comment)).join(',')
+  const refs = items.map(({ card, comment }) => commentKey(card, comment))
   const refLines = items.map(({ card, comment }) => `- k${card.id} c${comment.n} [${kindText(comment.kind, project.locale)}] from=${comment.from}`)
-  return [...lines, text('delivery.items', { name, count: items.length, command: `${cli} inbox ${name} --refs ${refs}` }), ...refLines].join('\n')
+  return [...lines, text('delivery.items', { name, count: items.length, command: inboxReadCommand(skillRoot, name, { board, refs }) }), ...refLines].join('\n')
 }
 
 // 프롬프트 끝에 붙이는 코멘트 알림. 전달할 코멘트가 없으면 빈 글이다.
@@ -62,7 +70,7 @@ const worktreeAddLine = (project, card, commit, cli) => (commit == null ? '' : t
   id: card.id,
 }))
 
-// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 SendMessage 를 쓰지 않고, 시작 커밋 줄 대신 worktree 를 만드는 줄을 넣는다.
+// service 는 카드의 service: 태그 값이다(profiles.mjs 의 runSpec). 있으면 실행기 카드 세션이라 시작 커밋 줄 대신 worktree 를 만드는 줄을 넣는다.
 // commit 은 run 을 부를 때 프로젝트 루트의 HEAD(lib/git.mjs 의 headCommit)다.
 // items 는 그 카드 세션 앞으로 온 코멘트(lib/delivery.mjs 의 addressed)다. 새 대화는 아무 코멘트도 보지 않았으므로 모두 적는다.
 export const startPrompt = (project, card, { skillRoot, reportTo, service, commit, items }) => {
@@ -78,7 +86,7 @@ export const startPrompt = (project, card, { skillRoot, reportTo, service, commi
     cli,
     reportTo,
     session: sessionName(card.id),
-    delivery: text(service == null ? 'prompt.deliverySendMessage' : 'prompt.deliveryTurn'),
+    delivery: text('prompt.delivery'),
     finish: finishLine(project, card, cli),
     worktree: service == null ? worktreeLine(project, card, commit, cli) : worktreeAddLine(project, card, commit, cli),
     comments: commentsBlock(project, skillRoot, sessionName(card.id), items),

@@ -1,6 +1,6 @@
 # 코멘트 전달 설계
 
-상태: 결정함(2026-12-17). 1단계를 0.39.0 에 구현했다(`lib/delivery.mjs`). 2 · 3절의 코드 위치는 main `edf0f92` 의 것이다. 카드 값 검증은 `docs/card-values.md` 가 정한다.
+상태: 결정함(2026-12-17). 1단계를 0.39.0 에(`lib/delivery.mjs`), 2단계를 0.40.0 에 구현했다(`lib/recipients.mjs` · `hooks/register.tsx` 의 `pullComments`). 2 · 3절의 코드 위치는 설계할 때의 main `edf0f92` 의 것이다. 카드 값 검증은 `docs/card-values.md` 가 정한다.
 
 ## 1. 이 문서가 정하는 것
 
@@ -11,7 +11,7 @@
 - **push 방식**: 보내는 쪽이 받는 세션에 메시지를 보낸다.
 - **pull 방식**: 받는 세션이 정해진 시점에 원본(카드 파일)을 읽어 가져온다.
 
-## 2. 지금의 전달 방식 다섯 가지
+## 2. 설계할 때(main `edf0f92`)의 전달 방식 다섯 가지
 
 | 번호 | 보내는 세션 → 받는 세션 | 시점 | 세션에 넣는 글 | 기록 | 코드 |
 |---|---|---|---|---|---|
@@ -50,13 +50,14 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 
 ### 5.1 전달 기록
 
-- 파일은 `.uhd-kanban/delivered/<받는 이름>.json` 이다. 내용은 `{ "delivered": ["k<id>:c<n>", …] }` 이다.
-- 받는 이름은 카드 세션 이름 `k<id>` 와 역할 이름 `main` 이다. 등록된 메인 세션의 실제 이름은 `lib/main.mjs` 의 `roleName` 으로 `main` 으로 바꿔 쓴다.
+- 파일은 `.uhd-kanban/delivered.json` 하나이고 내용은 `{ "<받는 이름>": ["k<id>:c<n>", …] }` 이다. 받는 이름을 객체 키로 두면 `__proto__` 같은 이름이 `Object.prototype` 을 가리키므로 안에서는 `Map` 으로 다룬다.
+- 0.39.0 은 받는 이름마다 `.uhd-kanban/delivered/<받는 이름>.json` 을 두었다. 받는 이름이 `k<id>` · `main` 밖으로 넓어지면서(8절 7) 0.40.0 에서 한 파일로 바꿨다. 이름마다 파일을 두면 두 가지가 틀린다. 대소문자를 가리지 않는 파일 시스템(APFS 기본값, `~/LOCAL` 의 SMB 공유)에서 `Foo` 와 `foo` 가 한 파일이 되고, 긴 비ASCII 이름은 파일 이름 길이 제한을 넘을 수 있다. 0.39.0 의 디렉터리는 읽을 때 합치고 다음 쓰기에서 지운다.
+- 받는 이름은 카드 세션 이름 `k<id>`, 역할 이름 `main`, 그 밖에 글자 · 숫자 · `_.:-` 로 된 64자 이하의 이름이다(`lib/delivery.mjs` 의 `isDeliveryName`, 8절 7). `user` 는 세션이 아니라 받지 않는다. 등록된 메인 세션의 실제 이름은 `lib/main.mjs` 의 `roleName` 으로 `main` 으로 바꿔 쓴다.
 - 키가 session id 가 아니라 받는 이름인 이유가 두 가지다.
   - `uk recover` 로 이어 간 세션은 새 session id 로 뜨지만 같은 대화를 이어받는다(`lib/commands/recover.mjs` 머리 주석의 2026-10-29 실측). 0.38.0 까지의 turns 기록은 session id 가 키라서, 이어 간 세션이 답하지 않은 코멘트를 처음부터 다시 받았다(0.39.0 에서 지운 `lib/turns.mjs` 의 머리 주석).
   - 메인 세션을 바꿔 등록해도 `main` 앞 기록이 이어진다.
 - 쓰기는 보드 lock 안에서만 한다. `uk run` 은 lock 을 쥔 채 세션을 띄우고 그 session id 를 카드에 적는다. 그래서 첫 프롬프트에 넣은 ref 를 같은 lock 안에서 기록할 수 있다.
-- `uk inbox --pull` 은 이 두 가지 이름만 받는다. 이름이 기록 파일 이름이 되는데, 코멘트 받는 이름의 규칙(`lib/comments.mjs` 의 `isName`)은 `/` 와 `..` 를 막지 않는다.
+- 받는 이름은 읽을 명령에 들어가므로 `isDeliveryName` 에 맞는 이름만 받는다. 코멘트 받는 이름의 규칙(`lib/comments.mjs` 의 `isName`)은 `;` · `$` · 따옴표를 막지 않는다. 이름 없이 실행한 `--pull` 은 이 세션의 이름을 쓰고, 그 이름이 `main` 이면 받지 않는다(종료 코드 2). 등록된 메인 세션의 이름은 `main` 일 수 없어(`lib/main.mjs` 의 `isMainName`) 그 세션은 등록된 메인 세션이 아니기 때문이다. 이 세션에 이름이 없으면 종료 코드 5 다.
 - 함수는 두 개다.
   - `pending(project, board, name)`: name 앞 코멘트 중 `[assign]` 이 아니고, name 이 쓴 것이 아니고, 기록에 없는 것.
   - `deliver(project, name, keys)`: 기록에 더한다.
@@ -69,9 +70,10 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 
 | 받는 세션 | 시작할 때 | 턴 사이 · idle 일 때 |
 |---|---|---|
-| Claude Code 카드 세션 | `uk run` · `uk recover` 의 프롬프트에 `pending` 의 ref 목록과 `uk inbox k<id>` 를 적는다 | 그 세션의 mod 가 `turn.complete` 이벤트와 주기마다 `uk inbox k<id> --pull` 을 실행하고, 나온 글을 `$.prompt.submit` 으로 넣는다 |
+| Claude Code 카드 세션 | `uk run` · `uk recover` 의 프롬프트에 `pending` 의 ref 목록과 `uk inbox k<id>` 를 적는다 | 그 세션의 mod 가 main loop 의 `turn.complete`(사람이 끊은 턴은 빼고)와, 턴이 돌지 않는 동안 주기마다 `uk inbox --pull` 을 이름 없이 실행하고, 나온 글을 `$.prompt.submit` 으로 넣는다 |
 | 실행기 카드 세션 | 위와 같다 | 실행기의 between-turns 명령 `uk inbox k<id> --turn`. stdout 은 ref 목록과 `uk inbox` 명령이다 |
-| 메인 Claude Code 세션 | mod 의 `session.start` 에서 `--pull` | mod 의 `turn.complete` 와 주기마다 `uk inbox main --pull` |
+| 메인 Claude Code 세션 | 해당 없음(세션을 uk 가 띄우지 않는다). 기록이 없으면 첫 가져가기가 기준선을 적는다(8절 5) | 카드 세션과 같다. 받는 이름 `main` 은 명령이 이 세션의 이름으로 정한다 |
+| 그 밖의 Claude Code 세션 | 메인 세션과 같다 | 메인 세션과 같다. 보드 밖 디렉터리에서 돌면 받는 이름별 보드 목록(5.6)의 보드를 읽는다 |
 | peer-bridge 피어인 메인 | 해당 없음(세션을 uk 가 띄우지 않는다) | `uk comment` 가 `pbridge send` 로 ref 와 `uk inbox` 명령을 보낸다(8절 1) |
 | user | 메인 세션이 넘긴다 | 메인 세션이 넘긴다 |
 
@@ -79,16 +81,18 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 - 읽을 명령은 `uk inbox <이름> --refs k<id>:c<n>,…` 다. `--refs` 는 답함과 상관없이 그 코멘트를 낸다. 1단계를 구현하며 실행한 시험 보드에서, 카드 세션이 뒤에 `[progress]` 를 남기자 앞의 main 코멘트가 5.4 의 판정으로 답함이 되어 `uk inbox k1` 에서 빠졌다. 전달이 답함을 보지 않으므로 읽는 명령도 답함을 보지 않는다.
 - `--pull` 과 `--turn` 은 같은 함수(`pending` → stdout → `deliver`)를 쓴다. 다른 것은 종료 코드 4(카드가 `run.status` 열을 떠났다) 하나다. `--turn` 만 그것을 쓴다.
 - `$.prompt.submit` 은 기본으로 세션이 idle 이 될 때까지 기다린다(2.1.350 타입 파일 `PromptSubmitArgs` 의 `wait`. 없거나 `true` 면 idle 을 기다린다). 턴이 도는 중이면 그 턴이 끝난 뒤 따로 턴을 연다(`register.tsx:437` 의 2026-12-11 실측).
-- mod 의 주기는 지금 `tick`(`register.tsx:587`)을 돌리는 타이머를 쓴다. 보드가 있으면 모든 세션이 `session.start` 에서 이 타이머를 시작한다(`register.tsx:618` 의 `start`). 지금 그 주기에서 하는 전달은 `deliverExecutorOutbox` 하나이고, 메인 세션이 아니면 그 명령이 `[]` 를 낸다.
+- mod 의 주기는 `tick` 을 돌리는 타이머다. 모든 세션이 `session.start` 에서 이 타이머를 시작한다(`register.tsx` 의 `start`). 주기는 보드가 있으면 그 보드의 `monitor.interval_seconds` 이고, 없으면 60초(`NO_BOARD_PULL_MS`)다. 0.39.0 까지는 보드가 없으면 타이머를 껐다.
+- 턴이 도는 중의 주기는 건너뛴다. 그 턴이 끝날 때 `turn.complete` 가 가져오므로, 긴 턴 동안 주기마다 가져온 알림이 턴을 하나씩 더 열지 않는다.
+- mod 는 명령의 종료 코드가 0 이 아니어도 stdout 을 넣는다. 한 보드에서 오류가 나도 명령은 다른 보드의 알림을 내고 기록한 뒤 종료 코드 1 로 끝나기 때문이다(5.6). 종료 코드 3(읽을 보드가 없다) · 5(이름이 없다)는 알리지 않고, 그 밖의 실패는 stderr 의 첫 줄을 `$.ui.notify` 로 한 번 알린다.
 
-### 5.3 없애는 것
+### 5.3 지운 것
 
-- `uk comment` 의 `SendMessage to=` 줄과, 그 줄을 보내라는 프롬프트 문구(`prompt.deliverySendMessage`)
-- `.uhd-kanban/outbox/` 와 `uk outbox` 의 두 모드
-- mod 의 `deliverOutbox` · `deliverExecutorOutbox` 와 `tool.call` 훅의 outbox 처리
-- `.uhd-kanban/turns/`. 5.1 의 전달 기록으로 옮긴다.
+- (0.40.0) `uk comment` 의 `SendMessage to=` 줄과, 그 줄을 보내라는 프롬프트 문구(`prompt.deliverySendMessage`). 프롬프트에는 받는 세션이 보드에서 가져간다는 문구(`prompt.delivery`)를 넣었다.
+- (0.40.0) `.uhd-kanban/outbox/` 를 읽고 쓰는 코드(`lib/outbox.mjs`), `uk outbox` 의 두 모드, `uk check` 의 outbox 검사. 남은 파일은 6절 4 의 `uk migrate` 가 지운다.
+- (0.40.0) mod 의 `deliverOutbox` · `deliverExecutorOutbox` 와 `tool.call` 훅의 outbox 처리
+- (0.39.0) `.uhd-kanban/turns/`. 5.1 의 전달 기록으로 옮겼다.
 
-남기는 것: 세션 흐름 view 가 읽는 `uk message-log` 기록. 이것은 모델이 SendMessage 도구로 직접 보낸 메시지를 적는다. mod 가 보낸 것은 원래 적지 않았다(`register.tsx:898`).
+남기는 것: 세션 흐름 view 가 읽는 `uk message-log` 기록. 이것은 모델이 SendMessage 도구로 직접 보낸 메시지를 적는다. mod 가 보낸 것은 적지 않는다(`register.tsx` 의 `session.send` 훅이 `origin.kind` 가 `model` 인 것만 적는다).
 
 ### 5.4 「답함」
 
@@ -97,12 +101,23 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 
 ### 5.5 지연
 
-pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 최대로 `monitor.interval_seconds` 또는 받는 세션의 턴 하나가 걸린다. 지금 방식 1 · 2 는 쓴 직후에 보낸다. 이 지연은 받아들인다(8절 3).
+pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 최대로 `monitor.interval_seconds`(보드가 없는 세션은 60초) 또는 받는 세션의 턴 하나가 걸린다. 0.39.0 까지의 방식 1 · 2 는 쓴 직후에 보냈다. 이 지연은 받아들인다(8절 3).
+
+### 5.6 받는 이름별 보드 목록
+
+- `uk inbox --pull` 은 부른 세션의 디렉터리에서 보드를 찾는다(`lib/root.mjs` 의 `findCallerRootOrNull`). 그래서 보드 밖 디렉터리에서 도는 세션은 그 보드의 코멘트를 가져가지 못한다. 2026-12-17 `claude agents --json` 에서 `switch-sub-local` 의 cwd 는 `/Users/uhd/LOCAL` 이었고, switch_claude_code_api 보드 사본에는 그 이름 앞 코멘트가 82개 있었다.
+- 파일은 `<Claude 설정 디렉터리>/uhd-kanban/recipients.json` 이고 내용은 `{ "<받는 이름>": ["<보드 루트>", …] }` 이다(`lib/recipients.mjs`). 보드를 기억하는 `boards.json`(`lib/root.mjs`)과 같은 디렉터리다.
+- `uk comment` 가 코멘트를 쓰고 보드 lock 을 놓은 뒤, 받는 이름을 그 보드의 루트와 함께 적는다. `k<id>` · `main`(등록된 메인 세션의 이름 포함) · `user` · peer-bridge 피어인 메인 · `isDeliveryName` 에 맞지 않는 이름은 적지 않는다(`lib/commands/comment.mjs` 의 `listedNames`). `k<id>` 는 보드마다 같은 이름이 있고 카드 세션은 그 보드 아래 worktree 에서 돈다. `main` 은 등록된 메인 세션이 그 보드를 찾는다(`lib/root.mjs` 의 `mainBoardOf`).
+- 쓰기는 그 디렉터리의 lock(`lib/lock.mjs`) 안에서 한다. 2026-12-17 서로 다른 보드 여덟 개에서 받는 이름이 다른 `uk comment` 여덟 개를 함께 세 번 실행했을 때, lock 이 있는 판은 세 번 모두 이름 8개가 남았고 lock 을 뺀 판은 세 번 중 두 번 6개만 남았다. 이름과 루트가 이미 있으면 lock 을 잡지 않고 쓰지 않는다. 적지 못하면 코멘트는 카드에 있으므로 `uk comment` 는 종료 코드 0 이고 stderr 에 이유를 낸다.
+- `uk inbox --pull` 은 부른 세션의 보드와, 그 이름 앞으로 적힌 보드를 차례로 읽는다. 다른 보드의 읽을 명령에는 `--board <그 보드의 루트>` 를 붙인다. 전달 기록은 보드마다 그 보드의 `delivered.json` 에 있다.
+- 한 보드나 목록 파일에서 `ProjectError`(lock 시간 초과 · 보드 규칙 위반 · 기록 형식)가 나도 다른 보드는 읽고, 끝에 오류를 stderr 에 내고 종료 코드 1 로 끝난다. 그 보드에서 멈추면 그 뒤 보드는 그 보드를 고칠 때까지 가져오지 못하기 때문이다. 읽을 보드가 하나도 없고 오류도 없으면 종료 코드 3 이다.
+- 보드가 없어진 루트는 읽을 때 빼고 다음 쓰기에서 지운다.
+- 보드가 없는 세션의 mod 도 60초마다 `--pull` 을 실행한다(5.2). 세션마다 node 프로세스 한 번과 `claude agents --json` 한 번이고, `claude agents --json` 은 2026-12-17 세 번 실행에 각 0.10초였다.
 
 ## 6. 바꾸는 차례
 
 1. (0.39.0) 전달 기록, `pending` · `deliver`, `uk inbox --pull` 을 만든다. `--turn` 을 같은 함수로 바꾼다. `uk run` · `uk recover` 의 프롬프트에 ref 목록을 넣는다.
-2. mod 가 Claude Code 세션(카드 · 메인)에서 `--pull` 을 실행하게 한다. 확인한 뒤 push 방식 1 · 2 · 3 을 지운다.
+2. (0.40.0) mod 가 Claude Code 세션에서 `--pull` 을 실행하게 하고 push 방식 1 · 2 · 3 을 지웠다. 받는 이름을 `k<id>` · `main` 밖으로 넓히고(8절 7) 받는 이름별 보드 목록을 더했다(8절 8).
 3. `uk comment --re` 와 머리 줄의 `re=c<n>` 을 더하고, `uk inbox` 의 답함 판정을 그것으로 바꾼다(8절 2).
 4. 기존 보드의 이전: 남은 `.uhd-kanban/outbox/` · `.uhd-kanban/turns/` 파일을 `uk migrate` 가 전달 기록으로 옮기거나 지운다.
 
@@ -114,6 +129,15 @@ pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 
 - Claude Code 세션의 `--pull` 은 실제 `claude --bg` 세션 두 개(메인 · 카드)로 확인한다. 모델 요청이 들므로 가장 싼 모델로 한다.
 - 깨 보기: `deliver` 를 빼면 같은 ref 가 다시 나오는지, `pending` 에서 기록 대조를 빼면 중복되는지 본다.
 - 불변식 2: 시험 코멘트 글에 표지 문자열을 넣고, 받는 세션의 대화 기록(`.jsonl`)에서 그 문자열이 `uk inbox` 의 도구 결과에만 있고 user 메시지에는 없는지 grep 한다.
+
+0.40.0 의 확인(2026-12-17). Haiku `claude --bg` 세션 세 개(메인 · 카드 `k4` · 보드가 없는 `skill-kanban` checkout 에서 도는 세션)를 worktree 의 plugin 으로 띄우고, 설치된 `uhd-kanban@skill-kanban` 은 `--settings` 의 `enabledPlugins` 로 껐다.
+
+| 확인한 것 | 결과 |
+|---|---|
+| 세 세션 앞으로 코멘트를 하나씩 썼다 | 세 세션 모두 `$.prompt.submit` 으로 알림을 받고 읽을 명령을 실행했다. 쓴 뒤 14 · 18 · 18초였다 |
+| 불변식 2 | 코멘트 글은 세 대화 기록 모두에서 tool_result 와 모델의 답에만 있었고 user 메시지에는 없었다 |
+| 턴이 도는 중에 쓴 코멘트 | 그 턴이 끝나고 3초 뒤 왔다(`turn.complete`). 다음 주기까지는 50초가 남아 있었다 |
+| 보드가 없는 세션의 주기를 0 으로 바꿨다(깨 보기) | 81초 동안 오지 않았다. 되돌리자 mod 를 다시 읽은 뒤 74초 만에 왔다 |
 
 ## 8. 정한 것
 
@@ -128,3 +152,8 @@ pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 
 
 5. **기록이 없는 이름의 첫 가져가기는 기준선만 적는다.** 지금 있는 코멘트를 모두 전달한 것으로 기록하고 그 수와 `uk inbox <이름>` 만 낸다. 실행기 세션에 `.uhd-kanban/turns/` 기록이 있으면 그것을 옮긴다(5.1).
 6. **`uk run` 은 기록을 새로 쓰고 `uk recover` 는 더한다.** 기록이 「그 대화가 본 코멘트」와 같게 하려는 것이다(5.2).
+
+2단계를 구현하며 정한 것 두 가지. 2026-12-17 사용자 결정.
+
+7. **`k<id>` · `main` · `user` 가 아닌 받는 이름도 `--pull` 로 받는다**(「권장안대로 모든 이름이 --pull 받게 진행해」). push 방식 1 을 지우면 그런 이름 앞 코멘트를 알릴 곳이 없어진다. 2026-12-17 보드 사본 네 개에 그런 이름 앞 코멘트가 있었다(예: poieve 의 `poieve-main` 419개, switch_claude_code_api 의 `switch-sub-local` 82개). 그래서 전달 기록을 한 파일로 바꿨다(5.1).
+8. **보드 밖 디렉터리에서 도는 세션은 받는 이름별 보드 목록으로 가져간다**(「받는 이름별 보드 목록」을 골랐다, 5.6). 고르지 않은 것 두 가지: 그 이름에 `#` 줄만 내고 전달하지 않기, 그 이름에만 SendMessage 줄을 남기기(불변식 4 의 예외가 하나 늘고, 쓴 세션의 AI 가 보내지 않으면 전달되지 않는다).

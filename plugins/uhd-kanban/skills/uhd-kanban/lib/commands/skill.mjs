@@ -134,11 +134,11 @@ uk = node "${launcherPath}"
 
 1. **파일·열·순서·frontmatter는 반드시 \`uk\` 명령으로만 바꾼다.** 파일을 직접 옮기거나 이름을 바꾸지 않는다.
 2. **카드 세션이 아니면 \`uk comment\` 에 \`--from <이 세션의 이름>\` 을 준다.** 이 셸에는 \`CLAUDE_CODE_SESSION_ID\`가 없으므로 \`--from\`을 생략하면 종료 코드 2 로 끝난다.
-3. **\`uk comment\` 출력의 \`SendMessage to=...\` 줄은 무시한다.** 코멘트는 이미 카드 \`.md\`에 저장되었다. 에이전트의 메시지 도구(예: Antigravity 의 \`send_message\`)에 \`main\`이나 \`k123\` 같은 이름을 넘기지 않는다.
+3. **\`uk comment\` 뒤에 따로 알리지 않는다.** \`uk comment\`는 카드 \`.md\`에 코멘트를 쓰기만 하고, 받는 세션이 보드에서 그 코멘트를 가져간다. 에이전트의 메시지 도구(예: Antigravity 의 \`send_message\`)에 \`main\`이나 \`k123\` 같은 이름을 넘기지 않는다. 출력의 \`#\` 줄은 받는 이름에 대한 안내다.
 4. **\`uk inbox\`는 받는 이름을 항상 명시한다.** 예: \`uk inbox <이 세션의 이름>\` 또는 \`uk inbox main\`.
 5. **카드 본문(\`## Comments\` 앞)을 직접 고쳤으면 \`uk check\`를 실행한다.** 종료 코드 0이 나와야 한다.
 6. **본문·코멘트에 \`ultracode\` 단어를 그대로 적지 않는다.** 백틱이나 따옴표로 감싸서 쓴다.
-7. **세션을 띄우는 명령 · 훅 내부 명령:** \`uk run\`·\`uk recover\`는 카드 세션(\`claude --bg\`, \`service:\` 태그 카드는 그 실행기)을 띄우는 명령이므로 사용자가 명시적으로 요청할 때만 실행한다. \`guard\`·\`outbox\`·\`message-log\`·\`main --set\`은 Claude Code 훅 내부 전용이므로 호출하지 않는다.
+7. **세션을 띄우는 명령 · 훅 내부 명령:** \`uk run\`·\`uk recover\`는 카드 세션(\`claude --bg\`, \`service:\` 태그 카드는 그 실행기)을 띄우는 명령이므로 사용자가 명시적으로 요청할 때만 실행한다. \`guard\`·\`inbox --pull\`·\`inbox --turn\`·\`message-log\`·\`main --set\`은 Claude Code 훅 · 실행기 내부 전용이므로 호출하지 않는다.
 
 ## 자주 쓰는 명령
 
@@ -190,11 +190,11 @@ The name used for \`--from\` in \`uk comment\` and for \`uk inbox\`.
 
 1. **Always use \`uk\` commands to change frontmatter, columns, order, or filenames.** Never rename or move card files manually.
 2. **Outside a card session, pass \`--from <this session's name>\` to \`uk comment\`.** These shells lack \`CLAUDE_CODE_SESSION_ID\`, so omitting \`--from\` ends with exit code 2.
-3. **Ignore \`SendMessage to=...\` lines in \`uk comment\` output.** The comment is already saved in the card \`.md\` file; never pass \`main\` or \`k123\` to the agent's message tool (for example Antigravity's \`send_message\`).
+3. **Do not notify anyone after \`uk comment\`.** \`uk comment\` only writes the comment to the card \`.md\` file, and the receiving session takes it from the board. Never pass \`main\` or \`k123\` to the agent's message tool (for example Antigravity's \`send_message\`). The \`#\` lines in its output are notes about the receiving names.
 4. **Always pass a recipient name to \`uk inbox\`.** E.g. \`uk inbox <this session's name>\` or \`uk inbox main\`.
 5. **Run \`uk check\` after editing card body text** above \`## Comments\` (must exit 0).
 6. **Wrap the literal word \`ultracode\` in backticks or quotes** in bodies and comments.
-7. **Session-starting and hook-internal commands:** \`uk run\` and \`uk recover\` start card sessions (\`claude --bg\`, or the executor for \`service:\` tagged cards), so run them only when the user explicitly asks to delegate the work to a card session. Do not call Claude Code hook internals (\`guard\`, \`outbox\`, \`message-log\`, \`main --set\`).
+7. **Session-starting and hook-internal commands:** \`uk run\` and \`uk recover\` start card sessions (\`claude --bg\`, or the executor for \`service:\` tagged cards), so run them only when the user explicitly asks to delegate the work to a card session. Do not call Claude Code hook and executor internals (\`guard\`, \`inbox --pull\`, \`inbox --turn\`, \`message-log\`, \`main --set\`).
 
 ## Common Commands
 

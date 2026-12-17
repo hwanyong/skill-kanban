@@ -99,6 +99,9 @@ export const textProblems = (text) => {
 const formatHeader = ({ n, kind, from, to, re, at }) => `### c${n} [${kind}] from=${from} to=${to.join(',')}${re == null ? '' : ` re=c${re}`} at=${at}`
 
 // 반환: { body, n }. body 는 코멘트를 덧붙인 본문, n 은 그 코멘트에 붙인 번호다. comment 의 n 은 무시하고 다음 번호를 쓴다.
+// 코멘트를 가리키는 글. peer-bridge 피어인 메인에 보내는 알림(lib/commands/comment.mjs)에 적는다.
+export const commentRef = (id, n, kind) => `k${id} c${n} [${kind}]`
+
 export const appendComment = (body, comment) => {
   const { main, comments } = parseComments(body)
   const n = comments.length + 1

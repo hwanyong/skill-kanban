@@ -21,5 +21,10 @@ export const executorName = () => process.env.UK_EXECUTOR ?? null
 // claude agents 목록의 세션이 아니므로, 이 값으로 이름 · 메인 세션 · 보드를 찾지 않는다.
 export const callerSessionId = () => (executorSessionId() == null ? process.env.CLAUDE_CODE_SESSION_ID : null)
 
+// Claude Code 의 session id(UUID). 카드 frontmatter 의 session · message-log 의 파일 이름 · 실행기 계약의 값을 이 형식으로 검사한다.
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export const isSessionId = (id) => SESSION_ID.test(id ?? '')
+
 // `claude agents --json` 의 항목을 전체 session id 로 찾는다. 없으면 null. 짧은 id 로 찾는 것은 lib/executors/claude-code.mjs 의 findSession 이다.
 export const sessionById = (sessions, id) => sessions.find((session) => session.sessionId == id) ?? null

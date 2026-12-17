@@ -1,9 +1,8 @@
 // 카드 세션을 띄우고 상태를 읽는 실행기를 고른다. 실행기 모듈이 갖는 export 는 lib/executors/claude-code.mjs 의 머리 주석에 있다.
 
-import { callerSessionId, executorName, executorSessionId } from '../agents.mjs'
+import { callerSessionId, executorName, executorSessionId, isSessionId } from '../agents.mjs'
 import { ProjectError } from '../errors.mjs'
 import { t } from '../i18n.mjs'
-import { isSessionId } from '../outbox.mjs'
 import { EXECUTOR_NAMES, SERVICE_EXECUTORS, serviceTagProblem } from '../services.mjs'
 import * as claudeCode from './claude-code.mjs'
 import { claudePeer } from './claude-peer.mjs'

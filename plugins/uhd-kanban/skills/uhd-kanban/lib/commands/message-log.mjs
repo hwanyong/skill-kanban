@@ -4,11 +4,10 @@
 // 종료 코드 0: 적었다. 2: session id 나 입력의 형식이 다르다. 3: 보드가 없다.
 
 import { readFileSync } from 'node:fs'
-import { callerSessionId } from '../agents.mjs'
+import { callerSessionId, isSessionId } from '../agents.mjs'
 import { UsageError, VALUE, stringFlag } from '../args.mjs'
 import { t } from '../i18n.mjs'
 import { appendMessage } from '../message-log.mjs'
-import { isSessionId } from '../outbox.mjs'
 import { loadProject } from '../project.mjs'
 import { now } from '../time.mjs'
 

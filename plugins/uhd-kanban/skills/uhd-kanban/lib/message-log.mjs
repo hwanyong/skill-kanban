@@ -5,7 +5,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { isSessionId } from './outbox.mjs'
+import { isSessionId } from './agents.mjs'
 import { MESSAGE_LOG_NAME } from './root.mjs'
 
 const SUFFIX = '.jsonl'

@@ -209,9 +209,8 @@ export default {
 - \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.${worktree}${comments}`,
   'prompt.worktree': ({ commit, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. worktree 에 들어간 뒤 파일을 고치기 전에 그 디렉터리에서 Bash 도구로 \`git merge-base --is-ancestor ${commit} HEAD\` 하나만 실행한다. 뒤에 \`; echo $?\` 같은 명령을 붙이지 않는다. 붙이면 worktree 격리가 그 명령을 거절한다. 출력 없이 끝나면 그 worktree 에 이 커밋이 있다. 도구 결과가 \`Exit code\` 로 시작하면 없는 것이므로 고치지 말고 \`--kind question\` 으로 알린 뒤 답을 기다린다.\n- 변경은 worktree 의 브랜치에 커밋한다. main 등 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id}\` 로 한다.`,
   'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. 파일을 고치기 전에 프로젝트 루트 ${root} 에서 \`git worktree add ${dir}-<짧은 이름> -b ${branch}<짧은 이름> ${commit}\` 으로 worktree 를 만들고, 그 안에서만 고치고 커밋한다. \`<짧은 이름>\` 은 영문 소문자 · 숫자 · \`-\` 로 짓고 두 자리에 같은 값을 쓴다. 프로젝트 루트 checkout 의 파일은 고치지 않는다.\n- 만든 worktree 의 경로와 브랜치를 첫 \`[progress]\` 코멘트와 \`[result]\` 코멘트에 적는다. worktree 를 더 만들면 그것도 모두 적는다.\n- push 하지 않고 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id} --worktree <그 worktree 경로>\` 로 한다.`,
-  // prompt.start 의 delivery. Claude Code 카드 세션은 명령이 낸 SendMessage 줄을 보내고, 실행기 카드 세션(service: 태그)은 SendMessage 줄을 받지 않는다(comment.mjs).
-  'prompt.deliverySendMessage': ' 명령이 낸 SendMessage 줄은 보드 모니터 mod 가 그 명령이 끝난 자리에서 보내고 명령 결과 뒤에 보낸 줄을 알린다. 보냈다고 알린 줄은 다시 보내지 않는다. 알림이 없거나 보내지 못했다고 알린 줄만 SendMessage 도구로 보낸다.',
-  'prompt.deliveryTurn': ' 이 세션의 comment 명령은 SendMessage 줄을 내지 않는다. 메인 세션에는 comment 명령이 알리므로(메인 세션의 보드 모니터 mod 또는 pbridge send) pbridge send 같은 명령으로 따로 보내지 않는다. 메인 세션은 보드의 코멘트를 읽는다. 이 세션 앞으로 온 코멘트는 턴이 끝나면 그 번호와 읽을 명령이 다음 입력으로 온다. 그 명령으로 코멘트를 읽는다.',
+  // prompt.start 의 delivery. Claude Code 카드 세션과 실행기 카드 세션(service: 태그)에 같은 글을 넣는다. 받는 세션이 코멘트를 가져가므로(docs/comment-delivery.md) 보내는 일을 시키지 않는다.
+  'prompt.delivery': ' comment 명령은 카드에 코멘트를 쓰기만 하고, 받는 세션이 보드에서 그 코멘트를 가져간다. 그래서 SendMessage · pbridge send 같은 명령으로 따로 알리지 않는다. 이 세션 앞으로 온 코멘트는 그 번호와 읽을 명령이 다음 입력으로 온다. 그 명령으로 코멘트를 읽는다.',
   'prompt.resume': ({ cli, session, glob, worktree, finish, comments }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
 \`${cli} inbox ${session} --all\` 과 카드 파일 ${glob} 의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${worktree}${finish}${comments}`,
   // prompt.resume 의 worktree. 실행기 카드 세션에만 붙인다(prompt.mjs 의 resumePrompt).
@@ -241,24 +240,28 @@ export default {
   'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} 이 코멘트 ${ref} 를 남겼다. 이 알림에는 코멘트 글을 넣지 않는다. 코멘트 글은 ${inbox} 로 읽는다`,
   'comment.peerSent': ({ name }) => `메인 ${name} 은 peer-bridge 피어라 pbridge send 로 알렸다`,
   'comment.peerNotSent': ({ name, reason }) => `메인 ${name} 은 peer-bridge 피어인데 pbridge send 로 알리지 못했다(${reason}). 코멘트는 카드에 있다`,
-  'comment.executorRecipient': ({ name }) => `${name} 은 실행기 카드 세션이라 SendMessage 를 보내지 않는다. 그 세션의 턴이 끝날 때 실행기가 uk inbox ${name} --turn 으로 이 코멘트를 넘긴다`,
+  'comment.recipientsNotSaved': ({ names, path, reason }) => `코멘트는 카드에 있다. 받는 이름 ${names.join(', ')} 을 이 보드와 함께 ${path} 에 적지 못했다(${reason}). 이 보드 밖 디렉터리에서 도는 그 이름의 세션은 이 코멘트를 가져가지 못한다. 같은 이름 앞으로 다음 코멘트를 쓰면 다시 적는다`,
   'comment.noExecutorCard': ({ sessionId }) => `session 이 UK_SESSION_ID(${sessionId})인 카드가 보드에 없어 이 세션의 이름을 정하지 못했다. --from 을 준다`,
   'comment.badNames': ({ names }) => `이름에 공백 · 쉼표 · = · [ ] · 제어 문자를 쓸 수 없다: ${names.join(', ')}`,
   'comment.badText': ({ problems }) => `코멘트 본문을 쓸 수 없다:${list(problems)}`,
-  'comment.noteNoSessions': '세션 목록을 읽지 못했다',
-  'comment.noteUnknown': 'claude agents --json 에 없는 이름이다',
+  'comment.noteUnknown': 'claude agents --json 에도 보드의 카드 세션 이름에도 없다. 이 이름의 세션이 뜨면 그 세션이 가져간다',
+  'comment.noteNoDelivery': '이름에 글자 · 숫자 · _.:- 가 아닌 글자가 있거나 64자를 넘어, 이 이름의 세션은 코멘트를 가져가지 못한다',
   'comment.noteNoMain': '메인 세션이 등록되지 않았다. 메인 세션에서 uhd-kanban main --set 을 실행한다',
   'inbox.noName': '이 세션의 이름을 claude agents --json 에서 찾지 못했다. inbox <이름> 으로 준다',
   'inbox.boardProblems': ({ count }) => `보드에 규칙 위반 ${count}건이 있다. uhd-kanban check 로 확인한다`,
   'inbox.answered': '답함',
   'inbox.turnNoSession': ({ value }) => `--turn 은 실행기 카드 세션이 부른다. 환경 변수 UK_SESSION_ID(실행기가 넣는 session id, UUID)와 UK_EXECUTOR 가 있어야 한다: ${JSON.stringify(value)}`,
   'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn 은 카드 세션 이름 k<id> 를 받고 --pull 과 함께 쓰지 않는다',
-  'inbox.pullUsage': 'uhd-kanban inbox [<이름>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull · --turn 은 --all · --json · --refs 와 함께 쓰지 않는다',
-  'inbox.pullName': ({ name }) => `--pull 은 카드 세션 이름 k<id> 와 main(등록된 메인 세션의 이름 포함)에만 쓴다: ${JSON.stringify(name)}`,
+  'inbox.pullUsage': 'uhd-kanban inbox [<이름>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull · --turn 은 --all · --json · --refs · --board 와 함께 쓰지 않는다',
+  'inbox.noBoard': ({ root }) => `--board 의 ${root} 에 보드(.uhd-kanban/config.json)가 없다`,
+  'inbox.pullName': ({ name }) => `--pull 의 받는 이름은 글자 · 숫자 · _.:- 64자 이하이고 user 가 아니다. 이름을 주지 않으면 이 세션의 이름이 main 이 아니어야 한다: ${JSON.stringify(name)}`,
+  'inbox.pullUnnamed': '이 세션의 이름을 claude agents --json 에서 찾지 못해 받는 이름이 없다. 이름이 없는 세션 앞으로는 코멘트를 쓸 수 없으므로 종료 코드 5 로 끝낸다. 이름을 주려면 inbox <이름> --pull',
   'inbox.refsUsage': ({ refs }) => `--refs 는 k<id>:c<n> 을 쉼표로 이은 값이다: ${refs.map((ref) => JSON.stringify(ref)).join(', ')}`,
   // lib/prompt.mjs 의 deliveryText. 받는 세션에 넣는 글이라 uk 가 검사한 값과 읽을 명령만 적는다.
   'delivery.items': ({ name, count, command }) => `${name} 앞으로 온 코멘트 ${count}개를 전달한다. 코멘트 글은 \`${command}\` 로 읽는다.`,
   'delivery.earlier': ({ name, count, command }) => `${name} 앞 전달 기록이 없어, 지금 보드에 있는 ${name} 앞 코멘트 ${count}개는 번호를 하나씩 적지 않고 전달한 것으로 기록했다. 답하지 않은 코멘트는 \`${command}\` 로 읽는다.`,
+  'recipients.badFile': ({ path }) => `${path} 가 받는 이름별 보드 목록의 형식({ "<받는 이름>": ["<보드 루트>", …] })이 아니다. 고치거나 지운다. 지우면 보드 밖 디렉터리에서 도는 세션은 그 이름 앞으로 다음 코멘트가 올 때까지 그 보드의 코멘트를 가져가지 못한다`,
+  'delivery.badRecord': ({ path }) => `${path} 가 전달 기록의 형식({ "<받는 이름>": ["k<id>:c<n>", …] })이 아니다. 고치거나 지운다. 지우면 받는 이름마다 다음 가져가기가 그때 보드에 있는 코멘트를 전달한 것으로 기록한다`,
   'inbox.summary': ({ name, count }) => `${name} 앞으로 온 답하지 않은 코멘트 ${count}개`,
   'inbox.summaryAll': ({ name, count }) => `${name} 앞으로 온 코멘트 ${count}개`,
   'main.none': '메인 세션이 등록되지 않았다. 메인 세션에서 uhd-kanban main --set 을 실행한다',
@@ -287,8 +290,8 @@ export default {
   'merge.done': ({ id, branch, target, count, head }) => `k${id} ${branch} → ${target} 커밋 ${count}개(HEAD ${head}). 카드 frontmatter 의 commits 에 적었다`,
   'merge.next': ({ path }) => `worktree ${path} 와 카드 세션은 그대로 두었다. 카드를 끝낸 뒤 정리한다`,
   'main.unknown': ({ name }) => `claude agents --json 에 이름이 ${name} 인 세션이 없다`,
-  'main.duplicate': ({ name, count }) => `claude agents --json 에 이름이 ${name} 인 세션이 ${count}개다. SendMessage 는 이름으로 보내므로 받는 쪽을 고르지 못한다. 한 세션의 이름을 바꾼 뒤 다시 실행한다`,
-  'main.set': ({ name, previous }) => `메인 세션을 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 받는 이름이 main 인 SendMessage 줄은 이제 to=${name} 으로 나온다`,
+  'main.duplicate': ({ name, count }) => `claude agents --json 에 이름이 ${name} 인 세션이 ${count}개다. 코멘트는 세션 이름으로 가져가므로 어느 세션이 main 앞 코멘트를 가져갈지 정해지지 않는다. 한 세션의 이름을 바꾼 뒤 다시 실행한다`,
+  'main.set': ({ name, previous }) => `메인 세션을 ${name} 으로 등록했다${previous ? `(이전 ${previous})` : ''}. 이제 이 세션이 받는 이름 main 앞 코멘트를 가져간다`,
   'main.registered': ({ name }) => `메인 세션이 등록되지 않아 이 세션 ${name} 을 등록했다(.uhd-kanban/main.json). 다른 세션이 메인 세션을 이어받으면 그 세션에서 uhd-kanban main --set 을 실행한다`,
   'main.badFile': ({ path }) => `${path} 의 name 이 메인 세션으로 쓸 수 있는 세션 이름이 아니다`,
   'migrate.unknownKinds': ({ items }) => `comments.kinds 에도 LEGACY_KINDS 표에도 없는 kind 를 쓴 코멘트가 있어 아무것도 바꾸지 않았다. 그 kind 를 config.json 의 comments.kinds 에 영어 id(소문자 · 숫자 · -)로 넣거나 카드의 머리 줄을 고친다:${list(items)}`,
@@ -319,10 +322,6 @@ export default {
   'check.ancestor': ({ root, ancestor }) => `이 보드(${root})는 ${ancestor} 의 보드 안에 있다. ${root} 아래에서 부른 uk 는 ${ancestor} 의 보드를 쓰지 않는다`,
   'check.children': ({ root, children }) => `이 보드(${root}) 바로 아래 디렉터리에 다른 보드가 있다: ${children.join(' · ')}. 그 디렉터리 아래에서 부른 uk 는 이 보드를 쓰지 않는다`,
   'check.problems': ({ problems }) => `규칙 위반 ${problems.length}건:${list(problems)}`,
-  'check.executorOutboxNoMain': ({ id, name }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 메인 세션이 등록되지 않아 꺼낼 세션이 없다. 메인 세션에서 uhd-kanban main --set 을 실행하면 그 세션의 보드 모니터 mod 가 꺼내 보낸다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
-  'check.executorOutboxPeer': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 메인 ${main} 은 peer-bridge 피어라 이 파일을 꺼내는 쪽이 없다. main 앞 코멘트는 uk comment 가 pbridge send 로 알리므로 이것은 그 밖의 받는 이름 앞이거나 0.28.0 전에 적힌 것이다. 코멘트는 카드에 있다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
-  'check.executorOutboxMainGone': ({ id, name, main }) => `.uhd-kanban/outbox/${id}.jsonl 에 실행기 카드 세션 ${name} 의 보내지 못한 메시지가 남았는데 그것을 꺼낼 메인 세션 ${main} 이 claude agents --json 목록에 없다. 메인 세션을 다시 띄우거나 다른 세션에서 uhd-kanban main --set 을 실행한다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
-  'check.outboxOrphan': ({ id }) => `.uhd-kanban/outbox/${id}.jsonl 에 보내지 못한 메시지가 남았는데 세션 ${id} 가 claude agents --json 목록에 없다. 읽고 지우려면 uhd-kanban outbox --session ${id}`,
   'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} 는 ${status} 인데 ${runStatus} 소속 카드가 있다: ${ids.join(', ')}. 진행 중이면 uhd-kanban move k${id} ${running}`,
   'check.milestoneFinished': ({ id, status, done, total }) => `k${id} 는 ${status} 인데 소속 카드 ${total}개가 모두 끝났다. 마쳤으면 uhd-kanban move k${id} ${done}`,
   'move.usage': 'move <k id> <status> 형식이다',
@@ -346,7 +345,6 @@ export default {
   'guard.usage': 'guard <경로> [--session <session id>] 형식이다',
   'guard.unknownSession': ({ session, path }) => `세션 ${session} 을 claude agents --json 에서 찾지 못해 메인 세션으로 보고 묻는다. 프로젝트 파일 ${path} 를 고치려 한다. 카드 세션이면 허용해도 된다`,
   'guard.denied': ({ name, path }) => `메인 세션${name ? ` ${name}` : ''} 이 프로젝트 파일 ${path} 를 고치려 한다. 작업은 카드로 나눠 uhd-kanban run 으로 맡긴다(delegate 스킬). 사용자가 이 작업을 직접 하라고 했을 때만 허용한다`,
-  'outbox.badSession': ({ session }) => `outbox 의 --session 이 session id(UUID) 가 아니다: ${session}`,
   'messageLog.badSession': ({ session }) => `message-log 의 --session 이 session id(UUID) 가 아니다: ${session}`,
   'messageLog.badInput': 'message-log 의 stdin 은 { "to": 문자열, "text": 문자열, "agent_id"?: 문자열 } JSON 이어야 한다',
   'run.usage': 'run <k id> [--dry-run] [--force] 형식이다',
@@ -407,8 +405,8 @@ export default {
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
   comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
-  inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--json]   --refs 는 그 코멘트만, 답함과 상관없이 낸다
-  inbox [<이름>] --pull [--kind a,b]   카드 세션 k<id> 나 main 에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 내고 .uhd-kanban/delivered/ 에 기록한다. 코멘트 글은 내지 않는다
+  inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트>] [--json]   --refs 는 그 코멘트만, 답함과 상관없이 낸다. --board 는 부른 디렉터리 대신 그 보드를 읽는다
+  inbox [<이름>] --pull [--kind a,b]   받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 내고 .uhd-kanban/delivered.json 에 기록한다. 코멘트 글은 내지 않는다. 보드 모니터 mod 가 부른다. 이 세션의 보드와, 다른 보드 중 그 이름 앞으로 코멘트를 쓴 보드를 읽는다. 이름을 주지 않으면 이 세션의 이름이고, 이 세션에 이름이 없으면 종료 코드 5
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. --pull 과 같이 그 카드 세션에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
   merge <k id> [--worktree <path>] [--dry-run]   메인 세션이 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합치고 카드 commits 에 적는다. --worktree 는 합칠 worktree(브랜치 worktree-k<id>-…)
@@ -417,7 +415,6 @@ export default {
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
-  outbox [--session <id>] [--executors]   카드 세션이 보낼 메시지를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다. --executors 는 메인 세션이 실행기 카드 세션의 것을 꺼낸다
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
   migrate [--dry-run]   옛 보드를 지금 형식으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다

@@ -1,6 +1,6 @@
 // 카드 세션이 보고하는 메인 세션을 역할 이름 main 으로 가리킨다. 실제 세션 이름은 `.uhd-kanban/main.json` 한 곳에 둔다.
-// 카드 프롬프트 · 코멘트 머리 줄에는 main 을 적고, uk comment 가 SendMessage 줄을 낼 때만 실제 이름으로 바꾼다.
-// 그래서 메인 세션을 새 세션으로 바꿔도(uk main --set) 이미 돌고 있는 카드 세션의 보고가 새 세션 앞으로 나온다.
+// 카드 프롬프트 · 코멘트 머리 줄에는 main 을 적고, 메인 세션은 받는 이름 main 으로 코멘트를 가져간다(lib/commands/inbox.mjs 의 --pull 이 roleName 으로 바꾼다).
+// 그래서 메인 세션을 새 세션으로 바꿔도(uk main --set) 이미 돌고 있는 카드 세션의 보고를 새 세션이 가져간다.
 // main.json: { "name": <세션 이름>, "session": <session id>, "set_at": <ISO 8601 UTC> }
 // 메인이 peer-bridge 피어(Claude Code 세션이 아닌 claude-peer serve 등)이면 { "name": <peer-bridge handle>, "bridge": "peer-bridge", "set_at" } 이다(uk main --set --peer-bridge).
 // 그런 메인에는 보드 모니터 mod 가 없으므로 uk comment 가 main 앞 코멘트를 pbridge send 로 알린다(lib/bridge.mjs).
@@ -45,11 +45,11 @@ export const writeMain = (project, { name, session, bridge }) => {
   writeFileSync(mainFile(project.root), `${JSON.stringify({ name, session, bridge, set_at: now() }, null, 2)}\n`)
 }
 
-// 받는 이름을 SendMessage 가 받는 세션 이름으로 바꾼다. main 인데 등록하지 않았으면 null.
+// 받는 이름을 세션 이름으로 바꾼다. main 인데 등록하지 않았으면 null.
 export const resolveName = (project, name) => (name == MAIN ? readMain(project)?.name ?? null : name)
 
 // 코멘트의 받는 쪽. REPORT_KINDS 의 코멘트는 --to 에 메인 세션이 없으면 main 을 더한다. 메인 세션이 쓴 코멘트에는 더하지 않는다.
-// --to user 만 준 [question] 도 메인 세션이 받는다. user 는 SendMessage 가 받지 않고, 사용자에게 넘기는 것은 메인 세션의 일이다(delegate 스킬 「결정 모으기」).
+// --to user 만 준 [question] 도 메인 세션이 받는다. user 는 세션이 아니라 코멘트를 가져가지 않고, 사용자에게 넘기는 것은 메인 세션의 일이다(delegate 스킬 「결정 모으기」).
 // user 는 지우지 않는다. 코멘트 머리 줄의 to 와 inbox 가 그 이름을 그대로 쓴다.
 export const recipientsOf = (project, { kind, from, to }) => {
   if (!REPORT_KINDS.includes(kind)) return to

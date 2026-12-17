@@ -36,7 +36,7 @@ const BACKGROUND_ARGS = ['--bg', '--dangerously-skip-permissions']
 export const launchSettings = (project, spec) => sessionSettings(project, spec)
 
 // spec: { name, resume, model, effort, settings, turn, service, provider, profile }. resume 은 이어 갈 session id(없으면 새 세션), settings 는 launchSettings 의 값이다.
-// turn(between-turns 명령 argv) · service · provider · profile 은 쓰지 않는다. Claude Code 카드 세션은 코멘트를 SendMessage 로 받고, service 는 null 이다.
+// turn(between-turns 명령 argv) · service · provider · profile 은 쓰지 않는다. Claude Code 카드 세션은 코멘트를 보드 모니터 mod 의 uk inbox --pull 로 받고, service 는 null 이다.
 // model · effort 가 없으면 그 플래그를 넘기지 않는다. claude 가 자기 기본값으로 띄운다.
 const launchArgs = ({ name: sessionName, resume, model, effort, settings }) => [
   ...(resume ? ['--resume', resume] : []),

@@ -1,16 +1,15 @@
-// 카드에 코멘트를 덧붙이고, 받는 세션마다 SendMessage 로 보낼 줄을 stdout 에 낸다.
-// 받는 이름 main 은 등록된 메인 세션(lib/main.mjs)이다. 코멘트에는 main 을 적고 SendMessage 줄에만 실제 이름을 적는다.
-// progress · question · result 는 --to 에 메인 세션이 없어도 메인 세션이 받는다(lib/main.mjs 의 recipientsOf).
-// 이 명령은 메시지를 보내지 않는다. Claude Code 에 메시지를 보내는 CLI 명령이 없다(2.1.312 · 2.1.328 의 claude --help).
-// Claude Code 카드 세션이 부르면 같은 메시지를 outbox(lib/outbox.mjs)에도 적고, 보드 모니터 mod 의 tool.call 훅이 그 Bash 호출이 끝난 자리에서 꺼내 $.session.send 로 보낸다.
-// 다른 세션이 부르면 그 줄을 읽은 AI 가 SendMessage 도구를 부른다.
-// 실행기가 띄운 카드 세션(service: 태그가 있는 카드, lib/executors/index.mjs 의 callerOf)이 부르면 SendMessage 줄을 내지 않는다. 그 세션은 claude agents --json 목록에 없다.
-// 그 세션의 이름은 보드에서 session 이 UK_SESSION_ID 인 카드의 이름(k<id>)이다(lib/sessions.mjs 의 executorSessionName). 메시지는 outbox 에 적고, 그 세션에는 mod 가 없으므로 메인 세션의 mod 가 uk outbox --executors 로 꺼내 보낸다.
-// 받는 이름이 실행기 카드 세션(session_executor 가 있는 카드의 k<id>)이면 SendMessage 줄 대신 `#` 로 시작하는 안내 줄을 낸다. 그 세션은 claude agents 목록에 없어
-// SendMessage 를 받지 못하고, 코멘트는 그 세션의 턴이 끝날 때 실행기가 실행하는 uk inbox k<id> --turn 으로 받는다.
-// 메인이 peer-bridge 피어(lib/main.mjs 의 bridgedMain)이면 main 앞 메시지는 SendMessage 줄 · outbox 에 넣지 않고, 코멘트를 쓴 뒤(보드 lock 을 놓은 뒤) pbridge send 로 알린다(lib/bridge.mjs).
-// 그 피어에는 보드 모니터 mod 가 없기 때문이다. 알림에는 코멘트 번호와 읽을 명령만 적는다. 보내지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
-// 훅은 Bash 결과에 `SendMessage to=` 로 시작하는 줄이 있을 때만 outbox 를 꺼낸다. 이 줄의 앞머리를 바꾸면 hooks/register.tsx 의 SEND_LINE 도 바꾼다.
+// 카드에 코멘트를 덧붙인다. 받는 세션에 메시지를 보내지 않는다. 받는 세션이 카드에서 그 코멘트를 가져간다(docs/comment-delivery.md 5.2).
+// Claude Code 세션은 보드 모니터 mod 가 턴이 끝날 때와 monitor.interval_seconds 마다 uk inbox --pull 로, 실행기 카드 세션은 실행기가 턴마다 uk inbox k<id> --turn 으로,
+// 아직 띄우지 않은 카드 세션은 uk run 의 첫 프롬프트로 받는다. 무엇을 알렸는지는 전달 기록(lib/delivery.mjs)이 갖는다.
+// 0.39.0 까지는 받는 세션마다 SendMessage 로 보낼 줄을 stdout 에 냈고, Claude Code 카드 세션 · 실행기 카드 세션이 쓴 것은 outbox 파일에도 적어 보드 모니터 mod 가 보냈다.
+// 받는 이름 main 은 등록된 메인 세션(lib/main.mjs)이다. progress · question · result 는 --to 에 메인 세션이 없어도 메인 세션이 받는다(lib/main.mjs 의 recipientsOf).
+// 실행기가 띄운 카드 세션(lib/executors/index.mjs 의 callerOf)이 부르면 보낸 이름은 보드에서 session 이 UK_SESSION_ID 인 카드의 이름(k<id>)이다(lib/sessions.mjs 의 executorSessionName).
+// 받는 이름이 코멘트를 받지 못할 이름이면 stdout 에 `# <이름>: <이유>` 줄을 낸다. 메인 세션이 등록되지 않은 main, 전달 알림에 적지 못하는 이름(lib/delivery.mjs 의 isDeliveryName),
+// claude agents --json 에도 보드의 카드 세션 이름에도 없는 이름이다. 마지막 것은 이름을 잘못 적은 것을 알리려는 것이고, 그 이름의 세션이 나중에 뜨면 그 세션이 가져간다.
+// k<id> · main · user 가 아닌 받는 이름은 코멘트를 쓴 뒤(보드 lock 을 놓은 뒤) 그 보드의 루트와 함께 받는 이름별 보드 목록에 적는다(lib/recipients.mjs).
+// 그 이름의 세션이 이 보드 밖 디렉터리에서 돌아도 uk inbox --pull 이 이 보드를 읽게 하려는 것이다. 적지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
+// 메인이 peer-bridge 피어(lib/main.mjs 의 bridgedMain)이면 main 앞 코멘트는 쓴 뒤(보드 lock 을 놓은 뒤) pbridge send 로 알린다(lib/bridge.mjs). 그 피어에는 보드 모니터 mod 가 없기 때문이다.
+// 알림에는 코멘트 번호와 읽을 명령만 적는다. 보내지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
 // uhd-kanban comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
 
 import { relative } from 'node:path'
@@ -18,12 +17,13 @@ import { t } from '../i18n.mjs'
 import { UsageError, VALUE, cardId, listFrom, readFlagFile, stringFlag } from '../args.mjs'
 import { findCard, updateCard } from '../cards.mjs'
 import { now } from '../time.mjs'
-import { USER, appendComment, isName, textProblems } from '../comments.mjs'
+import { USER, appendComment, commentRef, isName, textProblems } from '../comments.mjs'
+import { isDeliveryName } from '../delivery.mjs'
+import { addRecipientBoard, recipientsFile } from '../recipients.mjs'
 import { editBoard } from '../edit.mjs'
-import { bridgedMain, recipientsOf, resolveName, roleName } from '../main.mjs'
+import { MAIN, bridgedMain, recipientsOf, resolveName, roleName } from '../main.mjs'
 import { inboxCommand, sendToPeer } from '../bridge.mjs'
 import { ProjectError } from '../errors.mjs'
-import { appendOutbox, commentRef, isSessionId } from '../outbox.mjs'
 import { assertKind, loadProject } from '../project.mjs'
 import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
 import { currentSessionName, executorSessionName, isCardSessionName, sessionName } from '../sessions.mjs'
@@ -44,15 +44,30 @@ const trySessions = () => {
   }
 }
 
-// outbox 에 적을 세션 id. 이 명령을 부른 세션이 카드 세션일 때만 있고, 아니면 null 이다.
-// Claude Code 카드 세션은 세션 목록의 이름(k<id>)으로 안다. 세션 목록을 못 읽었으면 카드 세션인지 몰라 null 이다. 실행기 카드 세션은 늘 그 세션의 id 다.
-const outboxSessionId = (caller, sessions) => {
-  if (caller.executor != null) return caller.sessionId
-  return sessions != null && isSessionId(caller.sessionId) && isCardSessionName(currentSessionName(sessions)) ? caller.sessionId : null
+// 받는 이름이 코멘트를 받지 못할 이유. 받을 수 있으면 null 이다. sessions 는 claude agents --json 의 목록이고, 읽지 못했거나 실행기 카드 세션이 불렀으면 null 이라 대조하지 않는다.
+// 보드의 카드 세션 이름(k<id>)은 세션이 아직 없어도 uk run 의 첫 프롬프트로 받으므로 대조하지 않는다. 등록된 메인 세션의 이름은 main 과 같은 받는 쪽이다(lib/main.mjs 의 addressNames).
+const recipientNote = (project, board, sessions, name) => {
+  if (name == MAIN) return resolveName(project, MAIN) == null ? t('comment.noteNoMain') : null
+  if (!isDeliveryName(name)) return t('comment.noteNoDelivery')
+  if (sessions == null || roleName(project, name) == MAIN || board.cards.some((card) => sessionName(card.id) == name)) return null
+  return sessions.some((session) => session.name == name) ? null : t('comment.noteUnknown')
 }
 
-// name 이 실행기 카드 세션의 이름인가. 그 카드를 실행기로 띄웠으면 frontmatter 에 session_executor 가 있다(lib/assign.mjs 의 assignCard).
-const isExecutorCard = (board, name) => board.cards.some((card) => sessionName(card.id) == name && card.data.session_executor != null)
+// 받는 이름별 보드 목록(lib/recipients.mjs)에 적을 이름. 카드 세션 이름(k<id>) · main(등록된 메인 세션의 이름 포함) · user · peer-bridge 피어인 메인과
+// 전달 알림에 적지 못하는 이름(isDeliveryName)은 뺀다. 그 세션이 이 보드 아래에서 돌아도 적는다. 그때 uk inbox --pull 은 같은 보드를 한 번만 읽는다.
+const listedNames = (project, to, peerNames) =>
+  to.filter((name) => name != USER && !peerNames.includes(name) && !isCardSessionName(name) && roleName(project, name) != MAIN && isDeliveryName(name))
+
+// 적지 못해도(설정 디렉터리의 lock 을 30초 안에 잡지 못함 · 파일 형식이 다름) 코멘트는 이미 카드에 있으므로 이유만 stderr 에 낸다.
+// 그 보드 밖에서 도는 그 이름의 세션은 이 보드를 읽지 않는다. 같은 이름 앞으로 다음 코멘트를 쓰면 다시 적는다.
+const listRecipients = async (names, root) => {
+  try {
+    await addRecipientBoard(names, root)
+  } catch (error) {
+    if (!(error instanceof ProjectError)) throw error
+    console.error(t('comment.recipientsNotSaved', { names, path: recipientsFile(), reason: error.message.split('\n')[0] }))
+  }
+}
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { kind: VALUE, to: VALUE, from: VALUE, text: VALUE, 'text-file': VALUE }, positional: 1 }
@@ -73,7 +88,7 @@ export const run = async ({ positional, flags }) => {
   if (badNames.length > 0) throw new UsageError(t('comment.badNames', { names: badNames }))
   const problems = textProblems(text)
   if (problems.length > 0) throw new ProjectError(t('comment.badText', { problems }))
-  const notice = await editBoard(async ({ project, board }) => {
+  const { notice, root, listed } = await editBoard(async ({ project, board }) => {
     const from = named ?? executorSessionName(board, caller.sessionId)
     if (from == null) throw new UsageError(t('comment.noExecutorCard', { sessionId: caller.sessionId }))
     const kind = assertKind(project, flags.kind)
@@ -82,31 +97,19 @@ export const run = async ({ positional, flags }) => {
     const { body, n } = appendComment(card.body, { kind, from, to, at: now(), text })
     updateCard(card, {}, body)
     console.log(`k${id} c${n} ${relative(project.root, card.path)}`)
-    const known = new Set((sessions ?? []).map((session) => session.name))
-    const ref = commentRef(id, n, kind)
-    const summary = `${ref} ${text.split('\n')[0]}`
-    const executorNames = to.filter((name) => isExecutorCard(board, name))
-    if (caller.executor == null) executorNames.forEach((name) => console.log(`# ${t('comment.executorRecipient', { name })}`))
     const peer = bridgedMain(project)
-    // 받는 이름이 peer-bridge 피어인 메인이면 SendMessage 줄 · outbox 에 넣지 않는다. 그 피어는 Claude Code 세션이 아니다.
+    // peer-bridge 피어인 메인은 Claude Code 세션이 아니라 가져갈 mod 가 없으므로 받는 이름을 대조하지 않고 아래에서 알린다.
     const peerNames = peer == null ? [] : to.filter((name) => resolveName(project, name) == peer.name)
+    to.filter((name) => name != USER && !peerNames.includes(name)).forEach((name) => {
+      const note = recipientNote(project, board, sessions, name)
+      if (note != null) console.log(`# ${name}: ${note}`)
+    })
     // 그 피어가 쓴 코멘트(from 이 main 이거나 그 handle)는 그 피어에 다시 알리지 않는다.
     const notifyPeer = peerNames.length > 0 && resolveName(project, from) != peer.name
-    const messages = to.filter((name) => name != USER && !executorNames.includes(name) && !peerNames.includes(name)).map((name) => {
-      const target = resolveName(project, name)
-      // 실행기 카드 세션은 claude agents 목록을 읽지 않으므로 받는 이름을 대조하지 않는다.
-      const note = target == null ? ` # ${t('comment.noteNoMain')}` : caller.executor != null ? '' : sessions == null ? ` # ${t('comment.noteNoSessions')}` : known.has(target) ? '' : ` # ${t('comment.noteUnknown')}`
-      const line = `SendMessage to=${target ?? name} message=${JSON.stringify(summary)}${note}`
-      if (caller.executor == null) console.log(line)
-      // 실행기 카드 세션의 outbox 는 메인 세션의 mod 가 꺼낼 때 보내므로 받는 이름 main 을 실제 이름으로 바꾸지 않는다(lib/commands/outbox.mjs 의 --executors).
-      // 그래서 꺼내기 전에 메인 세션을 바꾸거나 처음 등록해도 꺼내는 메인 세션이 받는다. Claude Code 카드 세션의 outbox 는 이 Bash 호출이 끝난 자리에서 이름으로 보낸다.
-      // 실행기 카드 세션의 항목에는 text · line 대신 ref 만 적는다. 메인 세션의 mod 는 코멘트 글을 넣지 않고 uk 가 검사한 값으로만 알린다(hooks/register.tsx 의 deliverExecutorOutbox).
-      return caller.executor == null ? { to: target, text: summary, line } : { to: name, ref }
-    })
-    const sessionId = outboxSessionId(caller, sessions)
-    if (sessionId != null) appendOutbox(project, sessionId, messages.filter((message) => message.to != null))
-    return notifyPeer ? { name: peer.name, message: t('comment.peerNotice', { from, ref, inbox: inboxCommand(project.root) }) } : null
+    const notice = notifyPeer ? { name: peer.name, message: t('comment.peerNotice', { from, ref: commentRef(id, n, kind), inbox: inboxCommand(project.root) }) } : null
+    return { notice, root: project.root, listed: listedNames(project, to, peerNames) }
   })
+  await listRecipients(listed, root)
   if (notice == null) return 0
   const reason = sendToPeer(notice.name, notice.message)
   if (reason == null) console.log(`# ${t('comment.peerSent', { name: notice.name })}`)

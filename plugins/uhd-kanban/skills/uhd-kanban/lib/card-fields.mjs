@@ -4,10 +4,10 @@
 // 필드 사이의 규칙과 config.json · 프로필 표와 맞춰 보는 규칙(관계 규칙)은 lib/board.mjs 의 checkData 가 card.data 위에서 본다.
 // 메시지의 값은 JSON.stringify 로 적는다. 값에 든 제어 문자가 uk check 의 출력에서 터미널 명령이 되지 않게 하려는 것이다.
 
+import { isSessionId } from './agents.mjs'
 import { hasControl } from './control.mjs'
 import { HISTORY_KEY, parseHistory } from './history.mjs'
 import { t } from './i18n.mjs'
-import { isSessionId } from './outbox.mjs'
 import { timeOf } from './time.mjs'
 
 export const PRIORITIES = ['critical', 'high', 'medium', 'low']
