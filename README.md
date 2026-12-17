@@ -98,7 +98,7 @@ Only the `### c<n> [<kind>]` header lines and two lines of `config.json` change.
 
 ## Board format
 
-`format` in `.uhd-kanban/config.json` is the board format. `uk init` in 0.43.0 writes `"format": 4` and creates the profile table at `.uhd-kanban/profiles.json`. Boards made with 0.42.0 are format 3, boards made with 0.24.0 through 0.41.0 are format 2, and boards made with 0.23.1 or earlier have no `format` and are format 1.
+`format` in `.uhd-kanban/config.json` is the board format. `uk init` from 0.43.0 on writes `"format": 4` and creates the profile table at `.uhd-kanban/profiles.json`. Boards made with 0.42.0 are format 3, boards made with 0.24.0 through 0.41.0 are format 2, and boards made with 0.23.1 or earlier have no `format` and are format 1.
 
 When the format changes, the newest format keeps the existing file name. `profiles.v2.json`, the name with a version in it, is the profile table name of the past formats 2 and 3. What keeps an older uk from reading a newer board is `format` in `config.json`, not a file name.
 
@@ -202,7 +202,7 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 
 1. Converts the card's `model:<profile>` tag to `--model` through `models` in `profiles.json`, and passes an `effort:<value>` tag as `--effort`.
 2. Moves the card to the `run.status` column (`in-progress`) after the same dependency check as `uk move`.
-3. Runs `claude --bg --dangerously-skip-permissions -n k457 --model … <prompt>` in the project root. The prompt is the card body plus instructions for leaving `progress`, `question` and `result` comments and for moving the card after the result. If comments addressed to that card session were left before it started, their numbers and the command to read them (`uk inbox k457 --refs …`) are added too.
+3. Runs `claude --bg --dangerously-skip-permissions -n k457 --model … <prompt>` in the project root. The prompt is the card body plus the command that prints the card file (`uk show k457`) and instructions for leaving `progress`, `question` and `result` comments and for moving the card after the result. If comments addressed to that card session were left before it started, their numbers and the command to read them (`uk inbox k457 --refs …`) are added too.
 4. Writes `session` and `session_started_at` to the card and adds an `assign` comment.
 
 Card sessions run without permission prompts because nobody is present to answer them. They all share the project's working tree, so cards that change the same files, generated files or devices must be ordered with `depends_on`.
@@ -292,6 +292,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk merge` | Fast-forwards the current branch to the worktree branch of a reviewed card session. For an executor card it finds the worktree by its branch `worktree-k<id>-…`, and `--worktree` picks one when there are several |
 | `uk recover` | Resumes stopped card sessions with the executor that started the card (`claude --bg --resume` for Claude Code cards) |
 | `uk guard` | Decides whether a session may edit a file (used by the hook) |
+| `uk show` | Prints one card file as it is. Card sessions read their card file with this command instead of a path |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |
 | `uk flow` | Prints milestone groups, cards, `depends_on`, card sessions and messages between sessions (used by the session flow pane) |
 | `uk migrate` | Converts an older board to format 4. On a format 2 or 3 board it moves `profiles.v2.json` to `profiles.json`. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |

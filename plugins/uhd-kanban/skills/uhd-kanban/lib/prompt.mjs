@@ -7,7 +7,6 @@ import { commentKey } from './delivery.mjs'
 import { kindText, t, translator } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
 import { finishStatus } from './project.mjs'
-import { BOARD_DIR } from './root.mjs'
 import { sessionName, worktreeBranchPrefix } from './sessions.mjs'
 
 // [result] 를 남긴 뒤 카드를 run.finish 의 열로 옮기라는 줄. 그 type 이 run.finish 에 없으면 옮기지 않고 메인 세션이 옮긴다.
@@ -45,11 +44,6 @@ export const deliveryText = (project, skillRoot, name, { items, earlier }, key =
 // 프롬프트 끝에 붙이는 코멘트 알림. 전달할 코멘트가 없으면 빈 글이다.
 const commentsBlock = (project, skillRoot, name, items) => (items.length == 0 ? '' : `\n\n${deliveryText(project, skillRoot, name, { items, earlier: [] })}`)
 
-// 카드 파일의 글로브. 카드를 옮기면 열 디렉터리와 순서 번호가 바뀌므로 경로 대신 이것을 준다.
-// 순서 번호 자리는 order.width 자리 숫자로 고정한다. `*-k<id>-*.md` 는 제목에 그 id 를 적은 다른 카드(`0020-k2-k1-후속.md`)와도 맞고,
-// 글로브 문법으로는 「길이가 정해지지 않은 숫자」를 적을 수 없다. 아카이브한 카드(`<YYYY-MM-DD>-k<id>-…`)와는 맞지 않는다.
-const cardGlob = (project, card) => join(project.root, BOARD_DIR, '*', `${'[0-9]'.repeat(project.config.order.width)}-k${card.id}-*.md`)
-
 // Claude Code 카드 세션에 주는 시작 커밋 줄. 세션은 EnterWorktree 로 worktree 를 만들고(switch_claude_code_api k10 의 대화 기록: 두 번째 도구 호출이 EnterWorktree)
 // 그 시작 커밋은 --settings 의 worktree.baseRef(lib/session-settings.mjs)가 정한다. 이 줄은 그 worktree 에 run 할 때의 HEAD 가 있는지 세션이 확인하게 한다.
 // 격리된 세션은 `git -C <공유 checkout>` 을 거절당해 main 에 합치지 못했으므로(같은 날 보고) 합치는 것은 메인 세션의 uk merge 라고 함께 적는다.
@@ -83,7 +77,6 @@ export const startPrompt = (project, card, { skillRoot, reportTo, service, commi
   return text('prompt.start', {
     main,
     id: card.id,
-    glob: cardGlob(project, card),
     root: project.root,
     cli,
     reportTo,
@@ -105,7 +98,7 @@ export const resumePrompt = (project, card, { skillRoot, commit, items }) => {
   return text('prompt.resume', {
     cli: cliFor(skillRoot),
     session: sessionName(card.id),
-    glob: cardGlob(project, card),
+    id: card.id,
     worktree: card.data.session_executor != null && commit != null ? text('prompt.resumeWorktree') : '',
     finish: finishLine(project, card, cliFor(skillRoot)),
     comments: commentsBlock(project, skillRoot, sessionName(card.id), items),

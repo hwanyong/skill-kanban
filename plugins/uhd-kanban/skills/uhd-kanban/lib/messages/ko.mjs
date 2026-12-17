@@ -198,12 +198,14 @@ export default {
   'sessions.launchFailed': ({ status, output }) => `claude --bg 가 세션을 띄우지 못했다(종료 코드 ${status}):\n${output}`,
   'sessions.stopFailed': ({ shortId, status, output }) => `claude stop ${shortId} 가 종료 코드 ${status} 로 끝났다:\n${output}`,
   // prompt.mjs. 카드 세션이 읽는 글이다. 첫 문장 「이 작업은 uhd-kanban 카드 k<id> 다」는 delegate 스킬의 description 이 카드 세션을 가르는 문장이라 바꾸지 않는다.
+  // 카드 파일은 경로 대신 uk show 로 읽게 한다. 경로로 열지 못한 경우는 lib/commands/show.mjs 의 머리 주석에 있다.
   'prompt.emptyBody': ({ id }) => `k${id} 의 본문이 비어 프롬프트로 쓸 것이 없다`,
   'prompt.finish': ({ cli, id, status }) => `\n- \`[result]\` 를 남긴 뒤 마지막으로 \`${cli} move k${id} ${status}\` 로 카드를 ${status} 열로 옮긴다. 검토에서 고칠 것이 나오면 메인 세션이 카드를 다시 이 세션에 맡긴다.`,
-  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish, worktree, comments }) => `${main}
+  'prompt.start': ({ main, id, root, cli, reportTo, session, delivery, finish, worktree, comments }) => `${main}
 
 ---
-이 작업은 uhd-kanban 카드 k${id} 다. 카드 파일은 ${glob} 이고 프로젝트 루트는 ${root} 다.
+이 작업은 uhd-kanban 카드 k${id} 다. 프로젝트 루트는 ${root} 다.
+- 카드 파일(frontmatter · 본문 · ## Comments)은 \`${cli} show k${id}\` 로 읽는다. 파일 경로나 셸 글로브로 열지 않는다. 카드를 옮기면 경로가 바뀌고, SMB 공유 위에서는 셸 글로브가 펼친 한글 파일 이름을 \`ls\` · \`grep\` 이 「No such file or directory」 로 찾지 못한다.
 - 단계를 하나 마칠 때마다 \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<한 일 · 다음 할 일>"\` 로 남긴다. 세션이 중단되면 이 코멘트에서 이어 간다.
 - 물을 것이 있으면 \`--kind question\`, 끝나면 \`--kind result\` 로 남긴다. 고를 것이 있는 질문은 본문에 무엇을 정해야 하는지 · 선택지 2~4개(각각 결과와 대가) · 권장안과 이유 · 답이 올 때까지 멈추는 일을 적는다. 받는 쪽은 이 코멘트만 읽고 고른다. \`progress\` · \`question\` · \`result\` 는 \`--to\` 가 무엇이든 메인 세션이 받는다(\`user\` 에게 넘기는 것은 메인 세션의 일이다).${delivery}${finish}
 - \`${cli} inbox ${session} --all\` 로 이 세션 앞으로 온 코멘트를 모두 읽는다. 이 세션 앞으로 온 \`question\` 에 답할 때는 \`${cli} comment\` 에 \`--re c<번호>\` 를 붙인다.${worktree}${comments}`,
@@ -211,8 +213,8 @@ export default {
   'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. 파일을 고치기 전에 프로젝트 루트 ${root} 에서 \`git worktree add ${dir}-<짧은 이름> -b ${branch}<짧은 이름> ${commit}\` 으로 worktree 를 만들고, 그 안에서만 고치고 커밋한다. \`<짧은 이름>\` 은 영문 소문자 · 숫자 · \`-\` 로 짓고 두 자리에 같은 값을 쓴다. 프로젝트 루트 checkout 의 파일은 고치지 않는다.\n- 만든 worktree 의 경로와 브랜치를 첫 \`[progress]\` 코멘트와 \`[result]\` 코멘트에 적는다. worktree 를 더 만들면 그것도 모두 적는다.\n- push 하지 않고 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id} --worktree <그 worktree 경로>\` 로 한다.`,
   // prompt.start 의 delivery. Claude Code 카드 세션과 실행기 카드 세션(service: 태그)에 같은 글을 넣는다. 받는 세션이 코멘트를 가져가므로(docs/comment-delivery.md) 보내는 일을 시키지 않는다.
   'prompt.delivery': ' comment 명령은 카드에 코멘트를 쓰기만 하고, 받는 세션이 보드에서 그 코멘트를 가져간다. 그래서 SendMessage · pbridge send 같은 명령으로 따로 알리지 않는다. 이 세션 앞으로 온 코멘트는 그 번호와 읽을 명령이 다음 입력으로 온다. 그 명령으로 코멘트를 읽는다.',
-  'prompt.resume': ({ cli, session, glob, worktree, finish, comments }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
-\`${cli} inbox ${session} --all\` 과 카드 파일 ${glob} 의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${worktree}${finish}${comments}`,
+  'prompt.resume': ({ cli, session, id, worktree, finish, comments }) => `이 세션은 중단됐다가 uhd-kanban recover 로 다시 열렸다.
+\`${cli} inbox ${session} --all\` 과 \`${cli} show k${id}\` 가 낸 카드 파일의 ## Comments 에서 마지막 [progress] 코멘트와 그 뒤의 코멘트를 읽고, 그 뒤부터 이어 간다. [result] 를 이미 남긴 카드면 그 뒤의 코멘트가 고칠 것이다. 끝나면 처음 프롬프트대로 [result] 를 다시 남긴다.${worktree}${finish}${comments}`,
   // prompt.resume 의 worktree. 실행기 카드 세션에만 붙인다(prompt.mjs 의 resumePrompt).
   'prompt.resumeWorktree': '\n- 고치는 것은 이 카드의 첫 `[progress]` 코멘트에 적은 worktree 안에서만 한다. 프로젝트 루트 checkout 의 파일은 고치지 않는다.',
   // 코멘트 kind 의 표시 이름. 카드 파일에는 id 를 쓰고 사람에게 보일 때만 이 이름을 함께 적는다(i18n.mjs 의 kindText).
@@ -344,6 +346,7 @@ export default {
   'order.positionRequired': '--top · --bottom · --before · --after 중 하나가 필요하다',
   'renumber.usage': 'renumber <status> 형식이다',
   'renumber.done': ({ status, count }) => `${status} 열 ${count}개를 다시 매겼다`,
+  'show.usage': 'show <k id> 형식이다',
   'set.usage': 'set <k id> [--title] [--priority] [--add-tag] [--remove-tag] [--add-depends] [--remove-depends] [--add-collection] [--remove-collection] 형식이다',
   'set.emptyTitle': '--title 이 비었다',
   'set.nothing': '바꿀 것이 없다',
@@ -415,7 +418,7 @@ export default {
   renumber <status>
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
-  comment <k id> --kind <kind> --to <이름>[,<이름>] [--re c<번호>[,c<번호>…]] [--from <이름>] (--text <글> | --text-file <경로>)   --re 는 이 코멘트가 답하는 같은 카드의 question 코멘트다. 형식 3 보드에서 그 question 이 답함이 된다
+  comment <k id> --kind <kind> --to <이름>[,<이름>] [--re c<번호>[,c<번호>…]] [--from <이름>] (--text <글> | --text-file <경로>)   --re 는 이 코멘트가 답하는 같은 카드의 question 코멘트다. 형식 3 이상 보드에서 그 question 이 답함이 된다
   inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   --kind 를 주지 않으면 답하지 않은 question 만 낸다. --kind 를 주면 그 kind 의 코멘트를 내고 question 은 답하지 않은 것만 낸다. 답함은 question 에만 있다. --all 은 모든 kind 의 코멘트와 아카이브한 카드까지 낸다. --refs 는 그 코멘트만, 답함과 상관없이 낸다. --board 는 부른 디렉터리 대신 그 보드를 읽는다. --board-key 는 --pull 이 다른 보드의 읽을 명령에 적는 값이고, 받는 이름별 보드 목록에서 그 보드를 찾는다
   inbox [<이름>] --pull [--kind a,b]   받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 내고 .uhd-kanban/delivered.json 에 기록한다. 코멘트 글은 내지 않는다. 보드 모니터 mod 가 부른다. 이 세션의 보드와, 다른 보드 중 그 이름 앞으로 코멘트를 쓴 보드를 읽는다. 이름을 주지 않으면 이 세션의 이름이고, 이 세션에 이름이 없으면 종료 코드 5
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. --pull 과 같이 그 카드 세션에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
@@ -423,6 +426,7 @@ export default {
   merge <k id> [--worktree <path>] [--dry-run]   메인 세션이 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합치고 카드 commits 에 적는다. --worktree 는 합칠 worktree(브랜치 worktree-k<id>-…)
   run <k id> [--dry-run] [--force]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지
   recover [<k id>…] [--dry-run] [--force]   세션이 멈춘 카드를 claude --bg --resume 으로 이어 간다. --force 는 끝난 세션도
+  show <k id>           카드 파일 하나를 그대로 낸다(frontmatter · 본문 · ## Comments). 아카이브한 카드도 찾는다
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)

@@ -147,6 +147,7 @@ uk = node "${launcherPath}"
 | 명령 | 용도 |
 |---|---|
 | \`uk init [--dir <경로>] [--locale ko\\|en]\` | 새 프로젝트에 \`.uhd-kanban/\`과 \`kanban/\` 초기화 |
+| \`uk show <k id>\` | 카드 파일(frontmatter · 본문 · 코멘트) 읽기. 카드 파일을 경로나 셸 글로브로 열지 않는다 |
 | \`uk board [--json]\` | 열별 카드 수, 진행 중 세션 상태, milestone 진행률 조회 |
 | \`uk flow [--json]\` | milestone 묶음별 의존 관계(\`depends_on\`), 최근 결과·메시지 조회 |
 | \`uk check\` | \`config.json\`·프로필 표(\`profiles.json\`, 형식 2 · 3 보드는 \`profiles.v2.json\`) 및 모든 카드 규칙 검증 |
@@ -203,6 +204,7 @@ Positions: \`--top\` · \`--bottom\` (default) · \`--before <k id>\` · \`--aft
 | Command | Purpose |
 |---|---|
 | \`uk init [--dir <path>] [--locale ko\\|en]\` | Initialize \`.uhd-kanban/\` and \`kanban/\` in a project |
+| \`uk show <k id>\` | Read a card file (frontmatter, body, comments). Do not open card files by a path or a shell glob |
 | \`uk board [--json]\` | Show column counts, running session states, and milestone progress |
 | \`uk flow [--json]\` | Show milestone dependency graphs, recent results, and messages |
 | \`uk check\` | Validate \`config.json\`, the profile table (\`profiles.json\`; \`profiles.v2.json\` on a format 2 or 3 board), and all cards |

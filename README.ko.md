@@ -95,7 +95,7 @@ uk migrate             # comments.kinds 를 바꾸고 "locale": "ko" 를 넣고,
 
 ## 보드 형식
 
-`.uhd-kanban/config.json` 의 `format` 이 보드 형식이다. 0.43.0 의 `uk init` 은 `"format": 4` 를 적고 프로필 표를 `.uhd-kanban/profiles.json` 에 만든다. 0.42.0 이 만든 보드는 형식 3, 0.24.0 부터 0.41.0 까지 만든 보드는 형식 2 이고, 0.23.1 까지 만든 보드는 `format` 이 없는 형식 1 이다.
+`.uhd-kanban/config.json` 의 `format` 이 보드 형식이다. 0.43.0 부터의 `uk init` 은 `"format": 4` 를 적고 프로필 표를 `.uhd-kanban/profiles.json` 에 만든다. 0.42.0 이 만든 보드는 형식 3, 0.24.0 부터 0.41.0 까지 만든 보드는 형식 2 이고, 0.23.1 까지 만든 보드는 `format` 이 없는 형식 1 이다.
 
 판이 바뀌어도 최신 형식이 기존 파일 이름을 쓴다. 판 이름이 붙은 `profiles.v2.json` 은 지난 형식(2 · 3)의 프로필 표 이름이다. 옛 uk 가 새 형식 보드를 읽지 않게 하는 것은 파일 이름이 아니라 `config.json` 의 `format` 이다.
 
@@ -199,7 +199,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 
 1. 카드의 `model:<프로필>` 태그를 `profiles.json` 의 `models` 로 `--model` 값으로 바꾸고, `effort:<값>` 태그를 `--effort` 로 넘긴다.
 2. `uk move` 와 같은 의존성 검사를 거쳐 카드를 `run.status` 열(`in-progress`)로 옮긴다.
-3. 프로젝트 루트에서 `claude --bg --dangerously-skip-permissions -n k457 --model … <프롬프트>` 를 실행한다. 프롬프트는 카드 본문 뒤에 `progress` · `question` · `result` 코멘트를 남기는 명령과 결과 뒤에 카드를 옮기는 명령을 붙인 것이다. 띄우기 전에 그 카드 세션 앞으로 남긴 코멘트가 있으면 그 번호와 읽을 명령(`uk inbox k457 --refs …`)도 붙인다.
+3. 프로젝트 루트에서 `claude --bg --dangerously-skip-permissions -n k457 --model … <프롬프트>` 를 실행한다. 프롬프트는 카드 본문 뒤에 카드 파일을 읽는 명령(`uk show k457`), `progress` · `question` · `result` 코멘트를 남기는 명령, 결과 뒤에 카드를 옮기는 명령을 붙인 것이다. 띄우기 전에 그 카드 세션 앞으로 남긴 코멘트가 있으면 그 번호와 읽을 명령(`uk inbox k457 --refs …`)도 붙인다.
 4. 카드에 `session` · `session_started_at` 을 적고 `assign` 코멘트를 남긴다.
 
 카드 세션은 확인 창에 답할 사람이 없으므로 권한 확인 없이 돈다. 카드 세션은 모두 같은 작업 트리에서 돌기 때문에, 같은 파일 · 같은 생성물 · 같은 장치를 다루는 카드는 `depends_on` 으로 차례를 정한다.
@@ -289,6 +289,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk merge` | 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합친다. 실행기 카드는 브랜치 `worktree-k<id>-…` 로 worktree 를 찾고, 여럿이면 `--worktree` 로 고른다 |
 | `uk recover` | 멈춘 카드 세션을 그 카드를 띄운 실행기로 이어 간다(Claude Code 카드는 `claude --bg --resume`) |
 | `uk guard` | 그 세션이 그 파일을 고쳐도 되는지 판정한다(훅이 쓴다) |
+| `uk show` | 카드 파일 하나를 그대로 출력한다. 카드 세션은 카드 파일을 경로 대신 이 명령으로 읽는다 |
 | `uk board` | 열마다 카드 수, 세션 상태, milestone 마다 끝난 수 / 전체 수를 출력한다(pane 이 쓴다) |
 | `uk flow` | milestone 묶음 · 카드 · `depends_on` · 카드 세션 · 세션 사이 메시지를 출력한다(세션 흐름 pane 이 쓴다) |
 | `uk migrate` | 옛 보드를 형식 4 로 바꾼다. 형식 2 · 3 보드는 `profiles.v2.json` 을 `profiles.json` 으로 옮긴다. 형식 2 까지의 보드는 답함으로 센 `question` 의 번호를 답으로 본 코멘트의 `re` 에 적는다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |

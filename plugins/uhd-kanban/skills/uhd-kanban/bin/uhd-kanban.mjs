@@ -18,6 +18,7 @@ const COMMANDS = {
   order: 'order.mjs',
   renumber: 'renumber.mjs',
   set: 'set.mjs',
+  show: 'show.mjs',
   archive: 'archive.mjs',
   comment: 'comment.mjs',
   inbox: 'inbox.mjs',

@@ -202,10 +202,11 @@ export default {
   // prompt.mjs. Card sessions read this text. The first sentence "This task is uhd-kanban card k<id>." is the sentence the delegate skill description uses to tell card sessions apart, so keep it as is.
   'prompt.emptyBody': ({ id }) => `The body of k${id} is empty, so there is nothing to use as a prompt`,
   'prompt.finish': ({ cli, id, status }) => `\n- After leaving \`[result]\`, finally move the card to the ${status} column with \`${cli} move k${id} ${status}\`. If the review finds something to fix, the main session hands the card back to this session.`,
-  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish, worktree, comments }) => `${main}
+  'prompt.start': ({ main, id, root, cli, reportTo, session, delivery, finish, worktree, comments }) => `${main}
 
 ---
-This task is uhd-kanban card k${id}. The card file is ${glob} and the project root is ${root}.
+This task is uhd-kanban card k${id}. The project root is ${root}.
+- Read the card file (frontmatter, body and ## Comments) with \`${cli} show k${id}\`. Do not open it by a file path or a shell glob: moving the card changes its path, and on an SMB share \`ls\` and \`grep\` report "No such file or directory" for a Korean file name that a shell glob expands.
 - Each time you finish a step, leave \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<what you did · what comes next>"\`. If the session is interrupted, work resumes from this comment.
 - If you have a question, leave \`--kind question\`; when you finish, leave \`--kind result\`. A question with a choice states in its body what must be decided, 2 to 4 options (each with its outcome and cost), the recommended option and why, and the work that stops until the answer arrives. The recipient chooses by reading only this comment. \`progress\`, \`question\` and \`result\` go to the main session whatever \`--to\` says (passing them on to \`user\` is the main session's job).${delivery}${finish}
 - Read all comments addressed to this session with \`${cli} inbox ${session} --all\`. When you answer a \`question\` addressed to this session, add \`--re c<number>\` to \`${cli} comment\`.${worktree}${comments}`,
@@ -213,8 +214,8 @@ This task is uhd-kanban card k${id}. The card file is ${glob} and the project ro
   'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- When this card was started, HEAD of the project root was ${commit}. Before you change any file, create a worktree from the project root ${root} with \`git worktree add ${dir}-<short-name> -b ${branch}<short-name> ${commit}\`, and make and commit every change inside it. Name \`<short-name>\` with lowercase letters, digits and \`-\`, and use the same value in both places. Do not change files in the project root checkout.\n- Write the path and branch of the worktree you created in your first \`[progress]\` comment and in your \`[result]\` comment. If you create more worktrees, list all of them.\n- Do not push, and do not merge into any other branch. The main session merges after review with \`${cli} merge k${id} --worktree <that worktree path>\`.`,
   // delivery in prompt.start. The same text goes to a Claude Code card session and to an executor card session (service: tag). The receiving session takes the comments (docs/comment-delivery.md), so the text does not ask the session to send anything.
   'prompt.delivery': ' The comment command only writes the comment to the card, and the receiving session takes it from the board. So do not notify anyone separately with SendMessage, pbridge send or a similar command. The numbers of the comments addressed to this session and the command to read them come as the next input. Read the comments with that command.',
-  'prompt.resume': ({ cli, session, glob, worktree, finish, comments }) => `This session was interrupted and reopened by uhd-kanban recover.
-Read the last [progress] comment and the comments after it from \`${cli} inbox ${session} --all\` and the ## Comments section of the card file ${glob}, and continue from there. If the card already has a [result], the comments after it are what to fix. When you finish, leave [result] again as the first prompt says.${worktree}${finish}${comments}`,
+  'prompt.resume': ({ cli, session, id, worktree, finish, comments }) => `This session was interrupted and reopened by uhd-kanban recover.
+Read the last [progress] comment and the comments after it from \`${cli} inbox ${session} --all\` and the ## Comments section of the card file that \`${cli} show k${id}\` prints, and continue from there. If the card already has a [result], the comments after it are what to fix. When you finish, leave [result] again as the first prompt says.${worktree}${finish}${comments}`,
   // worktree in prompt.resume. Added only for an executor card session (resumePrompt in prompt.mjs).
   'prompt.resumeWorktree': "\n- Make changes only inside the worktree recorded in this card's first `[progress]` comment. Do not change files in the project root checkout.",
   // Display names of comment kinds. Card files record the id; these names appear only next to it in output (kindText in i18n.mjs).
@@ -346,6 +347,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'order.positionRequired': 'One of --top · --bottom · --before · --after is required',
   'renumber.usage': 'Usage: renumber <status>',
   'renumber.done': ({ status, count: n }) => `Renumbered ${count(n, 'card')} in the ${status} column`,
+  'show.usage': 'Usage: show <k id>',
   'set.usage': 'Usage: set <k id> [--title] [--priority] [--add-tag] [--remove-tag] [--add-depends] [--remove-depends] [--add-collection] [--remove-collection]',
   'set.emptyTitle': '--title is empty',
   'set.nothing': 'Nothing to change',
@@ -417,7 +419,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   renumber <status>
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
-  comment <k id> --kind <kind> --to <name>[,<name>] [--re c<n>[,c<n>…]] [--from <name>] (--text <text> | --text-file <path>)   --re names the question comments of the same card that this comment answers. On a format 3 board those questions become answered
+  comment <k id> --kind <kind> --to <name>[,<name>] [--re c<n>[,c<n>…]] [--from <name>] (--text <text> | --text-file <path>)   --re names the question comments of the same card that this comment answers. On a board of format 3 or later those questions become answered
   inbox [<name>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <board root> | --board-key <key>] [--json]   Without --kind it lists only unanswered questions. With --kind it lists comments of those kinds, and of the questions only unanswered ones. Only questions have an answered state. --all lists comments of every kind and archived cards too. --refs prints only those comments, answered or not. --board reads that board instead of the one for the current directory. --board-key is the value --pull writes in the read command for another board; it finds that board in the recipient board list
   inbox [<name>] --pull [--kind a,b]   prints the numbers of the comments not yet delivered to the receiving name and the command to read them, and records them in .uhd-kanban/delivered.json. It does not print comment text. The board monitor mod calls it. It reads this session's board and the other boards that have written a comment to that name. Without a name, the name of this session; exit code 5 when this session has no name
   inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Like --pull, prints the numbers of comments not yet delivered to that card session and the command to read them. Exit code 4 when the card has left the run.status column and there is nothing to print
@@ -425,6 +427,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   merge <k id> [--worktree <path>] [--dry-run]   Fast-forward the current branch to the worktree branch of a reviewed card session and record the commits on the card. --worktree names the worktree to merge (branch worktree-k<id>-…)
   run <k id> [--dry-run] [--force]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited)
   recover [<k id>…] [--dry-run] [--force]   resumes stalled card sessions with claude --bg --resume. --force also resumes finished sessions
+  show <k id>           prints one card file as it is (frontmatter, body and ## Comments). Archived cards are found too
   board [--json]        prints card counts per column and the session state of cards in the run.status column
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
