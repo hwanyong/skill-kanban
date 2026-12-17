@@ -10,9 +10,9 @@ import { activeName } from './filename.mjs'
 import { git } from './git.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
-import { COLLECTION_TYPE, idStart, milestoneStatuses } from './project.mjs'
+import { COLLECTION_TYPE, completedStatuses, idStart, milestoneStatuses } from './project.mjs'
 import { parseComments } from './comments.mjs'
-import { HISTORY_KEY, appendStatus } from './history.mjs'
+import { HISTORY_KEY, appendStatus, lastEntry } from './history.mjs'
 import { tagProblems } from './profiles.mjs'
 import { now } from './time.mjs'
 
@@ -206,11 +206,15 @@ export const place = (project, board, card, status, position) => {
   return { path: paths.get(card.id), renumbered: column.length }
 }
 
+// 끝나지 않은 의존 카드. 아카이브한 카드는 옮겨진 열(status_history 의 마지막 항목)로 판정하므로, cancelled 에서 아카이브한 카드는 아카이브 전처럼 막는다.
+// 기록이 없는 아카이브 카드는 해결됨으로 본다. 0.37.1 까지는 completed_at 이 있어야 아카이브했고 completed_at 은 archive.columns(기본 done)에서만 적혔다.
 const unresolved = (project, board, card) => {
   const resolved = new Set(project.config.dependencies.resolved)
   return (card.data.depends_on ?? []).filter((id) => {
     const dependency = cardById(board, id)
-    return !dependency || (dependency.kind == 'active' && !resolved.has(dependency.status))
+    if (!dependency) return true
+    const status = dependency.kind == 'active' ? dependency.status : lastEntry(dependency.data)?.status
+    return status != null && !resolved.has(status)
   })
 }
 
@@ -244,11 +248,11 @@ export const checkMove = (project, board, card, status, { position = { bottom: t
 }
 
 // 카드가 status 열에 들어갈 때 바뀌는 completed_at 과 status_history 를 돌려준다. from 은 지금 열이고 새 카드면 null 이다.
-// archive.columns 의 열로 들어가면 completed_at 을 적고, 그 열에서 나가면 지운다. 열이 바뀌면 status_history 에 항목을 덧붙인다(history.mjs).
+// completedStatuses 의 열(project.mjs)로 들어가면 completed_at 을 적고, 그 열에서 나가면 지운다. 열이 바뀌면 status_history 에 항목을 덧붙인다(history.mjs).
 export const entryFields = (project, from, data, status, at) => {
-  const archiveColumns = project.config.archive.columns
-  const entering = archiveColumns.includes(status) && !archiveColumns.includes(from)
-  const leaving = !archiveColumns.includes(status)
+  const completed = completedStatuses(project.config)
+  const entering = completed.includes(status) && !completed.includes(from)
+  const leaving = !completed.includes(status)
   return {
     completed_at: entering ? at : leaving ? undefined : data.completed_at,
     [HISTORY_KEY]: status == from ? data[HISTORY_KEY] : appendStatus(data, status, at),

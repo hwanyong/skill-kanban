@@ -335,7 +335,7 @@ export default {
   'set.invalidList': ({ id, key }) => `k${id} 의 ${key} 값이 규칙에 걸려 있어 목록을 고칠 기준이 없다. 카드 파일의 ${key} 를 직접 고친 뒤 uhd-kanban check 로 확인한다`,
   'archive.summary': ({ count, days, columns }) => `옮긴 카드 ${count}개 · 기준 ${days}일 · 대상 열 ${columns.join(', ')}`,
   'archive.summaryDry': ({ count, days, columns }) => `옮길 카드 ${count}개 · 기준 ${days}일 · 대상 열 ${columns.join(', ')}`,
-  'archive.missing': ({ paths }) => `completed_at 이 없거나 날짜가 아니라 옮기지 않은 카드 ${paths.length}개:${list(paths)}`,
+  'archive.missing': ({ paths }) => `열에 들어간 시각을 몰라(status_history 항목도 completed_at 도 없다) 옮기지 않은 카드 ${paths.length}개:${list(paths)}`,
   'board.column': ({ dir, count, verdicts }) => `${dir} ${count}개${verdicts.length > 0 ? ` (세션: ${verdicts.join(' · ')})` : ''}`,
   'board.lane': ({ id, title, status, finished, total }) => `${id == null ? '소속 없음' : `k${id} ${title} (${status})`} ${finished}/${total}`,
   'guard.usage': 'guard <경로> [--session <session id>] 형식이다',

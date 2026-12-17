@@ -124,7 +124,7 @@ uk migrate             # moves profiles.json to profiles.v2.json, adds the servi
 | `.uhd-kanban/config.json` | Columns, the initial column per card type, order numbering, dependency rules, comment kinds, archive rules, `run` settings and `monitor` settings |
 | `.uhd-kanban/profiles.v2.json` | Maps `model:` tag profiles to `claude --model` values (`models`), and for each service of `service:` tagged cards the values `model:` and `effort:` accept (`services`). A format 1 board has `profiles.json` instead ([Board format](#board-format)) |
 | `kanban/<n>-<status>/<order>-k<id>-<title>.md` | A card in a column, for example `kanban/1-to-do/0010-k457-fix-login-error.md` |
-| `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<title>.md` | An archived card. The date is the date of `completed_at`. |
+| `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<title>.md` | An archived card. The date is the day the card entered its last column (the last `status_history` entry, or `completed_at` for an old card without that key). |
 
 A card is YAML frontmatter, a body, and a `## Comments` section. `uk run` uses the body as the prompt of the card session. `collection` lists the ids of the milestones the card belongs to and decides its rows in the [board monitor pane](#board-monitor-pane).
 
@@ -266,7 +266,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk order` | Changes a card's position within its column |
 | `uk renumber` | Renumbers the order prefixes of one column |
 | `uk set` | Changes title, priority, tags, `depends_on` or `collection` |
-| `uk archive` | Moves finished cards older than `archive.after_days` (default 7) to `kanban/archived/` |
+| `uk archive` | Moves cards that entered a column of `archive.columns` (default `done`) more than `archive.after_days` (default 7) days ago to `kanban/archived/`. `archive.columns` may include `cancelled`. Such cards still do not count as finished in the graphs, and cards that depend on them stay blocked as before archiving |
 | `uk comment` | Appends a comment and prints the `SendMessage` line. Called from a card session, also writes the outbox |
 | `uk outbox` | Takes a card session's outbox as a JSON array and deletes it. The board monitor mod calls it. With `--executors` the main session takes the outboxes of the executor card sessions |
 | `uk message-log` | Writes one message from stdin to `.uhd-kanban/message-log/`. The board monitor mod's `session.send` hook calls it |
@@ -347,7 +347,7 @@ Four chart rows sit below the legend and above the rows. A sparkline (a small ch
 
 | Row | One cell | What it counts | Summary on the right |
 |---|---|---|---|
-| `finished` | One day (time zone of this Mac) | Work cards whose `completed_at` is that day. `completed_at` is written only when a card enters a column of `archive.columns` (`done`), so cards that end in `decided`, `implemented` or `cancelled` are not counted | Today · sum of the last 7 days |
+| `finished` | One day (time zone of this Mac) | Work cards whose `completed_at` is that day. `completed_at` is written only when a card enters a column that is in both `archive.columns` and `dependencies.resolved` (`done`), so cards that end in `decided`, `implemented` or `cancelled` are not counted | Today · sum of the last 7 days |
 | `created` | One day | Work cards whose `created_at` is that day | Today · sum of the last 7 days · net (7-day created minus 7-day finished) |
 | `activity` | One hour (last 24 hours) | `progress`, `result` and `done-evidence` comments on work cards in the board columns | Last hour · time since the last activity comment |
 | `in-progress last activity` | One card | For each card in the `run.status` column, the time since the later of its last activity comment and `session_started_at`, oldest first | - |

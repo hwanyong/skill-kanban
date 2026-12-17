@@ -121,7 +121,7 @@ uk migrate             # profiles.json 을 profiles.v2.json 으로 옮기고, se
 | `.uhd-kanban/config.json` | 열 · type 마다 처음 둘 열 · 순서 번호 · 의존성 규칙 · 코멘트 kind · 아카이브 규칙 · `run` 설정 · `monitor` 설정 |
 | `.uhd-kanban/profiles.v2.json` | `model:` 태그의 프로필 이름을 `claude --model` 값으로 바꾸는 표(`models`)와, `service:` 태그 카드의 서비스마다 `model:` · `effort:` 가 받는 값(`services`). 형식 1 보드는 `profiles.json` 이다([보드 형식](#보드-형식)) |
 | `kanban/<n>-<status>/<순서 번호>-k<id>-<제목>.md` | 열 안의 카드. 예: `kanban/1-to-do/0010-k457-로그인-오류-재현.md` |
-| `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<제목>.md` | 아카이브한 카드. 날짜는 `completed_at` 의 날짜다 |
+| `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<제목>.md` | 아카이브한 카드. 날짜는 그 카드가 마지막 열에 들어간 날짜(`status_history` 의 마지막 항목, 그 키가 없는 옛 카드는 `completed_at`)다 |
 
 카드는 YAML frontmatter · 본문 · `## Comments` 절로 이루어진다. `uk run` 은 본문을 카드 세션의 프롬프트로 쓴다. `collection` 은 카드가 속한 milestone 의 id 목록이고 [보드 모니터 pane](#보드-모니터-pane) 의 행을 정한다.
 
@@ -263,7 +263,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk order` | 같은 열 안에서 카드의 자리를 바꾼다 |
 | `uk renumber` | 한 열의 순서 번호를 다시 매긴다 |
 | `uk set` | 제목 · 우선순위 · 태그 · `depends_on` · `collection` 을 바꾼다 |
-| `uk archive` | 끝난 뒤 `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/` 로 옮긴다 |
+| `uk archive` | `archive.columns`(기본 `done`)의 열에 들어간 뒤 `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/` 로 옮긴다. `cancelled` 도 `archive.columns` 에 넣을 수 있다. 그래도 그래프의 끝난 카드로 세지 않고, 그 카드를 기다리는 카드는 아카이브 전처럼 막힌다 |
 | `uk comment` | 코멘트를 덧붙이고 `SendMessage` 줄을 출력한다. 카드 세션이 부르면 outbox 에도 적는다 |
 | `uk outbox` | 카드 세션의 outbox 를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다. `--executors` 는 메인 세션이 실행기 카드 세션의 outbox 를 꺼낸다 |
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
@@ -344,7 +344,7 @@ pane 높이에 들어가지 않는 행은 스크롤한다. `uk board` 는 소속
 
 | 줄 | 한 칸 | 세는 것 | 오른쪽 요약 |
 |---|---|---|---|
-| `처리량` | 하루(이 Mac 의 시간대) | `completed_at` 이 그날인 작업 카드. `completed_at` 은 `archive.columns` 의 열(`done`)에 들어갈 때만 적히므로 `decided` · `implemented` · `cancelled` 로 끝난 카드는 세지 않는다 | 오늘 수 · 최근 7일 합 |
+| `처리량` | 하루(이 Mac 의 시간대) | `completed_at` 이 그날인 작업 카드. `completed_at` 은 `archive.columns` 가운데 `dependencies.resolved` 인 열(`done`)에 들어갈 때만 적히므로 `decided` · `implemented` · `cancelled` 로 끝난 카드는 세지 않는다 | 오늘 수 · 최근 7일 합 |
 | `유입` | 하루 | `created_at` 이 그날인 작업 카드 | 오늘 수 · 최근 7일 합 · 순증(7일 유입 합 - 7일 처리 합) |
 | `활동` | 1시간(최근 24시간) | 보드 열에 있는 작업 카드의 `progress` · `result` · `done-evidence` 코멘트 | 최근 1시간 수 · 마지막 활동 코멘트 뒤로 지난 시간 |
 | `in-progress 마지막 활동` | 카드 하나 | `run.status` 열의 카드마다 활동 코멘트와 `session_started_at` 중 늦은 시각 뒤로 지난 시간. 오래된 카드부터 적는다 | - |

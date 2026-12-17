@@ -59,6 +59,11 @@ export const abandonedStatuses = (config) => config.dependencies.abandoned ?? DE
 // 끝난 status. 이 열의 카드는 다시 진행되지 않는다.
 export const endedStatuses = (config) => [...config.dependencies.resolved, ...abandonedStatuses(config)]
 
+// completed_at 을 적는 status: archive.columns 가운데 dependencies.resolved 인 열. 템플릿에서는 done 하나다.
+// abandoned 열(cancelled)은 resolved 와 겹칠 수 없으므로(config.abandonedResolved) archive.columns 에 넣어도 completed_at 을 적지 않는다.
+// 그래서 보드 모니터 그래프의 끝난 카드(metrics.mjs)에 cancelled 로 끝난 카드가 들지 않는다(2026-11-04 사용자 결정 「done 만」).
+export const completedStatuses = (config) => config.archive.columns.filter((status) => config.dependencies.resolved.includes(status))
+
 // uk new 가 --status 없이 type 의 카드를 둘 status. 없는 type 은 --status 로 준다.
 // columns 의 차례로 정하지 않는다. done 이 milestone 을 받으면 planned 보다 앞에 있다.
 export const initialStatus = (config, type) => {

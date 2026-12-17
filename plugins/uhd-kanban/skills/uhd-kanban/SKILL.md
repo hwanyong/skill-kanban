@@ -27,7 +27,7 @@ description: 프로젝트의 칸반 보드(`kanban/` 의 카드 `.md` 파일)를
 | `.uhd-kanban/profiles.v2.json` | 형식 2 보드의 프로필 표. `models` 는 `model:` 태그의 프로필 이름을 `claude --model` 값으로 바꾸고, `services` 는 `service:` 태그 카드의 서비스마다 `model:` · `effort:` 태그가 받는 값이며, `routes` 는 `service:@<route>` 카드를 띄울 서비스 · 모델 후보의 차례다(없어도 된다). 형식 1 보드(0.23.1 까지 만든 보드)는 `profiles.json` 이고 `uk migrate` 가 옮긴다 |
 | `.uhd-kanban/main.json` | 카드 세션이 보고하는 메인 세션의 이름 · session id · 등록 시각. `uk main --set` 이 쓰고, 없으면 `uk run` · `uk recover` 가 세션을 띄운 뒤 그 명령을 부른 세션으로 쓴다. 메인이 peer-bridge 피어이면 session 대신 `"bridge": "peer-bridge"` 다(`uk main --set <handle> --peer-bridge`) |
 | `kanban/<n>-<status>/<순서 번호>-k<id>-<제목>.md` | 열 안의 카드. 예: `kanban/1-to-do/0010-k457-로그인-오류-재현.md` |
-| `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<제목>.md` | 아카이브한 카드. 날짜는 `completed_at` 의 날짜다 |
+| `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<제목>.md` | 아카이브한 카드. 날짜는 그 카드가 마지막 열에 들어간 날짜(`status_history` 의 마지막 항목, 그 키가 없는 옛 카드는 `completed_at`)다 |
 
 열 디렉터리는 카드가 처음 들어갈 때 생기고, 마지막 카드가 나가면 지워진다. 숨김 파일(`.DS_Store` 등)이 남은 디렉터리는 지우지 않는다.
 
@@ -92,9 +92,9 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `type` | `task` · `bug` · `decision` · `milestone` 중 그 열이 허용하는 것 |
 | `priority` | `critical` · `high` · `medium` · `low` |
 | `tags` | 문자열 목록. `model:` · `effort:` · `ultracode` 는 아래 「실행」의 규칙을 따른다 |
-| `depends_on` | 기다리는 카드 id 목록. `dependencies.gate` 의 열(`in-progress` · `in-review` · `done`)로 옮길 때 그 카드가 모두 `dependencies.resolved` 의 열(`done` · `decided` · `implemented`)이나 아카이브에 있어야 한다. `--force` 로 건너뛴다. `dependencies.abandoned` 의 열(`cancelled`)에 있는 카드는 끝나지 않으므로, 그 카드를 기다리는 카드는 `uk set --remove-depends` 로 의존을 지우거나 함께 그만둔다 |
+| `depends_on` | 기다리는 카드 id 목록. `dependencies.gate` 의 열(`in-progress` · `in-review` · `done`)로 옮길 때 그 카드가 모두 `dependencies.resolved` 의 열(`done` · `decided` · `implemented`)에 있거나, 그 열에서 아카이브됐어야 한다. 아카이브한 카드는 `status_history` 의 마지막 항목의 열로 판정하고, 그 키가 없는 옛 아카이브 카드는 끝난 것으로 본다. `--force` 로 건너뛴다. `dependencies.abandoned` 의 열(`cancelled`)에 있는 카드는 끝나지 않으므로, 그 카드를 기다리는 카드는 `uk set --remove-depends` 로 의존을 지우거나 함께 그만둔다 |
 | `collection` | 이 카드가 속한 milestone 카드의 id 목록. `uk new --collection` · `uk set --add-collection` 은 milestone 카드만 받는다. 비면 키를 쓰지 않는다. `uk board` 와 보드 모니터 pane 은 이 값으로 카드를 milestone 행에 묶는다 |
-| `completed_at` | `archive.columns` 의 열(`done`)에 들어갈 때 적히고 그 열에서 나가면 지워진다 |
+| `completed_at` | `archive.columns` 가운데 `dependencies.resolved` 인 열(`done`)에 들어갈 때 적히고 그 열에서 나가면 지워진다. `cancelled` 는 `archive.columns` 에 넣어도 적히지 않는다 |
 | `status_history` | 카드가 열에 들어간 시각과 그 열의 status 목록. 항목 하나가 `<ISO 8601 UTC> <status>` 문자열이다. `uk new` 가 첫 항목을, 열을 바꾸는 `uk move` · `uk run` · `uk recover` 가 다음 항목을 적는다(`lib/history.mjs`). 0.10.0 보다 먼저 만든 카드에는 키가 없고 다음 이동부터 쌓인다. `uk check` 는 마지막 항목이 지금 열(아카이브한 카드는 `archive.columns` 의 열)과 다르면 위반으로 알린다 |
 | `session` · `session_started_at` | `uk run` · `uk recover` 가 적는 세션 id 와 그 세션의 시작 시각 |
 | `session_executor` · `session_service` | `service:` 태그 카드를 띄운 실행기(`peer-bridge` · `claude-peer`)와 서비스(`agy` · `codex` · `claude-peer`). `uk run` · `uk recover` 가 적고, Claude Code 로 띄운 카드에서는 지운다. 판정은 이 실행기의 세션 목록으로 하므로 띄운 뒤 `service:` 태그를 바꿔도 그 세션을 찾는다(`lib/executors/index.mjs` 의 `sessionExecutor`). 지원을 뺀 서비스(`lib/services.mjs` 의 `RETIRED_SERVICES`)를 그 서비스를 띄우던 실행기와 함께 적은 기록도 위반이 아니다(`recordedServices`) |
@@ -117,7 +117,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `uk order <k id> <자리>` | 같은 열 안에서 자리를 바꾼다. 카드 내용은 바뀌지 않는다 |
 | `uk renumber <status>` | 그 열의 순서 번호를 지금 차례대로 `order.step` 간격으로 다시 매긴다 |
 | `uk set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]` | 제목 · 우선순위 · 태그 · `depends_on` · `collection` 을 바꾼다. 준 목록만 고친다. 제목이 바뀌면 파일 이름도 바뀐다. 보드의 위반이 모두 그 카드의 것이면, 쓴 뒤 그 카드의 위반이 줄고 새 위반이 없을 때만 쓴다(다른 쓰는 명령은 위반이 있으면 거절한다) |
-| `uk archive [--dry-run]` | `archive.columns` 열에서 `completed_at` 뒤 `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/<YYYY-MM>/` 로 옮긴다 |
+| `uk archive [--dry-run]` | `archive.columns` 열에 들어간 뒤(`status_history` 의 마지막 항목, 없으면 `completed_at`) `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/<YYYY-MM>/` 로 옮긴다 |
 | `uk comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> \| --text-file <경로>)` | 코멘트를 덧붙이고 SendMessage 줄을 낸다. 카드 세션이 부르면 같은 메시지를 outbox 에도 적는다 |
 | `uk outbox [--session <session id>] [--executors]` | 그 세션의 outbox(`.uhd-kanban/outbox/<session id>.jsonl`)를 JSON 배열(`[{ to, text, line }]`) 한 줄로 내고 지운다. 보드 모니터 mod 가 부른다. `--session` 이 없으면 `CLAUDE_CODE_SESSION_ID` 를 쓴다. `--executors` 는 그 세션이 `.uhd-kanban/main.json` 의 메인 세션일 때 보드의 실행기 카드 세션 outbox 를 모두 꺼내 `[{ from, to, ref, delivery }]` 로 내고(`to` 가 `main` 이면 그 메인 세션 앞, `ref` 는 코멘트를 가리키는 `k<id> c<n> [<kind>]` 이고 형식이 맞지 않으면 `null`, `delivery` 는 `main` · `session`(`to` 가 이 보드의 Claude Code 카드 세션이고 `ref` 가 있다) · `held`(그 밖) 중 하나), 메인 세션이 아니면 `[]` 를 낸다. 실행기 세션이 쓴 코멘트 글은 내지 않는다 |
 | `uk message-log [--session <session id>]` | stdin 의 JSON(`{ to, text, agent_id? }`) 하나를 `.uhd-kanban/message-log/<session id>.jsonl` 에 `{ at, to, text, agent_id? }` 한 줄로 적는다. 보드 모니터 mod 의 `session.send` 훅이 모델이 SendMessage 로 보낸 메시지가 전달된 뒤 부른다. 0: 적었다. 2: session id 나 입력의 형식이 다르다. 3: 보드가 없다 |

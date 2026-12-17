@@ -14,6 +14,9 @@ const historyEntry = (at, status) => `${at} ${status}`
 // data 는 card.data 다. 목록이 아니거나 형식이 틀린 항목이 든 status_history 는 readBoard 가 뺐다(lib/card-fields.mjs).
 export const appendStatus = (data, status, at) => [...(data[HISTORY_KEY] ?? []), historyEntry(at, status)]
 
+// 마지막 항목 { at, status }. 항목이 없으면 null. 카드가 지금 열에 들어간 시각과, 아카이브한 카드가 옮겨진 열을 이것으로 안다.
+export const lastEntry = (data) => parseHistory(data).entries.at(-1) ?? null
+
 // 반환: { entries: [{ at, status }], problems: [{ index, value }] }. 형식이 틀린 항목은 entries 에서 빼고 problems 에 넣는다.
 export const parseHistory = (data) => {
   const list = data[HISTORY_KEY]

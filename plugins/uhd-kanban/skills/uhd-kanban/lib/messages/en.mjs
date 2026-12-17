@@ -337,7 +337,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'set.invalidList': ({ id, key }) => `The ${key} value of k${id} breaks a value rule, so there is no list to edit. Fix ${key} in the card file, then run uhd-kanban check`,
   'archive.summary': ({ count: n, days, columns }) => `Archived ${count(n, 'card')} · after ${days} days · columns ${columns.join(', ')}`,
   'archive.summaryDry': ({ count: n, days, columns }) => `Would archive ${count(n, 'card')} · after ${days} days · columns ${columns.join(', ')}`,
-  'archive.missing': ({ paths }) => `${count(paths.length, 'card')} not archived because completed_at is missing or not a date:${list(paths)}`,
+  'archive.missing': ({ paths }) => `${count(paths.length, 'card')} not archived because the time it entered the column is unknown (no status_history entry and no completed_at):${list(paths)}`,
   'board.column': ({ dir, count, verdicts }) => `${dir} ${count}${verdicts.length > 0 ? ` (sessions: ${verdicts.join(' · ')})` : ''}`,
   'board.lane': ({ id, title, status, finished, total }) => `${id == null ? 'no milestone' : `k${id} ${title} (${status})`} ${finished}/${total}`,
   'guard.usage': 'Usage: guard <path> [--session <session id>]',

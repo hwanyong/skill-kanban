@@ -1,6 +1,7 @@
 // 보드 모니터 pane 의 그래프에 쓸 값을 카드 파일에서 센다. board 명령이 --json 에 metrics 로 낸다.
-// 끝난 카드는 completed_at 이 있는 작업 카드다. completed_at 은 archive.columns 의 열(기본 보드는 done)에 들어갈 때만 적히므로(cards.mjs 의 moveCard),
-// decided · implemented · cancelled 로 끝난 카드는 세지 않는다(2026-11-04 사용자 결정 「done 만」).
+// 끝난 카드는 completed_at 이 있는 작업 카드다. completed_at 은 archive.columns 가운데 dependencies.resolved 인 열(기본 보드는 done)에 들어갈 때만
+// 적히므로(project.mjs 의 completedStatuses), decided · implemented · cancelled 로 끝난 카드는 세지 않는다(2026-11-04 사용자 결정 「done 만」).
+// cancelled 를 archive.columns 에 넣어 아카이브해도 cancelled 는 abandoned 라 completed_at 이 적히지 않는다.
 // 날짜는 이 Mac 의 시간대로 나눈다. 아카이브 파일 이름의 날짜(filename.mjs 의 localDate)와 같은 규칙이다.
 
 import { localDate } from './filename.mjs'
