@@ -176,12 +176,21 @@ uk 가 doctor 출력에서 읽는 값은 `schema_version`, `results[0]` 의 `sta
 | `status` `warn` | 그 후보의 agy 모델 값(`services.agy.models.<uk 프로필>.model`)이 `blocked` 가 `false` 인 group 의 `models` 에 있으면 고른다. 없으면 넘어간다. 막히지 않은 group 의 `models` 가 `null` 이면(`agy models` 실패) 그 모델이 어느 group 인지 확인할 수 없으므로 넘어간다 |
 | `status` `blocked` · `missing` · `error` | 넘어간다. 이유로 `reason` · `summary` 를 적는다 |
 | 모든 후보를 넘어감 | 종료 코드 1. 후보마다 한 줄(후보 위치 · status · 이유)을 낸다 |
-| 실행 파일 없음(ENOENT), 종료 코드가 0 · 1 이 아님, stdout 이 JSON 이 아님 | 종료 코드 1. 다음 후보로 넘어가지 않는다 |
+| 실행 파일 없음(ENOENT), 제한 시간 안에 끝나지 않음, 종료 코드가 0 · 1 이 아님, stdout 이 JSON 이 아님 | 종료 코드 1. 다음 후보로 넘어가지 않는다 |
 | `schema_version` 없음 | 종료 코드 1. peer-bridge 0.11.0 이상이 필요하다고 낸다 |
 | `schema_version` 이 1 이 아님, `results[0].status` 가 위 다섯 값이 아님, `warn` 인데 `details.groups` 가 객체 배열이 아님 | 종료 코드 1. 모르는 doctor 형식이라고 낸다 |
 
 - 종료 코드 0 · 1 은 doctor 가 판정을 낸 것이다(1 은 결과에 `blocked` · `missing` · `error` 가 있을 때). 그 밖의 실패를 다음 후보로 넘기지 않는 것은 판이 맞지 않는 것을 감추지 않으려는 것이다.
 - `warn` 판정은 프로필 표의 agy 모델 값을 `models` 의 모델 id 와 글자 그대로 비교한다. 다른 글자로 적은 모델은 막히지 않은 group 에 있어도 넘어간다.
+- 제한 시간은 runtime 마다 doctor 가 차례로 실행하는 하위 명령의 제한 시간 합에 5초를 더한 값이다(`lib/routes.mjs` 의 `DOCTOR_TIMEOUT_MS`). 2026-12-16 에 peer-bridge 0.11.1 의 `src/runtime/doctor.mjs` 에서 읽은 값으로 정했다.
+
+  | runtime | doctor 가 차례로 실행하는 것(제한 시간) | uk 가 기다리는 시간 |
+  |---|---|---|
+  | `cc` | `claude --version`(15초) → `claude auth status --json`(30초) → base_url 의 HTTP 확인(3초) | 53초 |
+  | `agy` | `agy --version`(15초) → `agy usage --json` · `agy models` 를 함께(30초) | 50초 |
+  | `codex` | `codex --version`(15초) → `codex doctor`(90초) | 110초 |
+
+  하위 명령은 doctor 가 그 제한 시간에 멈추므로 이 시간을 넘는 것은 pbridge 자체가 끝나지 않는 경우다. 그때 uk 는 pbridge 에 SIGTERM 을 보내고 종료 코드 1(`routes.doctorTimeout`)로 끝난다. 여유 5초는 `lib/bridge.mjs` 의 `TIMEOUT_MS`(pbridge send 의 30초 + 5초)와 같다. peer-bridge 를 올리면 설치판의 `src/runtime/doctor.mjs` 에서 `run(bin, …, <ms>)` 호출과 `probeHttp` 의 `AbortSignal.timeout` 값을 다시 읽어 이 표와 대조한다.
 - 판정 예: uk 가 넘긴 settings 파일을 잃은 경우. 2026-12-16 에 없는 경로를 `--settings` 로 준 `pbridge doctor --json --runtime cc` 는 종료 코드 1 로 `status` `blocked`, `reason` `config`, `summary` `--settings no-such-settings.json: <그 경로> could not be read (not_found); claude exits 1` 을 냈다. uk 는 이 후보를 넘어간다.
 
 **한계.**

@@ -344,6 +344,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'run.notFound': ({ shortId, list, stop }) => `Session ${shortId} was started but not found in ${list}, so the card was not changed. Stop it with ${stop} ${shortId} or write session on the card yourself`,
   'run.assigned': ({ launch, session, label }) => `Started with ${launch}. session=${session} ${label}`,
   'routes.noBin': ({ bin, version }) => `could not run ${bin} doctor to choose a route candidate: ${bin} is not on PATH. Launching route cards requires peer-bridge ${version} or later`,
+  'routes.doctorTimeout': ({ command, seconds }) => `${command} did not finish within ${seconds} seconds and was stopped. doctor gave no verdict, so uk does not move on to the next candidate`,
   'routes.doctorExit': ({ command, status, stderr }) => `${command} ended with exit code ${status} (its verdict exit codes are 0 and 1): ${stderr}`,
   'routes.doctorJson': ({ command, message }) => `the stdout of ${command} is not JSON: ${message}`,
   'routes.doctorVersion': ({ command, version }) => `the output of ${command} has no schema_version. routes requires peer-bridge ${version} or later`,

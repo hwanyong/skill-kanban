@@ -3,7 +3,7 @@
 // doctor 의 인자 · 출력 형식의 원본은 peer-bridge docs/03-interface-spec.md 의 `pbridge doctor` 이고, uk 가 넘기는 인자와 판정 규칙은 docs/executor-contract.md 8절이다.
 // uk 가 doctor 출력에서 읽는 값은 schema_version, results[0] 의 status · reason · summary, status 가 warn 일 때 details.groups[] 의 blocked · models 뿐이다.
 // cc 의 effective · sources 와 codex 의 overall_status · failing_checks 는 읽지 않는다. codex 는 overall_status 가 warning 이어도 결과 status 가 ok 였다(2026-12-16 실측).
-// doctor 가 판정을 내지 못한 경우(실행 파일 없음 · 종료 코드 0 · 1 밖 · stdout 이 JSON 아님 · schema_version 이 없거나 다름)는 다음 후보로 넘어가지 않고 명시적으로 실패한다.
+// doctor 가 판정을 내지 못한 경우(실행 파일 없음 · 제한 시간 초과(DOCTOR_TIMEOUT_MS) · 종료 코드 0 · 1 밖 · stdout 이 JSON 아님 · schema_version 이 없거나 다름)는 다음 후보로 넘어가지 않고 명시적으로 실패한다.
 // 판이 맞지 않는 것을 다음 후보로 감추지 않으려는 것이다.
 
 import { spawnSync } from 'node:child_process'
@@ -34,6 +34,19 @@ const STATUSES = ['ok', 'warn', 'blocked', 'missing', 'error']
 // doctor 의 정상 종료 코드. 1 은 결과에 blocked · missing · error 가 있을 때다. 그 밖의 값은 doctor 자체가 실패한 것이다.
 const DOCTOR_EXITS = [0, 1]
 
+// doctor 를 기다리는 시간(ms). runtime 마다 pbridge doctor 가 차례로 실행하는 하위 명령의 제한 시간 합에 DOCTOR_MARGIN_MS 를 더했다.
+// 제한 시간은 peer-bridge 0.11.1 src/runtime/doctor.mjs 의 run · probeHttp 값이다. 모든 runtime 이 `--version`(15초)을 먼저 실행하고,
+// cc 는 `claude auth status --json`(30초)과 base_url 의 HTTP 확인(3초), agy 는 `agy usage --json` · `agy models`(함께 실행, 30초), codex 는 `codex doctor`(90초)를 실행한다.
+// 하위 명령은 그 제한 시간에 끝나므로 이 시간을 넘는 것은 pbridge 자체가 끝나지 않는 경우다. 그때 spawnSync 가 pbridge 에 SIGTERM 을 보내고 routes.doctorTimeout 으로 끝난다.
+// peer-bridge 가 이 제한 시간을 바꾸면 이 표도 다시 맞춘다. 다시 읽는 방법은 docs/executor-contract.md 8절에 있다.
+// 여유 5초는 lib/bridge.mjs 의 TIMEOUT_MS(pbridge send 의 30초 + 5초)와 같은 값이다. node 시작과 JSON 출력에 쓰는 시간이다.
+const DOCTOR_MARGIN_MS = 5000
+const DOCTOR_TIMEOUT_MS = {
+  [CLAUDE_RUNTIME]: 15000 + 30000 + 3000 + DOCTOR_MARGIN_MS,
+  agy: 15000 + 30000 + DOCTOR_MARGIN_MS,
+  codex: 15000 + 90000 + DOCTOR_MARGIN_MS,
+}
+
 const parseOutput = (command, stdout) => {
   try {
     return JSON.parse(stdout)
@@ -45,12 +58,15 @@ const parseOutput = (command, stdout) => {
 
 const formatError = (command, field) => new ProjectError(t('routes.doctorFormat', { command, field, schema: DOCTOR_SCHEMA }))
 
-// `pbridge doctor --json <args>` 를 실행하고 { command, entry } 를 돌려준다. entry 는 results[0] 이다. 후보마다 runtime 하나만 주므로 결과도 하나다.
-const doctor = (args) => {
-  const argv = ['doctor', '--json', ...args]
+// `pbridge doctor --json --runtime <runtime> <args>` 를 실행하고 { command, entry } 를 돌려준다. entry 는 results[0] 이다. 후보마다 runtime 하나만 주므로 결과도 하나다.
+// DOCTOR_TIMEOUT_MS 안에 끝나지 않으면 판정을 내지 못한 것이므로 다음 후보로 넘어가지 않고 끝난다.
+const doctor = (runtime, args) => {
+  const argv = ['doctor', '--json', '--runtime', runtime, ...args]
   const command = `${PBRIDGE} ${argv.join(' ')}`
-  const result = spawnSync(PBRIDGE, argv, { encoding: 'utf8' })
+  const timeout = DOCTOR_TIMEOUT_MS[runtime]
+  const result = spawnSync(PBRIDGE, argv, { encoding: 'utf8', timeout })
   if (result.error?.code == 'ENOENT') throw new ProjectError(t('routes.noBin', { bin: PBRIDGE, version: DOCTOR_SINCE }))
+  if (result.error?.code == 'ETIMEDOUT') throw new ProjectError(t('routes.doctorTimeout', { command, seconds: timeout / 1000 }))
   if (result.error) throw result.error
   if (!DOCTOR_EXITS.includes(result.status)) throw new ProjectError(t('routes.doctorExit', { command, status: result.status ?? result.signal, stderr: (result.stderr ?? '').trim().split('\n')[0] || '-' }))
   const output = parseOutput(command, result.stdout)
@@ -82,10 +98,12 @@ const skipReason = (command, entry, model) => {
   return `(${entry.reason ?? '-'}) ${entry.summary ?? '-'}`
 }
 
-// 후보 하나의 doctor 인자. cc 는 그 후보로 띄울 때 넘길 settings 파일과 보드 루트를 준다. uk run 은 모든 카드를 보드 루트에서 띄운다(lib/commands/run.mjs).
+// 후보의 doctor runtime. Claude Code 후보는 CLAUDE_RUNTIME, 서비스 후보는 DOCTOR_RUNTIMES 의 값이다.
+const runtimeOf = (spec) => (spec.service == null ? CLAUDE_RUNTIME : DOCTOR_RUNTIMES[spec.service])
+
+// 후보 하나의 doctor 인자(--runtime 뒤). cc 는 그 후보로 띄울 때 넘길 settings 파일과 보드 루트를 준다. uk run 은 모든 카드를 보드 루트에서 띄운다(lib/commands/run.mjs).
 // codex 는 uk 프로필의 provider 를 준다. codex 프로필(profile)은 doctor 가 받지 않으므로(`codex doctor` 가 -p 를 거절한다) 그 후보의 ok 는 프로필의 provider 까지 확인한 것이 아니다.
 const doctorArgs = (project, spec, settingsPath) => [
-  '--runtime', spec.service == null ? CLAUDE_RUNTIME : DOCTOR_RUNTIMES[spec.service],
   ...(settingsPath == null ? [] : ['--settings', settingsPath, '--cwd', project.root]),
   ...(spec.provider ? ['--provider', spec.provider] : []),
 ]
@@ -98,13 +116,13 @@ const claudeDoctor = (project, spec, dryRun) => {
   const settings = sessionSettings(project, spec)
   if (!dryRun) {
     saveSessionSettings(settings)
-    return { ...doctor(doctorArgs(project, spec, settings.path)), settingsPath: settings.path }
+    return { ...doctor(CLAUDE_RUNTIME, doctorArgs(project, spec, settings.path)), settingsPath: settings.path }
   }
   const dir = mkdtempSync(join(tmpdir(), 'uhd-kanban-doctor-'))
   try {
     const path = join(dir, 'settings.json')
     writeFileSync(path, settings.json, { mode: 0o600 })
-    return { ...doctor(doctorArgs(project, spec, path)), settingsPath: settings.path }
+    return { ...doctor(CLAUDE_RUNTIME, doctorArgs(project, spec, path)), settingsPath: settings.path }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -123,7 +141,7 @@ const chooseCandidate = (project, route, dryRun) => {
   const skipped = []
   for (const [index, candidate] of project.profiles.routes[route].entries()) {
     const spec = candidateSpec(project, candidate)
-    const { command, entry, settingsPath = null } = spec.service == null ? claudeDoctor(project, spec, dryRun) : doctor(doctorArgs(project, spec, null))
+    const { command, entry, settingsPath = null } = spec.service == null ? claudeDoctor(project, spec, dryRun) : doctor(runtimeOf(spec), doctorArgs(project, spec, null))
     const reason = skipReason(command, entry, spec.model)
     if (reason == null) return { index, candidate, status: entry.status, skipped, spec, settingsPath }
     skipped.push({ index, candidate, status: entry.status, reason })

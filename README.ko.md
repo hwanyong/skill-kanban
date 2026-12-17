@@ -244,7 +244,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 - **후보.** `service` 는 `agy` · `codex` 이고, 없으면 Claude Code 후보다. `claude-peer` 는 `pbridge doctor` 에 runtime 이 없어 받지 않는다. `model` 은 필수이고 그 후보 표의 uk 프로필 이름이다(Claude Code 후보는 `models`, 서비스 후보는 `services.<서비스>.models`). `effort` 는 없어도 되고, 있으면 `effort:` 태그와 같은 표로 검사한다. route 이름은 프로필 이름과 같은 글자(영소문자 · 숫자 · `-`)이고 후보 목록은 비지 않는다. 어긋나면 `uk check` 와 보드를 읽는 명령이 종료 코드 1 로 알린다.
 - **태그.** route 카드에는 `model:` · `effort:` · `ultracode` 태그를 달지 않는다. 고른 후보가 그 값을 정한다. 프로필 표에 없는 route 를 가리키는 태그도 위반이다.
-- **고르기.** doctor 결과가 `ok` 면 고르고, `warn`(agy 의 model group 일부가 막힘)이면 그 후보의 모델이 막히지 않은 group 에 있을 때만 고르고, `blocked` · `missing` · `error` 면 넘어간다. 고를 후보가 없으면 `uk run` 은 후보마다 이유 한 줄을 내고 종료 코드 1 로 끝난다. doctor 자체가 실패하면(`pbridge` 가 `PATH` 에 없음 · 종료 코드가 0 · 1 이 아님 · 판이 맞지 않는 출력) 다음 후보로 넘어가지 않고 종료 코드 1 로 끝난다. `uk run --dry-run` 도 후보마다 doctor 를 실행해 고른 후보 · 넘어간 후보와 띄우기 명령을 낸다.
+- **고르기.** doctor 결과가 `ok` 면 고르고, `warn`(agy 의 model group 일부가 막힘)이면 그 후보의 모델이 막히지 않은 group 에 있을 때만 고르고, `blocked` · `missing` · `error` 면 넘어간다. 고를 후보가 없으면 `uk run` 은 후보마다 이유 한 줄을 내고 종료 코드 1 로 끝난다. doctor 자체가 실패하면(`pbridge` 가 `PATH` 에 없음 · 제한 시간 안에 끝나지 않음 · 종료 코드가 0 · 1 이 아님 · 판이 맞지 않는 출력) 다음 후보로 넘어가지 않고 종료 코드 1 로 끝난다. `uk run --dry-run` 도 후보마다 doctor 를 실행해 고른 후보 · 넘어간 후보와 띄우기 명령을 낸다.
 - **기록.** 고른 후보의 uk 프로필 · effort 를 카드의 `session_model` · `session_effort` 에 적고, `[assign]` 코멘트에 넘어간 후보와 이유를 함께 적는다. `uk recover` 는 다시 고르지 않고 그 기록으로 이어 간다.
 - 새 보드의 `profiles.v2.json` 템플릿에는 `routes` 가 없다. 쓰는 보드에서 더한다. doctor 에 넘기는 인자 · 판정 규칙 · 한계(codex 프로필, `claude --bg` 세션의 settings 우선순위)는 [`docs/executor-contract.md`](docs/executor-contract.md) 8절에 있다.
 

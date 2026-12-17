@@ -342,6 +342,7 @@ export default {
   'run.notFound': ({ shortId, list, stop }) => `세션 ${shortId} 를 띄웠지만 ${list} 에서 찾지 못해 카드를 바꾸지 않았다. ${stop} ${shortId} 로 멈추거나 카드에 session 을 직접 적는다`,
   'run.assigned': ({ launch, session, label }) => `${launch} 로 시작했다. session=${session} ${label}`,
   'routes.noBin': ({ bin, version }) => `route 후보를 고르는 ${bin} doctor 를 실행하지 못했다. PATH 에 ${bin} 실행 파일이 없다. route 카드를 띄우려면 peer-bridge ${version} 이상이 필요하다`,
+  'routes.doctorTimeout': ({ command, seconds }) => `${command} 가 ${seconds}초 안에 끝나지 않아 멈췄다. doctor 가 판정을 내지 못했으므로 다음 후보로 넘어가지 않는다`,
   'routes.doctorExit': ({ command, status, stderr }) => `${command} 가 종료 코드 ${status} 로 끝났다(판정을 낸 종료 코드는 0 · 1 이다): ${stderr}`,
   'routes.doctorJson': ({ command, message }) => `${command} 의 stdout 이 JSON 이 아니다: ${message}`,
   'routes.doctorVersion': ({ command, version }) => `${command} 의 출력에 schema_version 이 없다. routes 는 peer-bridge ${version} 이상이 필요하다`,
