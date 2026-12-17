@@ -89,7 +89,7 @@ export const run = async ({ positional, flags }) => {
     }
     const merged = gitRun(project.root, ['merge', '--ff-only', branch])
     if (merged.status != 0) throw new ProjectError(t('merge.failed', { branch, target, status: merged.status, stderr: (merged.stderr ?? '').trim() || '-' }))
-    const recorded = Array.isArray(card.data.commits) ? card.data.commits : []
+    const recorded = card.data.commits ?? []
     updateCard(card, { commits: [...recorded, ...commits.filter((commit) => !recorded.includes(commit))] }, card.body)
     console.log(t('merge.done', { id, branch, target, count: commits.length, head: commits.at(-1).slice(0, 7) }))
     console.log(`# ${t('merge.next', { path })}`)

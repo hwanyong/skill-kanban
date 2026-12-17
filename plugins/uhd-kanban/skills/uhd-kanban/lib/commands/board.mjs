@@ -5,7 +5,6 @@
 // lock 안에서 읽는다. 남이 쓰는 중에 읽으면 renumber 의 임시 이름(.renumber-k<id>.md)과 반쯤 쓴 파일을 위반으로 보고 ENOENT 로 죽었다(2026-11-11 실측: renumber 반복 중 check 80번 중 66번 거짓 위반, board --json 100번 중 2번 ENOENT).
 // uhd-kanban board [--json]
 
-import { stripControl } from '../control.mjs'
 import { viewBoard } from '../edit.mjs'
 import { t } from '../i18n.mjs'
 import { boardLanes, isWork } from '../lanes.mjs'
@@ -14,9 +13,6 @@ import { COLLECTION_TYPE, loadProject, milestoneStatuses } from '../project.mjs'
 import { sessionLists } from '../executors/index.mjs'
 import { cardSession } from '../sessions.mjs'
 import { SWITCH } from '../args.mjs'
-
-// --json 은 제어 문자를 \u001b 로 escape 해서 bin 의 write 를 지나고, pane 이 JSON.parse 로 되돌려 Text 에 넘긴다. 그래서 여기서 뺀다.
-const laneTitle = (title) => (typeof title == 'string' ? stripControl(title) : title ?? null)
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { json: SWITCH }, positional: 0 }
@@ -44,7 +40,8 @@ export const run = async ({ flags }) => {
     lanes: boardLanes(project, board, verdicts).map(({ milestone, cards, members, finished, total }) => ({
       key: milestone ? `k${milestone.id}` : 'none',
       id: milestone?.id ?? null,
-      title: laneTitle(milestone?.data.title),
+      // card.data.title 은 readBoard 가 값 규칙(제어 문자 없음)으로 거른 값이다(docs/card-values.md 불변식 3).
+      title: milestone?.data.title ?? null,
       status: milestone?.status ?? null,
       is_running: milestone != null && milestone.status == runningMilestone,
       finished,

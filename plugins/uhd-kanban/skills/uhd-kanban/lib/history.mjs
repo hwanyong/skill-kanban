@@ -11,7 +11,8 @@ const ENTRY = new RegExp(`^(\\S+Z) (${ID_PATTERN})$`)
 const historyEntry = (at, status) => `${at} ${status}`
 
 // data 에 status 로 들어간 항목을 덧붙인 새 목록. 키가 없던 카드는 이 항목부터 시작한다.
-export const appendStatus = (data, status, at) => [...(Array.isArray(data[HISTORY_KEY]) ? data[HISTORY_KEY] : []), historyEntry(at, status)]
+// data 는 card.data 다. 목록이 아니거나 형식이 틀린 항목이 든 status_history 는 readBoard 가 뺐다(lib/card-fields.mjs).
+export const appendStatus = (data, status, at) => [...(data[HISTORY_KEY] ?? []), historyEntry(at, status)]
 
 // 반환: { entries: [{ at, status }], problems: [{ index, value }] }. 형식이 틀린 항목은 entries 에서 빼고 problems 에 넣는다.
 export const parseHistory = (data) => {

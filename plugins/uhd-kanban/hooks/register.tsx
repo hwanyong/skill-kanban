@@ -763,7 +763,7 @@ const laneBlock = ($: EngineInterface, { Box, Button, Text }: Ui, board: Board, 
           <Text inverse={isFlashing}>{motion.collapsed.includes(lane.key) ? COLLAPSED_GLYPH : EXPANDED_GLYPH} {lane.id == null ? text.noMilestone : `k${lane.id}`}</Text>
         </Button>
         <Box width={0} flexGrow={1}>
-          <Text wrap="truncate-end" inverse={isFlashing} dimColor={!lane.is_running}>{lane.id == null ? '' : ` ${lane.title}`}</Text>
+          <Text wrap="truncate-end" inverse={isFlashing} dimColor={!lane.is_running}>{lane.id == null ? '' : ` ${lane.title ?? ''}`}</Text>
         </Box>
         {mark ? [<Text> </Text>, <Text {...cellProps(mark)}>{mark.glyph}</Text>, <Text> k{collapsedCard?.id}</Text>] : null}
         <Text dimColor> {lane.finished}/{lane.total}{laneEta()}</Text>

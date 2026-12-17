@@ -1,6 +1,6 @@
 # 카드 값 검증 설계
 
-상태: 결정함(2026-12-17). 구현 전이다. 이 문서의 코드 위치는 main `edf0f92` 의 것이다. 코멘트 전달은 `docs/comment-delivery.md` 가 정한다.
+상태: 결정함(2026-12-17). 6절의 1 ~ 4단계를 0.35.0 ~ 0.37.1 에서 구현했다. 2절 · 4절의 코드 위치는 설계할 때의 main `edf0f92` 의 것이다. 코멘트 전달은 `docs/comment-delivery.md` 가 정한다.
 
 ## 1. 이 문서가 정하는 것
 
@@ -102,11 +102,24 @@
 
 ### 5.3 지우는 검사
 
-- `lib/commands/flow.mjs` 의 `text` · `body` 가운데 카드 값에 쓰는 호출. message-log 와 `claude agents` 값에 쓰는 호출은 남긴다(불변식 3).
-- `lib/commands/board.mjs:19` 의 `laneTitle`
-- `lib/sessions.mjs:35` 의 `isSessionId` 거르기
-- `commits` 의 `Array.isArray` 두 곳
-- `lib/commands/new.mjs:38` · `lib/commands/set.mjs:26` 의 제목 검사. 필드 표의 규칙을 부르는 것으로 바꾼다.
+4단계(0.37.1)에서 읽는 쪽의 다음 검사를 지웠다. 그 값은 `readBoard`(카드 값) · `loadProject`(config.json 의 status · kind) · `readMain`(main.json 의 name)이 이미 거른다(불변식 3).
+
+| 파일 | 지운 검사 |
+|---|---|
+| `lib/commands/flow.mjs` | 카드의 제목 · status · session · 시각, 코멘트 머리 줄, milestone 의 제목 · status, main.json 의 name 에서 제어 문자를 빼는 `text`. 코멘트 본문의 제어 문자 제거(길이 자르기는 남겼다). `depends_on` · `commits` 의 `Array.isArray`. `session_started_at` 의 `timeOf` null 거르기 |
+| `lib/commands/board.mjs` | `laneTitle` |
+| `lib/sessions.mjs` | `executorCardSessions` 의 `isSessionId` 거르기. session 이 없는 카드를 빼는 조건은 남겼다 |
+| `lib/commands/merge.mjs` | `commits` 의 `Array.isArray` |
+| `lib/lanes.mjs` | `collection` 의 `Array.isArray` |
+| `lib/history.mjs` | `appendStatus` 의 `Array.isArray` |
+
+설계할 때의 목록에는 `lib/commands/flow.mjs` 의 `depends_on` · 시각 · main.json 의 name 과 `lib/lanes.mjs` · `lib/history.mjs` 가 없었다. 4단계에서 `card.data` 의 필드를 읽는 자리를 `git grep` 으로 모두 찾아 더했다.
+
+`lib/commands/flow.mjs` 에 남긴 제어 문자 제거는 거르는 함수가 없는 출처의 값에 쓴다: message-log 의 값, `claude agents --json` 의 name, 대화 기록 경로, 카드 파일 경로(파일 이름은 값 규칙 밖이다).
+
+`lib/commands/new.mjs` · `lib/commands/set.mjs` 의 제목 검사는 1단계(0.35.0)에서 필드 표의 `fieldProblems` 를 부르게 바꿨다.
+
+값 규칙에 걸린 `title` 은 `card.data` 에서 빠지므로 `uk board --json` 의 lane 제목이 null 이 된다. 보드 모니터 pane(`hooks/register.tsx`)이 그 null 을 `null` 이라는 글자로 그리던 것을 4단계에서 빈 문자열로 바꿨다.
 
 ### 5.4 값 규칙을 바꾸는 릴리스
 
@@ -141,7 +154,7 @@
    - `uk new` · `uk set` 이 lock 을 잡기 전에 하는 인자 검사(종료 코드 2)는 필드 표의 `fieldProblems` 를 부르게 바꾼다. 5.3 의 제목 검사 두 곳이 이것이다.
 2. (0.36.0) 5.5 의 고치기 경로와 `card.raw`(불변식 5).
 3. (0.37.0) 코멘트를 `readBoard` 에서 한 번 파싱해 읽는 쪽 호출을 `card.comments` 로 바꾸고, 5.2 의 머리 줄 값 규칙(`re` 포함)을 더한다.
-4. 5.3 의 나머지 검사를 지운다.
+4. (0.37.1) 5.3 의 나머지 검사를 지운다.
 5. 0.31.0 의 `service:gemini` 태그는 0단계에서 남은 것이 없음을 확인했으므로 옮기는 단계를 내지 않는다. 저장소에 릴리스 절차 문서가 없으므로 5.4 의 규칙은 이 문서가 갖는다.
 
 각 차례는 따로 릴리스하고, 앞 차례를 확인한 뒤 다음 차례를 시작한다.

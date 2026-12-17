@@ -3,6 +3,7 @@ export type BoardCard = { id: number; status: string; session?: 'live' | 'pendin
 // 작업 카드를 받는 열. index: config.json 의 columns 안의 차례. count 는 milestone 을 세지 않는다.
 export type BoardColumn = { status: string; dir: string; index: number; count: number }
 // 끝나지 않은 milestone 하나, 또는 collection 이 빈 카드(key 'none', id · title · status 는 null). finished · total 은 아카이브한 소속 카드를 포함해 센다.
+// milestone 의 title 이 값 규칙(skills/uhd-kanban/lib/card-fields.mjs)에 걸렸으면 readBoard 가 그 값을 빼므로 title 이 null 이다.
 // recent_finished: metrics.window_days 일 안에 completed_at 이 적힌 소속 작업 카드 수(아카이브 포함).
 export type BoardLane = { key: string; id: number | null; title: string | null; status: string | null; is_running: boolean; finished: number; total: number; recent_finished: number; cards: BoardCard[] }
 // 그래프의 값. 세는 규칙은 skills/uhd-kanban/lib/metrics.mjs 가 갖는다. days · hours 는 오래된 것부터이고 날짜는 보드를 읽은 Mac 의 시간대다.

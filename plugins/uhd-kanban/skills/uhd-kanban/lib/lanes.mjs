@@ -30,7 +30,7 @@ export const boardLanes = (project, { cards, archived }, verdicts = new Map()) =
   })
   const past = archived.filter(isWork)
   const milestones = milestoneStatuses(config).open.toReversed().flatMap((status) => cards.filter((card) => card.status == status && !isWork(card)))
-  const collection = (card) => (Array.isArray(card.data.collection) ? card.data.collection : [])
+  const collection = (card) => card.data.collection ?? []
   const lane = (milestone, isMember) => {
     const inLane = work.filter(isMember)
     const pastMembers = past.filter(isMember)
