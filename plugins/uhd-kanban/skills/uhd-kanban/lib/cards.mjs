@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { readBoard } from './board.mjs'
+import { checkFields } from './card-fields.mjs'
 import { serialize } from './frontmatter.mjs'
 import { activeName } from './filename.mjs'
 import { git } from './git.mjs'
@@ -90,7 +91,15 @@ export const moveFile = (project, from, to) => {
   removeIfEmpty(project, dirname(from))
 }
 
+// 쓰기 전에 값 규칙(lib/card-fields.mjs)을 본다. readBoard 가 다음에 위반으로 보고할 값을 쓰지 않는다.
+// 파일을 옮긴 뒤 내용을 쓰는 곳(moveCard · uk set)은 옮기기 전에도 부른다. 옮긴 뒤에 writeCard 가 거절하면 이름과 내용이 어긋난 파일이 남기 때문이다.
+export const assertFields = (data) => {
+  const { problems } = checkFields(data, data.id)
+  if (problems.length > 0) throw new ProjectError(t('cards.badFields', { id: data.id, problems }))
+}
+
 export const writeCard = (path, data, body) => {
+  assertFields(data)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, cardText(data, body))
 }
@@ -258,6 +267,7 @@ export const moveCard = (project, board, card, status, { position = { bottom: tr
   const blocking = checkMove(project, board, card, status, { position, force })
   const at = now()
   const data = { ...card.data, ...changes, updated_at: at, ...entryFields(project, card.status, card.data, status, at) }
+  assertFields(data)
   // 실패할 수 있는 이동을 먼저 하고 내용은 옮긴 뒤 쓴다. place 가 실패하면 파일은 옛 열에 옛 내용 그대로 남는다(status_history 의 historyLast 위반을 남기지 않는다).
   const placed = place(project, board, { ...card, data }, status, position)
   writeCard(placed.path, data, card.body)

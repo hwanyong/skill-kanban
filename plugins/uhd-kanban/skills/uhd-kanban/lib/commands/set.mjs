@@ -2,10 +2,9 @@
 // uhd-kanban set <k id> [--title <제목>] [--priority <값>] [--add-tag a,b] [--remove-tag c] [--add-depends k1] [--remove-depends k2] [--add-collection k3] [--remove-collection k4]
 
 import { join, dirname, relative } from 'node:path'
-import { PRIORITIES } from '../board.mjs'
+import { fieldProblems } from '../card-fields.mjs'
 import { UsageError, VALUE, cardId, idsFrom, listFrom, stringFlag } from '../args.mjs'
-import { assertRefs, assertTags, findCard, moveFile, updateCard } from '../cards.mjs'
-import { hasControl } from '../control.mjs'
+import { assertFields, assertRefs, assertTags, findCard, moveFile, updateCard } from '../cards.mjs'
 import { editBoard } from '../edit.mjs'
 import { activeName, archivedName } from '../filename.mjs'
 import { t } from '../i18n.mjs'
@@ -23,11 +22,12 @@ export const run = async ({ positional, flags }) => {
   const id = cardId(positional[0])
   const title = stringFlag(flags, 'title')?.trim() ?? null
   if (title == '') throw new UsageError(t('set.emptyTitle'))
-  if (title != null && hasControl(title)) throw new UsageError(t('card.titleControl'))
   const priority = stringFlag(flags, 'priority')
-  if (priority != null && !PRIORITIES.includes(priority)) throw new UsageError(t('args.priority', { values: PRIORITIES }))
   const add = listFrom(flags['add-tag'])
   const remove = listFrom(flags['remove-tag'])
+  // 인자 값은 lock 을 잡기 전에 카드 값 규칙으로 본다(lib/commands/new.mjs 와 같다).
+  const invalid = [...(title == null ? [] : fieldProblems('title', title)), ...(priority == null ? [] : fieldProblems('priority', priority)), ...fieldProblems('tags', add)]
+  if (invalid.length > 0) throw new UsageError(t('args.badValues', { problems: invalid }))
   const lists = {
     depends_on: { add: idsFrom(flags, 'add-depends'), remove: idsFrom(flags, 'remove-depends'), type: null },
     collection: { add: idsFrom(flags, 'add-collection'), remove: idsFrom(flags, 'remove-collection'), type: COLLECTION_TYPE },
@@ -49,6 +49,7 @@ export const run = async ({ positional, flags }) => {
     // (lib/profiles.mjs 의 choiceRecordProblems) 그 키를 지우는 명령이 따로 없어, 남기면 보드의 쓰는 명령이 모두 막힌다. 다른 route 로 바꾸면 기록을 둔다.
     const choice = tagRoute(tags) == null ? choiceRecord(null) : {}
     const changes = { title: title ?? card.data.title, priority: priority ?? card.data.priority, tags, ...refs, ...choice }
+    assertFields({ ...card.data, ...changes })
     assertTags(project, { ...card.data, ...changes }, card.body)
     const name = card.kind == 'active' ? activeName({ order: card.order, id, title: changes.title }, card.width) : archivedName({ date: card.date, id, title: changes.title })
     const target = join(dirname(card.path), name)

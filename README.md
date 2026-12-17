@@ -157,6 +157,8 @@ Frontmatter, file names and directories are changed only through commands. The c
 
 The format is fixed, so `uk check` alone verifies every card file. Commands that change the board run the same check first and change nothing while a rule is broken.
 
+When a value breaks a frontmatter value rule (the "Frontmatter values" row below), the commands that read a board with violations (`uk board`, `uk flow`, `uk inbox`) leave out that field only. The card still shows on the board. uk does not write a value that breaks these rules either (`lib/card-fields.mjs`).
+
 | Target | Rule |
 |---|---|
 | File name | `<order>-k<id>-<title>.md`. The order number has `order.width` digits (default 4) and appears once per column |
@@ -164,7 +166,7 @@ The format is fixed, so `uk check` alone verifies every card file. Commands that
 | Directory | Every directory and file under `kanban/` is a column in `columns` of `config.json` or `archive.dir` (default `archived/`) |
 | Column and `type` | The card `type` is in `types` of its column |
 | Card id | One card id appears in one place on the board |
-| Frontmatter values | `title` has no control characters, `priority` is a known value, `tags` is a list of strings, `depends_on` and `collection` are lists of card ids |
+| Frontmatter values | `id` is an integer. `title` is not empty and has no control characters. `priority` is a known value. `tags` and `commits` are lists of strings without control characters. `depends_on` and `collection` are lists of card ids. `session` is a session id (UUID). `type`, `session_executor`, `session_service`, `session_model` and `session_effort` are strings without control characters. `created_at`, `updated_at`, `completed_at` and `session_started_at` are time strings |
 | Comments | Each `### c<n> [kind]` kind is in `comments.kinds` of `config.json` |
 | `status_history` | Each entry has the form `<ISO 8601 UTC> <status>`, entries are in time order, and the last entry is the current column (for an archived card, a column of `archive.columns`). A different last entry means the file was moved without a command |
 

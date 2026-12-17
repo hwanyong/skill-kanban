@@ -4,12 +4,11 @@
 
 import { rmSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { PRIORITIES } from '../board.mjs'
+import { fieldProblems } from '../card-fields.mjs'
 import { POSITION_FLAGS, UsageError, VALUE, idsFrom, listFrom, positionFrom, readFlagFile, stringFlag } from '../args.mjs'
 import { assertRefs, assertTags, checkPosition, columnAccepting, entryFields, nextId, place, removeIfEmpty, writeCard } from '../cards.mjs'
 import { commentProblems } from '../comments.mjs'
 import { now } from '../time.mjs'
-import { hasControl } from '../control.mjs'
 import { editBoard } from '../edit.mjs'
 import { renumberNote, t } from '../i18n.mjs'
 import { ProjectError } from '../errors.mjs'
@@ -35,9 +34,11 @@ export const run = async ({ flags }) => {
   const title = stringFlag(flags, 'title')?.trim()
   if (type == null) throw new UsageError(t('args.required', { flag: '--type' }))
   if (title == null || title == '') throw new UsageError(t('args.required', { flag: '--title' }))
-  if (hasControl(title)) throw new UsageError(t('card.titleControl'))
   const priority = stringFlag(flags, 'priority') ?? 'medium'
-  if (!PRIORITIES.includes(priority)) throw new UsageError(t('args.priority', { values: PRIORITIES }))
+  const tags = listFrom(flags.tags)
+  // 인자 값은 lock 을 잡기 전에 카드 값 규칙으로 본다. 같은 규칙을 writeCard 도 보지만, 여기서 거절하면 사용법 오류(종료 코드 2)로 끝난다.
+  const invalid = [...fieldProblems('title', title), ...fieldProblems('priority', priority), ...fieldProblems('tags', tags)]
+  if (invalid.length > 0) throw new UsageError(t('args.badValues', { problems: invalid }))
   const dependsOn = idsFrom(flags, 'depends')
   const collection = idsFrom(flags, 'collection')
   const bodyFile = stringFlag(flags, 'body-file')
@@ -57,7 +58,7 @@ export const run = async ({ flags }) => {
       type,
       title,
       priority,
-      tags: listFrom(flags.tags),
+      tags,
       depends_on: dependsOn,
       collection: collection.length > 0 ? collection : undefined,
       created_at: at,

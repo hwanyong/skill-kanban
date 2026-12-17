@@ -1,59 +1,48 @@
 // `kanban/` 의 카드를 모두 읽는다. 열(상태)은 디렉터리 이름이, 순서는 파일 이름이 갖는다.
 // 읽으면서 규칙 위반을 모아 problems 로 돌려준다. 고치는 일은 하지 않는다.
+// 값 규칙(lib/card-fields.mjs)에 걸린 값은 card.data 에서 빼고 위반으로 적는다. 그래서 위반이 있는 보드를 읽는 명령(board · flow · inbox)도
+// card.data 에서는 규칙을 통과한 값만 본다(docs/card-values.md 불변식 2). 카드 자체는 빼지 않는다. frontmatter 를 파싱하지 못한 카드만 뺀다.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { hasControl } from './control.mjs'
+import { checkFields } from './card-fields.mjs'
 import { FrontmatterError, parse } from './frontmatter.mjs'
 import { ARCHIVE_MONTH, parseName, titleSlug } from './filename.mjs'
 import { parseHistory } from './history.mjs'
 import { commentProblems, parseComments } from './comments.mjs'
 import { t } from './i18n.mjs'
 import { choiceRecordProblems, tagProblems } from './profiles.mjs'
-import { isSessionId } from './outbox.mjs'
 import { sessionRecordProblems } from './services.mjs'
 import { BOARD_DIR } from './root.mjs'
 
-export const PRIORITIES = ['critical', 'high', 'medium', 'low']
-
-// tags 는 문자열 목록이다. 형식 검사와 태그 규칙 검사(tagProblems)가 같은 판정을 쓴다.
-const isTagList = (tags) => Array.isArray(tags) && tags.every((tag) => typeof tag == 'string')
-
 const listDir = (path) => (existsSync(path) ? readdirSync(path, { withFileTypes: true }) : [])
 
-// status_history 의 형식 · 차례와 마지막 항목. 마지막 항목이 지금 열과 다르면 moveCard 를 거치지 않고 파일을 옮긴 것이다.
+// status_history 의 status · 차례와 마지막 항목. 마지막 항목이 지금 열과 다르면 moveCard 를 거치지 않고 파일을 옮긴 것이다.
+// 항목의 형식은 값 규칙이 본다. 형식이 틀린 항목이 있으면 status_history 가 card.data 에 없으므로 여기서는 항목이 없다.
 // 아카이브한 카드(column 이 null)는 archive.columns 의 열에서 옮겨졌으므로 마지막 항목이 그 열 중 하나다.
 const historyProblems = (project, data, column) => {
-  const { entries, problems } = parseHistory(data)
+  const { entries } = parseHistory(data)
   const statuses = project.config.columns.map((item) => item.status)
   const last = entries.at(-1)
   return [
-    ...problems.map(({ index, value }) => t('card.historyEntry', { index, value: JSON.stringify(value) })),
     ...entries.filter((entry) => !statuses.includes(entry.status)).map((entry) => t('card.historyStatus', { status: entry.status })),
     ...entries.filter((entry, index) => index > 0 && Date.parse(entry.at) < Date.parse(entries[index - 1].at)).map((entry) => t('card.historyOrder', { at: entry.at })),
     ...(last == null || (column ? last.status == column.status : project.config.archive.columns.includes(last.status)) ? [] : [t('card.historyLast', { last: last.status, status: column?.status ?? project.config.archive.dir })]),
   ]
 }
 
-const checkData = (project, data, card, column, problems) => {
-  const at = card.relPath
-  const add = (message) => problems.push(`${at}: ${message}`)
-  if (data.id != card.id) add(t('card.idMismatch', { value: data.id, id: card.id }))
-  if (typeof data.title != 'string' || data.title.trim() == '') add(t('card.noTitle'))
-  if (typeof data.title == 'string' && hasControl(data.title)) add(t('card.titleControl'))
-  if (typeof data.title == 'string' && titleSlug(data.title) != card.slug) add(t('card.slugMismatch', { expected: titleSlug(data.title) }))
+// 관계 규칙: 필드 사이의 규칙과 config.json · 프로필 표 · 파일 이름과 맞춰 보는 규칙. card.data(값 규칙을 통과한 값)만 본다.
+const checkData = (project, card, column, problems) => {
+  const { data } = card
+  const add = (message) => problems.push(`${card.relPath}: ${message}`)
+  if (data.title != null && titleSlug(data.title) != card.slug) add(t('card.slugMismatch', { expected: titleSlug(data.title) }))
   if (column && !column.types.includes(data.type)) add(t('card.typeNotAllowed', { type: data.type, status: column.status, types: column.types }))
-  if (data.priority != null && !PRIORITIES.includes(data.priority)) add(t('card.priority', { priorities: PRIORITIES, value: data.priority }))
-  if (data.tags != null && !isTagList(data.tags)) add(t('card.tags'))
-  if (data.depends_on != null && (!Array.isArray(data.depends_on) || data.depends_on.some((id) => !Number.isInteger(id)))) add(t('card.dependsOn'))
-  if (data.collection != null && (!Array.isArray(data.collection) || data.collection.some((id) => !Number.isInteger(id)))) add(t('card.collection'))
   historyProblems(project, data, column).forEach(add)
-  // session 은 run · recover 가 실행기의 출력에서 적는 session id 다(lib/assign.mjs). 그 값으로 파일 경로를 만드는 곳이 있어 UUID 만 받는다(lib/sessions.mjs 의 executorCardSessions).
-  if (data.session != null && !isSessionId(data.session)) add(t('card.session', { value: JSON.stringify(data.session) }))
   sessionRecordProblems(data).forEach(add)
   commentProblems(card.body, project.config.comments.kinds).forEach(add)
-  // session_model · session_effort(route 카드의 고른 후보)는 route 태그가 있는지로 판정하므로 태그 검사와 같은 조건에서 본다.
-  if (data.tags == null || isTagList(data.tags)) [...tagProblems(data, parseComments(card.body).main, project), ...choiceRecordProblems(data)].forEach(add)
+  tagProblems(data, parseComments(card.body).main, project).forEach(add)
+  // session_model · session_effort(route 카드의 고른 후보)는 route 태그가 있는지로 판정한다(lib/profiles.mjs 의 choiceRecordProblems).
+  choiceRecordProblems(data).forEach(add)
 }
 
 const readCard = (project, path, relPath, name, column, problems) => {
@@ -63,9 +52,11 @@ const readCard = (project, path, relPath, name, column, problems) => {
     return null
   }
   try {
-    const { data, body } = parse(readFileSync(path, 'utf8'))
+    const { data: raw, body } = parse(readFileSync(path, 'utf8'))
+    const { data, problems: fieldProblems } = checkFields(raw, parsedName.id)
+    fieldProblems.forEach((message) => problems.push(`${relPath}: ${message}`))
     const card = { ...parsedName, path, relPath, status: column?.status ?? null, data, body }
-    checkData(project, data, card, column, problems)
+    checkData(project, card, column, problems)
     return card
   } catch (error) {
     if (!(error instanceof FrontmatterError)) throw error

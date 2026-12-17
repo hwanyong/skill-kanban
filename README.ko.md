@@ -154,6 +154,8 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 
 형식이 정해져 있으므로 카드 파일은 `uk check` 하나로 검사한다. 보드를 바꾸는 명령도 먼저 같은 검사를 하고, 규칙 위반이 있으면 아무것도 바꾸지 않는다.
 
+frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은 위반이 있는 보드를 읽는 명령(`uk board` · `uk flow` · `uk inbox`)이 그 필드만 빼고 읽는다. 카드는 보드에 그대로 보인다. uk 가 카드를 쓸 때도 이 규칙에 걸리는 값은 쓰지 않는다(`lib/card-fields.mjs`).
+
 | 대상 | 규칙 |
 |---|---|
 | 파일 이름 | `<순서 번호>-k<id>-<제목>.md`. 순서 번호는 `order.width` 자리(기본 4)이고 한 열 안에 한 번만 나온다 |
@@ -161,7 +163,7 @@ frontmatter · 파일 이름 · 디렉터리는 명령으로만 바꾼다. 명�
 | 디렉터리 | `kanban/` 아래 디렉터리 · 파일은 모두 `config.json` 의 `columns` 에 있는 열이거나 `archive.dir`(기본 `archived/`)이다 |
 | 열과 `type` | 카드의 `type` 이 그 열의 `types` 에 있다 |
 | 카드 id | 카드 id 하나가 보드의 한 곳에만 있다 |
-| frontmatter 값 | `title` 에 제어 문자가 없고, `priority` 는 정해진 값, `tags` 는 문자열 목록, `depends_on` · `collection` 은 카드 id 목록이다 |
+| frontmatter 값 | `id` 는 정수다. `title` 은 비지 않았고 제어 문자가 없다. `priority` 는 정해진 값이다. `tags` · `commits` 는 제어 문자가 없는 문자열 목록이다. `depends_on` · `collection` 은 카드 id 목록이다. `session` 은 session id(UUID)다. `type` · `session_executor` · `session_service` · `session_model` · `session_effort` 는 제어 문자가 없는 문자열이다. `created_at` · `updated_at` · `completed_at` · `session_started_at` 은 시각 문자열이다 |
 | 코멘트 | `### c<n> [kind]` 의 kind 가 `config.json` 의 `comments.kinds` 에 있다 |
 | `status_history` | 항목이 `<ISO 8601 UTC> <status>` 형식이고 시각 차례이며, 마지막 항목이 지금 열(아카이브한 카드는 `archive.columns` 의 열)이다. 마지막 항목이 다르면 명령을 거치지 않고 파일을 옮긴 것이다 |
 
