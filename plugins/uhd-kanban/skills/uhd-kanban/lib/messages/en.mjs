@@ -253,8 +253,12 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'inbox.boardProblems': ({ count: n }) => `The board has ${count(n, 'rule violation')}. Run uhd-kanban check to see them`,
   'inbox.turnNoSession': ({ value }) => `--turn is called by an executor card session. It needs the environment variables UK_SESSION_ID (the session id the executor sets, a UUID) and UK_EXECUTOR: ${JSON.stringify(value)}`,
   'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn takes the card session name k<id> and is not used with --pull',
-  'inbox.pullUsage': 'uhd-kanban inbox [<name>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull and --turn are not used with --all, --json, --refs or --board',
+  'inbox.pullUsage': 'uhd-kanban inbox [<name>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull and --turn are not used with --all, --json, --refs, --board or --board-key',
   'inbox.noBoard': ({ root }) => `There is no board (.uhd-kanban/config.json) at ${root} given to --board`,
+  'inbox.boardBoth': '--board and --board-key are not used together',
+  'inbox.boardKeyUsage': ({ key }) => `--board-key takes 12 hexadecimal digits (the value uk inbox --pull writes in a read command): ${JSON.stringify(key)}`,
+  'inbox.boardKeyUnknown': ({ key, path }) => `The recipient board list (${path}) has no board for --board-key ${key}. That board was removed, or it was removed from the list`,
+  'inbox.boardRoot': ({ root }) => `Board: ${root}`,
   'inbox.pullName': ({ name }) => `The receiving name of --pull is letters, digits and _.:- up to 64 characters, and not user. Without a name, the name of this session must not be main: ${JSON.stringify(name)}`,
   'inbox.pullUnnamed': 'The name of this session was not found in claude agents --json, so there is no receiving name. No comment can be addressed to a session without a name, so this ends with exit code 5. To give a name, run inbox <name> --pull',
   'inbox.refsUsage': ({ refs }) => `--refs takes k<id>:c<n> values joined by commas: ${refs.map((ref) => JSON.stringify(ref)).join(', ')}`,
@@ -407,7 +411,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
   comment <k id> --kind <kind> --to <name>[,<name>] [--from <name>] (--text <text> | --text-file <path>)
-  inbox [<name>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <board root>] [--json]   --refs prints only those comments, answered or not. --board reads that board instead of the one for the current directory
+  inbox [<name>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <board root> | --board-key <key>] [--json]   --refs prints only those comments, answered or not. --board reads that board instead of the one for the current directory. --board-key is the value --pull writes in the read command for another board; it finds that board in the recipient board list
   inbox [<name>] --pull [--kind a,b]   prints the numbers of the comments not yet delivered to the receiving name and the command to read them, and records them in .uhd-kanban/delivered.json. It does not print comment text. The board monitor mod calls it. It reads this session's board and the other boards that have written a comment to that name. Without a name, the name of this session; exit code 5 when this session has no name
   inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Like --pull, prints the numbers of comments not yet delivered to that card session and the command to read them. Exit code 4 when the card has left the run.status column and there is nothing to print
   main [--set [<name>] [--peer-bridge]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). With --peer-bridge the main is a peer-bridge peer and the name is its handle. Without a name, this session

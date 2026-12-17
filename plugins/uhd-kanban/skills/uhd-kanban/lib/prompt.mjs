@@ -23,21 +23,23 @@ export const shellQuote = (value) => (/^[\w@%+=:,./-]+$/.test(value) ? value : `
 
 const cliFor = (skillRoot) => `node ${shellQuote(join(skillRoot, 'bin', 'uhd-kanban.mjs'))}`
 
-// 받는 세션이 코멘트를 읽는 uk inbox 명령. board 는 부른 세션의 디렉터리에서 찾는 보드가 아닌 보드의 루트다(lib/recipients.mjs). refs 는 commentKey 목록이다.
-export const inboxReadCommand = (skillRoot, name, { board = null, refs = [] } = {}) =>
-  [cliFor(skillRoot), 'inbox', shellQuote(name), ...(board == null ? [] : ['--board', shellQuote(board)]), ...(refs.length == 0 ? [] : ['--refs', refs.join(',')])].join(' ')
+// 받는 세션이 코멘트를 읽는 uk inbox 명령. refs 는 commentKey 목록이다.
+// key 는 부른 세션의 디렉터리에서 찾는 보드가 아닌 보드의 boardKey 다(lib/recipients.mjs). 세션에 넣는 알림은 루트 대신 이 값을 적는다.
+// board 는 보드 루트다. peer-bridge 피어인 메인에 보내는 알림(lib/bridge.mjs)만 쓴다. 그 루트는 그 메인을 등록한 보드의 것이다.
+export const inboxReadCommand = (skillRoot, name, { board = null, key = null, refs = [] } = {}) =>
+  [cliFor(skillRoot), 'inbox', shellQuote(name), ...(board == null ? [] : ['--board', shellQuote(board)]), ...(key == null ? [] : ['--board-key', key]), ...(refs.length == 0 ? [] : ['--refs', refs.join(',')])].join(' ')
 
 // 세션에 넣는 코멘트 알림(docs/comment-delivery.md 4절 불변식 2). uk 가 검사한 값(카드 id · 코멘트 번호 · kind · 보낸 이름)과 읽을 명령만 적고 코멘트 글은 넣지 않는다.
 // 글은 받는 세션이 --refs 를 준 uk inbox 의 stdout 으로 읽는다. --refs 는 「답함」과 상관없이 그 코멘트를 내므로, 답함 판정(lib/commands/inbox.mjs)이 틀려도 전달한 코멘트를 읽는다.
 // delivered 는 lib/delivery.mjs 의 pending 이 낸 { items, earlier } 다. 쓰는 곳은 uk inbox --pull · --turn 의 stdout 과 uk run · uk recover 의 프롬프트이고, 보드의 locale 로 쓴다.
-// board 는 받는 세션의 디렉터리에서 찾는 보드가 아닐 때 그 보드의 루트다. 읽을 명령에 --board 로 적는다.
-export const deliveryText = (project, skillRoot, name, { items, earlier }, board = null) => {
+// key 는 받는 세션의 디렉터리에서 찾는 보드가 아닐 때 그 보드의 boardKey 다. 읽을 명령에 --board-key 로 적는다.
+export const deliveryText = (project, skillRoot, name, { items, earlier }, key = null) => {
   const text = translator(project.locale)
-  const lines = earlier.length == 0 ? [] : [text('delivery.earlier', { name, count: earlier.length, command: inboxReadCommand(skillRoot, name, { board }) })]
+  const lines = earlier.length == 0 ? [] : [text('delivery.earlier', { name, count: earlier.length, command: inboxReadCommand(skillRoot, name, { key }) })]
   if (items.length == 0) return lines.join('\n')
   const refs = items.map(({ card, comment }) => commentKey(card, comment))
   const refLines = items.map(({ card, comment }) => `- k${card.id} c${comment.n} [${kindText(comment.kind, project.locale)}] from=${comment.from}`)
-  return [...lines, text('delivery.items', { name, count: items.length, command: inboxReadCommand(skillRoot, name, { board, refs }) }), ...refLines].join('\n')
+  return [...lines, text('delivery.items', { name, count: items.length, command: inboxReadCommand(skillRoot, name, { key, refs }) }), ...refLines].join('\n')
 }
 
 // 프롬프트 끝에 붙이는 코멘트 알림. 전달할 코멘트가 없으면 빈 글이다.

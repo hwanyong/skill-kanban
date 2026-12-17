@@ -9,12 +9,14 @@
 //   턴이 끝날 때와 monitor.interval_seconds 마다 이름 없이 부르고 stdout 을 $.prompt.submit 으로 넣는다(hooks/register.tsx 의 pullComments).
 //   코멘트 글은 내지 않는다. 받는 세션은 그 명령(--refs)으로 읽는다. 이름을 주지 않았는데 이 세션의 이름이 claude agents --json 에 없으면 PULL_UNNAMED 로 끝난다.
 //   읽는 보드는 부른 세션의 디렉터리에서 찾는 보드와, 받는 이름별 보드 목록(lib/recipients.mjs)에 그 이름으로 적힌 보드다. 둘 다 없으면 종료 코드 3 이다.
-//   다른 보드의 읽을 명령에는 --board <그 보드의 루트> 를 붙인다. 한 보드나 그 목록 파일에서 오류가 나도 다른 보드는 읽고, 끝에 오류를 stderr 에 내고 종료 코드 1 로 끝난다.
-// --board: 부른 디렉터리 대신 그 루트의 보드를 읽는다. --pull 이 다른 보드의 코멘트에 적는 읽을 명령이 쓴다.
+//   다른 보드의 읽을 명령에는 --board-key <그 보드의 boardKey> 를 붙인다. 한 보드나 그 목록 파일에서 오류가 나도 다른 보드는 읽고, 끝에 오류를 stderr 에 내고 종료 코드 1 로 끝난다.
+// --board: 부른 디렉터리 대신 그 루트의 보드를 읽는다. peer-bridge 피어인 메인에 보내는 알림(lib/bridge.mjs)이 쓴다.
+// --board-key: 받는 이름별 보드 목록에서 boardKey 가 그 값인 보드를 읽는다(lib/recipients.mjs 의 boardOfKey). --pull 이 다른 보드의 코멘트에 적는 읽을 명령이 쓴다.
+//   보드 루트를 세션에 넣는 알림에 적지 않으려는 것이다(docs/comment-delivery.md 5.6). --board · --board-key 로 고른 보드는 첫 줄에 그 루트를 낸다.
 // --turn: 실행기(peer-bridge · claude-peer)의 between-turns 명령으로 부른다(docs/executor-contract.md 6절). --pull 과 같고, 다른 것은 종료 코드 4 하나다.
 //   낼 것이 없으면 stdout 이 비어 실행기가 기다린다. 카드가 run.status 열을 떠났고 낼 것도 없으면 TURN_FINISHED 로 끝나 실행기가 세션을 끝낸다.
 //   환경 변수 UK_SESSION_ID 의 세션이 0.38.0 까지 쓴 .uhd-kanban/turns/ 의 기록이 있으면 그 카드 세션의 전달 기록으로 옮긴다.
-// uhd-kanban inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트>] [--json]   이름을 주지 않으면 이 세션의 이름. --all 은 답한 코멘트와 아카이브한 카드까지 낸다. --kind 는 그 kind 의 코멘트만 낸다.
+// uhd-kanban inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   이름을 주지 않으면 이 세션의 이름. --all 은 답한 코멘트와 아카이브한 카드까지 낸다. --kind 는 그 kind 의 코멘트만 낸다.
 // uhd-kanban inbox [<이름>] --pull [--kind a,b]   이름은 글자 · 숫자 · `_.:-` 64자 이하다(lib/delivery.mjs 의 isDeliveryName).
 // uhd-kanban inbox k<id> --turn [--kind a,b]
 
@@ -30,7 +32,7 @@ import { USER } from '../comments.mjs'
 import { MAIN, addressNames, roleName } from '../main.mjs'
 import { assertKind, loadProject, noRootError } from '../project.mjs'
 import { deliveryText } from '../prompt.mjs'
-import { recipientBoards } from '../recipients.mjs'
+import { boardKey, boardOfKey, isBoardKey, recipientBoards, recipientsFile } from '../recipients.mjs'
 import { findCallerRootOrNull, hasBoard } from '../root.mjs'
 import { currentSessionName, isCardSessionName } from '../sessions.mjs'
 
@@ -46,7 +48,7 @@ const PULL_UNNAMED = 5
 const isReply = (later, comment, names) => names.includes(later.from) || (later.from != comment.from && later.to.includes(comment.from))
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
-export const ARGS = { flags: { all: SWITCH, kind: VALUE, json: SWITCH, turn: SWITCH, pull: SWITCH, refs: VALUE, board: VALUE }, positional: 1 }
+export const ARGS = { flags: { all: SWITCH, kind: VALUE, json: SWITCH, turn: SWITCH, pull: SWITCH, refs: VALUE, board: VALUE, 'board-key': VALUE }, positional: 1 }
 
 // --refs 의 값 하나. lib/delivery.mjs 의 commentKey 와 같은 꼴이다.
 const REF = /^k\d+:c\d+$/
@@ -68,11 +70,11 @@ const printItems = (items) => items.forEach(({ card, comment, answered }) => {
 const jsonItem = ({ card, comment, answered }) => ({ card: card.id, path: card.relPath, comment: comment.n, kind: comment.kind, from: comment.from, to: comment.to, at: comment.at, answered, text: comment.text })
 
 // --pull · --turn 의 공통 절차: lock 안에서 전달할 코멘트를 고르고, 그 알림을 내고, 전달 기록에 더한다.
-// legacy 는 0.38.0 까지의 turns 기록을 옮길 session id 다(--turn 만 준다). other 는 부른 세션의 디렉터리에서 찾는 보드가 아니면 true 다(읽을 명령에 --board 를 붙인다).
+// legacy 는 0.38.0 까지의 turns 기록을 옮길 session id 다(--turn 만 준다). other 는 부른 세션의 디렉터리에서 찾는 보드가 아니면 true 다(읽을 명령에 --board-key 를 붙인다).
 // 반환: { board, printed }. printed 는 stdout 에 낸 것이 있는가.
 const pullComments = (project, skillRoot, name, kinds, legacy, other = false) => withBoard(project, (board) => {
   const found = pending(project, board, name, { kinds, legacy })
-  const text = deliveryText(project, skillRoot, name, found, other ? project.root : null)
+  const text = deliveryText(project, skillRoot, name, found, other ? boardKey(project.root) : null)
   if (text != '') console.log(text)
   deliver(project, name, [...found.earlier, ...found.items], { legacy })
   return { board, printed: text != '' }
@@ -129,11 +131,20 @@ const runPull = async (skillRoot, name, given, kindFlag) => {
   return errors.length == 0 ? 0 : 1
 }
 
-// --board 의 보드. 그 루트에 보드가 없으면 종료 코드 3 이다. 부른 디렉터리의 보드로 대신 읽지 않는다.
-const boardProject = (value) => {
-  const root = resolve(value)
+// --board · --board-key 로 고른 보드. 그 보드가 없으면 종료 코드 3 이다. 부른 디렉터리의 보드로 대신 읽지 않는다.
+// 반환: 고르지 않았으면 null.
+const chosenRoot = (flags) => {
+  const board = stringFlag(flags, 'board')
+  const key = stringFlag(flags, 'board-key')
+  if (board != null && key != null) throw new UsageError(t('inbox.boardBoth'))
+  if (key != null && !isBoardKey(key)) throw new UsageError(t('inbox.boardKeyUsage', { key }))
+  const keyed = key == null ? null : boardOfKey(key)
+  if (key != null && keyed == null) throw new NoProjectError(t('inbox.boardKeyUnknown', { key, path: recipientsFile() }))
+  if (keyed != null) return keyed
+  if (board == null) return null
+  const root = resolve(board)
   if (!hasBoard(root)) throw new NoProjectError(t('inbox.noBoard', { root }))
-  return loadProject(root)
+  return root
 }
 
 const refsOf = (value) => {
@@ -148,7 +159,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   const turn = flags.turn == true
   const pull = flags.pull == true
   const refs = refsOf(flags.refs)
-  if ((turn || pull) && (all || flags.json == true || flags.refs != null || flags.board != null)) throw new UsageError(t('inbox.pullUsage'))
+  if ((turn || pull) && (all || flags.json == true || flags.refs != null || flags.board != null || flags['board-key'] != null)) throw new UsageError(t('inbox.pullUsage'))
   if (turn && (pull || !isCardSessionName(positional[0]))) throw new UsageError(t('inbox.turnUsage'))
   const name = positional[0] ?? currentSessionName(CALLER_EXECUTOR.sessions())
   if (name == null && pull) {
@@ -157,8 +168,8 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   }
   if (name == null) throw new UsageError(t('inbox.noName'))
   if (pull) return runPull(skillRoot, name, positional[0] != null, flags.kind)
-  const board = stringFlag(flags, 'board')
-  const project = board == null ? loadProject() : boardProject(board)
+  const root = chosenRoot(flags)
+  const project = root == null ? loadProject() : loadProject(root)
   const kinds = listFrom(flags.kind).map((kind) => assertKind(project, kind))
   if (turn) return runTurn(project, skillRoot, name, kinds)
   const viewed = await viewBoard(project)
@@ -170,6 +181,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     console.log(JSON.stringify({ schemaVersion: INBOX_SCHEMA, name, items: items.map(jsonItem) }))
     return 0
   }
+  if (root != null) console.log(t('inbox.boardRoot', { root }))
   printItems(items)
   console.log(t(listed ? 'inbox.summaryAll' : 'inbox.summary', { name, count: items.length }))
   return 0

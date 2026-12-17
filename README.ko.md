@@ -219,7 +219,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 
 세션에는 코멘트의 번호와 읽을 명령(`uk inbox <받는 이름> --refs k<id>:c<n>,…`)만 들어가고, 세션은 그 명령으로 코멘트 글을 읽는다. 보드 모니터 mod 가 넣는 글은 사용자 자리의 user 메시지로 들어가므로(2026-12-17 Claude Code 2.1.351 에서 `The uhd-kanban plugin sent a message:` 로 시작했다) 다른 세션이 쓴 글을 넣지 않는다. 받는 이름마다 전달한 코멘트 번호를 `.uhd-kanban/delivered.json` 에 적어 같은 코멘트를 두 번 넣지 않는다. `user` 는 세션이 아니라 가져가지 않고, 메인 세션이 사용자에게 넘긴다. 받지 못할 받는 이름(`claude agents --json` 에도 보드의 카드 세션 이름에도 없는 이름, 메인 세션이 등록되지 않은 보드의 `main`)에는 `uk comment` 가 `# <이름>: <이유>` 줄을 낸다.
 
-`k<id>` · `main` · `user` 가 아닌 받는 이름은 `uk comment` 가 그 보드의 루트와 함께 `<Claude 설정 디렉터리>/uhd-kanban/recipients.json` 에 적는다. 그래서 그 이름의 세션이 보드 밖 디렉터리(예: 홈 디렉터리)에서 돌아도 `uk inbox --pull` 이 그 보드를 읽고, 읽을 명령에 `--board <보드 루트>` 를 붙인다.
+`k<id>` · `main` · `user` 가 아닌 받는 이름은 `uk comment` 가 그 보드의 루트와 함께 `<Claude 설정 디렉터리>/uhd-kanban/recipients.json` 에 적는다. 그래서 그 이름의 세션이 보드 밖 디렉터리(예: 홈 디렉터리)에서 돌아도 `uk inbox --pull` 이 그 보드를 읽는다. 읽을 명령에는 보드 루트 대신 그 루트의 SHA-256 앞 12자리를 `--board-key <key>` 로 붙인다. 디렉터리 이름에는 공백을 포함한 아무 글자나 들 수 있어, 경로를 적으면 검사하지 않은 글이 사용자 자리에 들어가기 때문이다(0.40.0 이 그랬다). 읽을 명령은 첫 줄에 그 보드의 루트를 출력한다.
 
 카드 세션이 보고하는 곳은 역할 이름 `main` 이다. `main` 이 가리키는 세션 이름은 `.uhd-kanban/main.json` 한 곳에 있고, 메인 세션은 받는 이름 `main` 으로 코멘트를 가져간다. 메인 세션의 대화가 길어지면 새 세션을 다른 이름으로 열고 그 세션에서 `uk main --set` 을 실행한다. 이미 돌고 있는 카드 세션의 보고도 그 뒤로는 새 세션 앞으로 나온다.
 
@@ -277,7 +277,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk archive` | `archive.columns`(기본 `done`)의 열에 들어간 뒤 `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/` 로 옮긴다. `cancelled` 도 `archive.columns` 에 넣을 수 있다. 그래도 그래프의 끝난 카드로 세지 않고, 그 카드를 기다리는 카드는 아카이브 전처럼 막힌다 |
 | `uk comment` | 코멘트를 덧붙인다. 받는 세션에 보내지 않고, 받지 못할 받는 이름에는 `#` 줄을 출력한다 |
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
-| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--pull` · `--turn` 은 그 받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 출력하고 그 보드의 `.uhd-kanban/delivered.json` 에 기록한다. `--pull` 은 보드 모니터 mod 가, `--turn` 은 실행기가 턴 사이에 실행한다. `--board` 는 다른 보드를 읽는다 |
+| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--pull` · `--turn` 은 그 받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 출력하고 그 보드의 `.uhd-kanban/delivered.json` 에 기록한다. `--pull` 은 보드 모니터 mod 가, `--turn` 은 실행기가 턴 사이에 실행한다. `--board <보드 루트>` · `--board-key <key>` 는 다른 보드를 읽는다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다. `--peer-bridge` 는 peer-bridge 피어를 메인으로 등록한다 |
 | `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다. route 카드(`service:@<route>`)는 후보를 고른 뒤 그 후보로 띄운다 |
 | `uk merge` | 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합친다. 실행기 카드는 브랜치 `worktree-k<id>-…` 로 worktree 를 찾고, 여럿이면 `--worktree` 로 고른다 |

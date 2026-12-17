@@ -252,8 +252,12 @@ export default {
   'inbox.answered': '답함',
   'inbox.turnNoSession': ({ value }) => `--turn 은 실행기 카드 세션이 부른다. 환경 변수 UK_SESSION_ID(실행기가 넣는 session id, UUID)와 UK_EXECUTOR 가 있어야 한다: ${JSON.stringify(value)}`,
   'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn 은 카드 세션 이름 k<id> 를 받고 --pull 과 함께 쓰지 않는다',
-  'inbox.pullUsage': 'uhd-kanban inbox [<이름>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull · --turn 은 --all · --json · --refs · --board 와 함께 쓰지 않는다',
+  'inbox.pullUsage': 'uhd-kanban inbox [<이름>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull · --turn 은 --all · --json · --refs · --board · --board-key 와 함께 쓰지 않는다',
   'inbox.noBoard': ({ root }) => `--board 의 ${root} 에 보드(.uhd-kanban/config.json)가 없다`,
+  'inbox.boardBoth': '--board 와 --board-key 는 함께 쓰지 않는다',
+  'inbox.boardKeyUsage': ({ key }) => `--board-key 는 16진수 12자리다(uk inbox --pull 이 읽을 명령에 적는 값): ${JSON.stringify(key)}`,
+  'inbox.boardKeyUnknown': ({ key, path }) => `받는 이름별 보드 목록(${path})에 --board-key ${key} 의 보드가 없다. 그 보드가 없어졌거나 목록에서 지워졌다`,
+  'inbox.boardRoot': ({ root }) => `보드: ${root}`,
   'inbox.pullName': ({ name }) => `--pull 의 받는 이름은 글자 · 숫자 · _.:- 64자 이하이고 user 가 아니다. 이름을 주지 않으면 이 세션의 이름이 main 이 아니어야 한다: ${JSON.stringify(name)}`,
   'inbox.pullUnnamed': '이 세션의 이름을 claude agents --json 에서 찾지 못해 받는 이름이 없다. 이름이 없는 세션 앞으로는 코멘트를 쓸 수 없으므로 종료 코드 5 로 끝낸다. 이름을 주려면 inbox <이름> --pull',
   'inbox.refsUsage': ({ refs }) => `--refs 는 k<id>:c<n> 을 쉼표로 이은 값이다: ${refs.map((ref) => JSON.stringify(ref)).join(', ')}`,
@@ -405,7 +409,7 @@ export default {
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
   comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
-  inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트>] [--json]   --refs 는 그 코멘트만, 답함과 상관없이 낸다. --board 는 부른 디렉터리 대신 그 보드를 읽는다
+  inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   --refs 는 그 코멘트만, 답함과 상관없이 낸다. --board 는 부른 디렉터리 대신 그 보드를 읽는다. --board-key 는 --pull 이 다른 보드의 읽을 명령에 적는 값이고, 받는 이름별 보드 목록에서 그 보드를 찾는다
   inbox [<이름>] --pull [--kind a,b]   받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 내고 .uhd-kanban/delivered.json 에 기록한다. 코멘트 글은 내지 않는다. 보드 모니터 mod 가 부른다. 이 세션의 보드와, 다른 보드 중 그 이름 앞으로 코멘트를 쓴 보드를 읽는다. 이름을 주지 않으면 이 세션의 이름이고, 이 세션에 이름이 없으면 종료 코드 5
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. --pull 과 같이 그 카드 세션에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
