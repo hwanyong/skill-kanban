@@ -1,6 +1,6 @@
 # 코멘트 전달 설계
 
-상태: 결정함(2026-12-17). 구현 전이다. 이 문서의 코드 위치는 main `edf0f92` 의 것이다. 카드 값 검증은 `docs/card-values.md` 가 정한다.
+상태: 결정함(2026-12-17). 1단계를 0.39.0 에 구현했다(`lib/delivery.mjs`). 2 · 3절의 코드 위치는 main `edf0f92` 의 것이다. 카드 값 검증은 `docs/card-values.md` 가 정한다.
 
 ## 1. 이 문서가 정하는 것
 
@@ -53,12 +53,16 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 - 파일은 `.uhd-kanban/delivered/<받는 이름>.json` 이다. 내용은 `{ "delivered": ["k<id>:c<n>", …] }` 이다.
 - 받는 이름은 카드 세션 이름 `k<id>` 와 역할 이름 `main` 이다. 등록된 메인 세션의 실제 이름은 `lib/main.mjs` 의 `roleName` 으로 `main` 으로 바꿔 쓴다.
 - 키가 session id 가 아니라 받는 이름인 이유가 두 가지다.
-  - `uk recover` 로 이어 간 세션은 새 session id 로 뜨지만 같은 대화를 이어받는다(`lib/commands/recover.mjs` 머리 주석의 2026-10-29 실측). 지금 turns 기록은 session id 가 키라서, 이어 간 세션이 답하지 않은 코멘트를 처음부터 다시 받는다(`lib/turns.mjs` 머리 주석).
+  - `uk recover` 로 이어 간 세션은 새 session id 로 뜨지만 같은 대화를 이어받는다(`lib/commands/recover.mjs` 머리 주석의 2026-10-29 실측). 0.38.0 까지의 turns 기록은 session id 가 키라서, 이어 간 세션이 답하지 않은 코멘트를 처음부터 다시 받았다(0.39.0 에서 지운 `lib/turns.mjs` 의 머리 주석).
   - 메인 세션을 바꿔 등록해도 `main` 앞 기록이 이어진다.
 - 쓰기는 보드 lock 안에서만 한다. `uk run` 은 lock 을 쥔 채 세션을 띄우고 그 session id 를 카드에 적는다. 그래서 첫 프롬프트에 넣은 ref 를 같은 lock 안에서 기록할 수 있다.
+- `uk inbox --pull` 은 이 두 가지 이름만 받는다. 이름이 기록 파일 이름이 되는데, 코멘트 받는 이름의 규칙(`lib/comments.mjs` 의 `isName`)은 `/` 와 `..` 를 막지 않는다.
 - 함수는 두 개다.
-  - `pending(project, board, name)`: name 앞 코멘트 중 `[assign]` 이 아니고 기록에 없는 것.
+  - `pending(project, board, name)`: name 앞 코멘트 중 `[assign]` 이 아니고, name 이 쓴 것이 아니고, 기록에 없는 것.
   - `deliver(project, name, keys)`: 기록에 더한다.
+- 기록이 없는 이름이 처음 가져가면 지금 있는 코멘트를 하나씩 적지 않고 전달한 것으로 기록하고, 그 수와 `uk inbox <이름>` 만 낸다(8절 5). 2026-12-17 보드 사본에서 센 main 앞 코멘트는 doghoodie 809개, poieve 889개였다.
+  - 예외: 0.38.0 까지 띄운 실행기 카드 세션에 `.uhd-kanban/turns/<session id>.json` 이 있으면 그 키를 옮겨 시작하고 그 파일을 지운다. `--turn` 은 `UK_SESSION_ID` 의, `uk recover` 는 카드에 적힌 앞 세션의 session id 로 찾는다.
+- 기록에는 활성 카드의 키만 둔다. `uk archive` 가 카드를 옮기면 그 카드 세션의 기록을 지우고 다른 기록에서 그 카드의 키를 뺀다. 아카이브한 카드의 코멘트는 전달하지 않는다.
 - 전달은 「답함」을 보지 않는다. 기록만 본다. 그래서 5.4 의 답함 판정이 틀려도 전달에는 영향이 없다.
 
 ### 5.2 전달 시점
@@ -71,6 +75,8 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 | peer-bridge 피어인 메인 | 해당 없음(세션을 uk 가 띄우지 않는다) | `uk comment` 가 `pbridge send` 로 ref 와 `uk inbox` 명령을 보낸다(8절 1) |
 | user | 메인 세션이 넘긴다 | 메인 세션이 넘긴다 |
 
+- `uk run` 은 새 대화를 띄우므로 프롬프트에 그 카드 세션 앞 코멘트를 모두 적고, 띄운 뒤 기록을 그 목록으로 바꾼다. 앞 대화가 받은 코멘트를 새 대화는 보지 않았기 때문이다. `uk recover` 는 같은 대화를 이어 가므로 `pending` 을 적고 기록에 더한다(8절 6).
+- 읽을 명령은 `uk inbox <이름> --refs k<id>:c<n>,…` 다. `--refs` 는 답함과 상관없이 그 코멘트를 낸다. 1단계를 구현하며 실행한 시험 보드에서, 카드 세션이 뒤에 `[progress]` 를 남기자 앞의 main 코멘트가 5.4 의 판정으로 답함이 되어 `uk inbox k1` 에서 빠졌다. 전달이 답함을 보지 않으므로 읽는 명령도 답함을 보지 않는다.
 - `--pull` 과 `--turn` 은 같은 함수(`pending` → stdout → `deliver`)를 쓴다. 다른 것은 종료 코드 4(카드가 `run.status` 열을 떠났다) 하나다. `--turn` 만 그것을 쓴다.
 - `$.prompt.submit` 은 기본으로 세션이 idle 이 될 때까지 기다린다(2.1.350 타입 파일 `PromptSubmitArgs` 의 `wait`. 없거나 `true` 면 idle 을 기다린다). 턴이 도는 중이면 그 턴이 끝난 뒤 따로 턴을 연다(`register.tsx:437` 의 2026-12-11 실측).
 - mod 의 주기는 지금 `tick`(`register.tsx:587`)을 돌리는 타이머를 쓴다. 보드가 있으면 모든 세션이 `session.start` 에서 이 타이머를 시작한다(`register.tsx:618` 의 `start`). 지금 그 주기에서 하는 전달은 `deliverExecutorOutbox` 하나이고, 메인 세션이 아니면 그 명령이 `[]` 를 낸다.
@@ -95,7 +101,7 @@ pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 
 
 ## 6. 바꾸는 차례
 
-1. 전달 기록, `pending` · `deliver`, `uk inbox --pull` 을 만든다. `--turn` 을 같은 함수로 바꾼다. `uk run` · `uk recover` 의 프롬프트에 ref 목록을 넣는다.
+1. (0.39.0) 전달 기록, `pending` · `deliver`, `uk inbox --pull` 을 만든다. `--turn` 을 같은 함수로 바꾼다. `uk run` · `uk recover` 의 프롬프트에 ref 목록을 넣는다.
 2. mod 가 Claude Code 세션(카드 · 메인)에서 `--pull` 을 실행하게 한다. 확인한 뒤 push 방식 1 · 2 · 3 을 지운다.
 3. `uk comment --re` 와 머리 줄의 `re=c<n>` 을 더하고, `uk inbox` 의 답함 판정을 그것으로 바꾼다(8절 2).
 4. 기존 보드의 이전: 남은 `.uhd-kanban/outbox/` · `.uhd-kanban/turns/` 파일을 `uk migrate` 가 전달 기록으로 옮기거나 지운다.
@@ -117,3 +123,8 @@ pull 방식이라, 코멘트를 쓴 뒤 받는 세션이 그것을 알기까지 
 2. **답함은 코멘트 머리 줄의 `re=c<n>` 으로만 센다.** `uk comment --re c<n>` 이 그 값을 적는다. 뒤 코멘트로 추정하는 지금 규칙(`lib/commands/inbox.mjs:31`)은 지운다. AI 가 `--re` 를 빠뜨리면 그 코멘트는 답하지 않은 것으로 목록에 남는다. 코멘트 형식이 바뀌므로 `uk check` · `uk flow` · 세션 흐름 view 가 함께 바뀐다. 머리 줄 규칙은 `docs/card-values.md` 5.2 의 값 규칙에 더한다.
 3. **5.5 의 지연을 받아들인다.** 받는 세션이 턴을 끝내면 `turn.complete` 에서 바로 가져가고, idle 이면 최대 `monitor.interval_seconds`(템플릿 기본값 60초, `templates/config.json`)가 걸린다.
 4. **`--turn` 의 stdout 은 ref 목록과 `uk inbox` 명령이다.** 코멘트 전문을 내지 않는다. 실행기 카드 세션은 그 턴에 `uk inbox` 를 한 번 더 실행해 코멘트를 읽는다.
+
+1단계를 구현하기 전에 정한 것 두 가지. 2026-12-17 사용자 결정(「둘 다 권장안대로 진행해」).
+
+5. **기록이 없는 이름의 첫 가져가기는 기준선만 적는다.** 지금 있는 코멘트를 모두 전달한 것으로 기록하고 그 수와 `uk inbox <이름>` 만 낸다. 실행기 세션에 `.uhd-kanban/turns/` 기록이 있으면 그것을 옮긴다(5.1).
+6. **`uk run` 은 기록을 새로 쓰고 `uk recover` 는 더한다.** 기록이 「그 대화가 본 코멘트」와 같게 하려는 것이다(5.2).

@@ -7,6 +7,7 @@
 
 import { join, relative } from 'node:path'
 import { moveFile } from '../cards.mjs'
+import { forgetCards } from '../delivery.mjs'
 import { editBoard } from '../edit.mjs'
 import { archiveMonth, archivedName, localDate } from '../filename.mjs'
 import { lastEntry } from '../history.mjs'
@@ -32,6 +33,8 @@ export const run = async ({ flags }) => {
       if (!dryRun) moveFile(project, card.path, target)
       console.log(`${dryRun ? '(dry-run) ' : ''}k${card.id} → ${relative(project.root, target)}`)
     }
+    // 아카이브한 카드의 코멘트는 전달하지 않으므로 그 카드의 전달 기록을 지운다(lib/delivery.mjs).
+    if (!dryRun) forgetCards(project, due.map((card) => card.id))
     console.log(t(dryRun ? 'archive.summaryDry' : 'archive.summary', { count: due.length, days: afterDays, columns }))
     if (missing.length == 0) return 0
     console.error(t('archive.missing', { paths: missing.map((card) => card.relPath) }))

@@ -10,8 +10,12 @@ import { withLock } from './lock.mjs'
 import { ProjectError } from './errors.mjs'
 import { loadProject } from './project.mjs'
 
+// lock 안에서 보드를 읽고 work(board)를 같은 lock 안에서 실행한다. 보드 파일은 바꾸지 않고 .uhd-kanban/ 의 기록만 쓰는 일(lib/delivery.mjs 의 전달 기록)이 쓴다.
+// 보드에 위반이 있어도 실행한다. 규칙에 걸린 값은 readBoard 가 이미 뺐다.
+export const withBoard = (project, work) => withLock(project.settingsPath, async () => work(readBoard(project)))
+
 // editBoard 는 viewBoard 를 부르지 않는다. work 까지 같은 lock 안에서 실행해야 한다.
-export const viewBoard = (project) => withLock(project.settingsPath, async () => readBoard(project))
+export const viewBoard = (project) => withBoard(project, (board) => board)
 
 // 규칙 위반이 없는 보드. 위반이 있으면 ProjectError 로 끝난다. withLock 안에서 부른다.
 const checkedBoard = (project) => {

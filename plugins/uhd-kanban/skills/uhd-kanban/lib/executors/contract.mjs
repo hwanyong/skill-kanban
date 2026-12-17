@@ -119,7 +119,7 @@ const launchedOf = (stdout) => {
 export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopCommand, serviceArgs, resumeProblem = () => null }) => {
   const list = `${bin} cards --json --all`
   const launchLine = `${bin} ${launchCommand.join(' ')}`
-  // spec: { name, resume, model, effort, settings, turn, service, provider, profile }. settings 는 launchSettings 의 값, turn 은 lib/turns.mjs 의 turnCommand 값이다.
+  // spec: { name, resume, model, effort, settings, turn, service, provider, profile }. settings 는 launchSettings 의 값, turn 은 lib/delivery.mjs 의 turnCommand 값이다.
   // service · provider · profile 은 run 만 넣는다. recover 는 언제나 resume 이 있어 serviceArgs 가 그 셋을 읽지 않는다.
   // files: { prompt, env } 는 띄울 때 쓴 파일 경로(env 는 run.env 가 비면 null).
   const launchArgs = (spec, cwd, files) => [

@@ -5,6 +5,8 @@
 // [assign] 코멘트에 model · effort 와 함께 그 settings 파일 경로를 적는다.
 // route 카드(service:@<route>)는 lock 밖에서 그 route 의 후보마다 pbridge doctor 를 실행해 첫 후보를 고르고(lib/routes.mjs), lock 안에서 카드의 route 와 후보 목록이
 // 고를 때와 같은지 다시 본 뒤 그 후보로 띄운다. 고른 후보는 카드 frontmatter 의 session_model · session_effort 에, 고른 후보와 넘어간 후보는 [assign] 코멘트에 적는다.
+// 프롬프트 끝에 그 카드 세션 앞으로 온 코멘트의 번호와 읽을 명령을 적고(lib/prompt.mjs 의 deliveryText), 띄운 뒤 그 카드 세션의 전달 기록을 그 코멘트로 바꾼다(lib/delivery.mjs).
+// 새 대화는 앞 세션이 받은 코멘트를 보지 않았으므로 기록을 이어 쓰지 않는다. 띄우기 전에 남긴 코멘트도 이렇게 전달한다.
 // uhd-kanban run <k id> [--dry-run] [--force]   --force 는 의존성 검사를 건너뛴다.
 
 import { relative } from 'node:path'
@@ -12,6 +14,7 @@ import { SWITCH, UsageError, cardId } from '../args.mjs'
 import { assignCard, launchCard } from '../assign.mjs'
 import { checkMove, findCard } from '../cards.mjs'
 import { USER } from '../comments.mjs'
+import { addressed, deliver, turnCommand } from '../delivery.mjs'
 import { editBoard } from '../edit.mjs'
 import { forceNote, startedNote, t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
@@ -23,7 +26,6 @@ import { UNLIMITED, maxParallel } from '../project.mjs'
 import { startPrompt } from '../prompt.mjs'
 import { headCommit } from '../git.mjs'
 import { RUNNING_VERDICTS, cardSession, hasRoom, runningCards, sessionName } from '../sessions.mjs'
-import { turnCommand } from '../turns.mjs'
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { 'dry-run': SWITCH, force: SWITCH }, positional: 1 }
@@ -51,7 +53,8 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const callers = lists(CALLER_EXECUTOR)
     const from = reportName(project, callers) ?? USER
     const name = sessionName(id)
-    const prompt = startPrompt(project, card, { skillRoot, reportTo: from, service: spec.service, commit: headCommit(project.root) })
+    const items = addressed(project, board, name)
+    const prompt = startPrompt(project, card, { skillRoot, reportTo: from, service: spec.service, commit: headCommit(project.root), items })
     const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id), service: spec.service, provider: spec.provider, profile: spec.profile }
     if (dryRun) {
       console.log(`(dry-run) ${executor.command(launch, project.root)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)
@@ -59,6 +62,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     }
     const { shortId, session } = await launchCard(project, callers, executor, launch, prompt, project.root)
     if (!session) throw new ProjectError(t('run.notFound', { shortId, list: executor.cli.list, stop: executor.cli.stop }))
+    deliver(project, name, items, { replace: true })
     const text = translator(project.locale)('run.assigned', { launch: executor.cli.launch, session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}${chosen == null ? '' : ` route=@${chosen.route}: ${routeLines.join('; ')}`}` })
     const moved = assignCard(project, board, card, status, { executor, service: spec.service, choice: chosen?.candidate ?? null, from, text, session, force })
     const path = moved?.path ?? card.path

@@ -202,20 +202,20 @@ export default {
   // prompt.mjs. Card sessions read this text. The first sentence "This task is uhd-kanban card k<id>." is the sentence the delegate skill description uses to tell card sessions apart, so keep it as is.
   'prompt.emptyBody': ({ id }) => `The body of k${id} is empty, so there is nothing to use as a prompt`,
   'prompt.finish': ({ cli, id, status }) => `\n- After leaving \`[result]\`, finally move the card to the ${status} column with \`${cli} move k${id} ${status}\`. If the review finds something to fix, the main session hands the card back to this session.`,
-  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish, worktree }) => `${main}
+  'prompt.start': ({ main, id, glob, root, cli, reportTo, session, delivery, finish, worktree, comments }) => `${main}
 
 ---
 This task is uhd-kanban card k${id}. The card file is ${glob} and the project root is ${root}.
 - Each time you finish a step, leave \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<what you did · what comes next>"\`. If the session is interrupted, work resumes from this comment.
 - If you have a question, leave \`--kind question\`; when you finish, leave \`--kind result\`. A question with a choice states in its body what must be decided, 2 to 4 options (each with its outcome and cost), the recommended option and why, and the work that stops until the answer arrives. The recipient chooses by reading only this comment. \`progress\`, \`question\` and \`result\` go to the main session whatever \`--to\` says (passing them on to \`user\` is the main session's job).${delivery}${finish}
-- Read comments addressed to this session with \`${cli} inbox ${session}\`.${worktree}`,
+- Read comments addressed to this session with \`${cli} inbox ${session}\`.${worktree}${comments}`,
   'prompt.worktree': ({ commit, cli, id }) => `\n- When this card was started, HEAD of the project root was ${commit}. After you enter a worktree and before you change any file, run \`git merge-base --is-ancestor ${commit} HEAD\` in that directory as a Bash call of its own. Do not append another command such as \`; echo $?\`: worktree isolation refuses that form. If it ends with no output, the worktree has this commit. If the tool result starts with \`Exit code\`, it lacks the commit: change nothing, report it with \`--kind question\`, and wait for the answer.\n- Commit your changes on the worktree's branch. Do not merge them into main or any other branch. The main session merges them with \`${cli} merge k${id}\` after review.`,
   'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- When this card was started, HEAD of the project root was ${commit}. Before you change any file, create a worktree from the project root ${root} with \`git worktree add ${dir}-<short-name> -b ${branch}<short-name> ${commit}\`, and make and commit every change inside it. Name \`<short-name>\` with lowercase letters, digits and \`-\`, and use the same value in both places. Do not change files in the project root checkout.\n- Write the path and branch of the worktree you created in your first \`[progress]\` comment and in your \`[result]\` comment. If you create more worktrees, list all of them.\n- Do not push, and do not merge into any other branch. The main session merges after review with \`${cli} merge k${id} --worktree <that worktree path>\`.`,
   // delivery in prompt.start. A Claude Code card session sends the SendMessage lines a command prints; an executor card session (service: tag) gets no SendMessage line (comment.mjs).
   'prompt.deliverySendMessage': " The board monitor mod sends the SendMessage lines the command prints as soon as the command ends, and lists the lines it sent after the command's result. Do not send a line it reports as sent again. Send with the SendMessage tool only a line it reports as not sent, or every line when no such report follows.",
-  'prompt.deliveryTurn': ' In this session the comment command prints no SendMessage line. The comment command notifies the main session (through its board monitor mod or pbridge send), so do not send it a separate message with pbridge send or any other command; the main session reads the comments on the board. Comments the main session leaves for this card arrive as the next input when a turn ends.',
-  'prompt.resume': ({ cli, session, glob, worktree, finish }) => `This session was interrupted and reopened by uhd-kanban recover.
-Read the last [progress] comment and the comments after it from \`${cli} inbox ${session} --all\` and the ## Comments section of the card file ${glob}, and continue from there. If the card already has a [result], the comments after it are what to fix. When you finish, leave [result] again as the first prompt says.${worktree}${finish}`,
+  'prompt.deliveryTurn': ' In this session the comment command prints no SendMessage line. The comment command notifies the main session (through its board monitor mod or pbridge send), so do not send it a separate message with pbridge send or any other command; the main session reads the comments on the board. When a turn ends, the numbers of new comments addressed to this session and the command to read them arrive as the next input. Read the comments with that command.',
+  'prompt.resume': ({ cli, session, glob, worktree, finish, comments }) => `This session was interrupted and reopened by uhd-kanban recover.
+Read the last [progress] comment and the comments after it from \`${cli} inbox ${session} --all\` and the ## Comments section of the card file ${glob}, and continue from there. If the card already has a [result], the comments after it are what to fix. When you finish, leave [result] again as the first prompt says.${worktree}${finish}${comments}`,
   // worktree in prompt.resume. Added only for an executor card session (resumePrompt in prompt.mjs).
   'prompt.resumeWorktree': "\n- Make changes only inside the worktree recorded in this card's first `[progress]` comment. Do not change files in the project root checkout.",
   // Display names of comment kinds. Card files record the id; these names appear only next to it in output (kindText in i18n.mjs).
@@ -252,9 +252,14 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'comment.noteNoMain': 'no main session is registered. Run uhd-kanban main --set in the main session',
   'inbox.noName': 'The name of this session was not found in claude agents --json. Give it as inbox <name>',
   'inbox.boardProblems': ({ count: n }) => `The board has ${count(n, 'rule violation')}. Run uhd-kanban check to see them`,
-  'inbox.turn': ({ name, count: n }) => `${count(n, 'new comment')} for ${name} on the board (uk inbox ${name} --turn)`,
   'inbox.turnNoSession': ({ value }) => `--turn is called by an executor card session. It needs the environment variables UK_SESSION_ID (the session id the executor sets, a UUID) and UK_EXECUTOR: ${JSON.stringify(value)}`,
-  'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn takes the card session name k<id> and is not used with --all or --json',
+  'inbox.turnUsage': 'uhd-kanban inbox k<id> --turn [--kind a,b]. --turn takes the card session name k<id> and is not used with --pull',
+  'inbox.pullUsage': 'uhd-kanban inbox [<name>] --pull [--kind a,b] · uhd-kanban inbox k<id> --turn [--kind a,b]. --pull and --turn are not used with --all, --json or --refs',
+  'inbox.pullName': ({ name }) => `--pull is used only for a card session name k<id> and main (including the name of the registered main session): ${JSON.stringify(name)}`,
+  'inbox.refsUsage': ({ refs }) => `--refs takes k<id>:c<n> values joined by commas: ${refs.map((ref) => JSON.stringify(ref)).join(', ')}`,
+  // deliveryText in lib/prompt.mjs. This text goes into the receiving session, so it holds only values uk checked and the command to read them.
+  'delivery.items': ({ name, count: n, command }) => `Delivering ${count(n, 'comment')} addressed to ${name}. Read the comment text with \`${command}\`.`,
+  'delivery.earlier': ({ name, count: n, command }) => `There was no delivery record for ${name}, so the ${count(n, 'comment')} addressed to ${name} now on the board were recorded as delivered without listing their numbers. Read the unanswered ones with \`${command}\`.`,
   'inbox.answered': 'answered',
   'inbox.summary': ({ name, count: n }) => `${count(n, 'unanswered comment')} addressed to ${name}`,
   'inbox.summaryAll': ({ name, count: n }) => `${count(n, 'comment')} addressed to ${name}`,
@@ -404,8 +409,9 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
   comment <k id> --kind <kind> --to <name>[,<name>] [--from <name>] (--text <text> | --text-file <path>)
-  inbox [<name>] [--all] [--kind a,b] [--json]
-  inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Prints comments not yet given to the UK_SESSION_ID session. Exit code 4 when the card has left the run.status column and there is nothing to print
+  inbox [<name>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--json]   --refs prints only those comments, answered or not
+  inbox [<name>] --pull [--kind a,b]   prints the numbers of comments not yet delivered to the card session k<id> or main and the command to read them, and records them in .uhd-kanban/delivered/. It does not print comment text
+  inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Like --pull, prints the numbers of comments not yet delivered to that card session and the command to read them. Exit code 4 when the card has left the run.status column and there is nothing to print
   main [--set [<name>] [--peer-bridge]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). With --peer-bridge the main is a peer-bridge peer and the name is its handle. Without a name, this session
   merge <k id> [--worktree <path>] [--dry-run]   Fast-forward the current branch to the worktree branch of a reviewed card session and record the commits on the card. --worktree names the worktree to merge (branch worktree-k<id>-…)
   run <k id> [--dry-run] [--force]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited)

@@ -193,7 +193,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 
 1. 카드의 `model:<프로필>` 태그를 `profiles.v2.json` 의 `models` 로 `--model` 값으로 바꾸고, `effort:<값>` 태그를 `--effort` 로 넘긴다.
 2. `uk move` 와 같은 의존성 검사를 거쳐 카드를 `run.status` 열(`in-progress`)로 옮긴다.
-3. 프로젝트 루트에서 `claude --bg --dangerously-skip-permissions -n k457 --model … <프롬프트>` 를 실행한다. 프롬프트는 카드 본문 뒤에 `progress` · `question` · `result` 코멘트를 남기는 명령과 결과 뒤에 카드를 옮기는 명령을 붙인 것이다.
+3. 프로젝트 루트에서 `claude --bg --dangerously-skip-permissions -n k457 --model … <프롬프트>` 를 실행한다. 프롬프트는 카드 본문 뒤에 `progress` · `question` · `result` 코멘트를 남기는 명령과 결과 뒤에 카드를 옮기는 명령을 붙인 것이다. 띄우기 전에 그 카드 세션 앞으로 남긴 코멘트가 있으면 그 번호와 읽을 명령(`uk inbox k457 --refs …`)도 붙인다.
 4. 카드에 `session` · `session_started_at` 을 적고 `assign` 코멘트를 남긴다.
 
 카드 세션은 확인 창에 답할 사람이 없으므로 권한 확인 없이 돈다. 카드 세션은 모두 같은 작업 트리에서 돌기 때문에, 같은 파일 · 같은 생성물 · 같은 장치를 다루는 카드는 `depends_on` 으로 차례를 정한다.
@@ -223,7 +223,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `service:claude-peer` | claude-peer(Anthropic Messages API 를 직접 부르는 에이전트) | claude-peer | `claude-peer card` |
 
 - **태그.** `model:` · `effort:` 태그는 `.uhd-kanban/profiles.v2.json` 의 `services.<서비스>` 표로 검사하고 그 값을 `--model` · `--effort` 로 넘긴다. codex 의 uk 프로필(`models` 의 키)은 `{ "model": "<값>", "provider": "<id>", "profile": "<codex 프로필 이름>" }` 처럼 codex 의 model provider 와 codex 프로필(`codex exec -p`, `$CODEX_HOME` 의 프로필 파일)을 함께 적을 수 있다. `profile` 을 적은 보드는 peer-bridge 0.11.0 이상이 필요하다(`pbridge card launch --profile`). 그 프로필 파일이 있는지는 uk 가 보지 않고 pbridge 가 띄우기 전에 종료 코드 2 로 알린다. 새 보드의 `services` 표에서 `models` 는 모든 서비스가 비어 있고 `effort` 는 claude-peer · agy 만 값이 있다. 모델 이름은 계정마다 달라서 보드마다 적는다. `model:` 태그가 없으면 서비스의 기본 모델로 띄운다.
-- **코멘트 전달.** 실행기는 턴이 끝날 때마다 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴의 입력으로 넘긴다. 넘길 것이 없으면 기다리고, 카드가 `run.status` 열을 떠났으면 세션을 끝낸다.
+- **코멘트 전달.** 실행기는 턴이 끝날 때마다 `uk inbox k<id> --turn` 을 실행해 그 카드 세션 앞으로 온 새 코멘트의 번호와 읽을 명령을 다음 턴의 입력으로 넘긴다. 코멘트 글은 세션이 그 명령으로 읽는다. 넘길 것이 없으면 기다리고, 카드가 `run.status` 열을 떠났으면 세션을 끝낸다.
 - **보고.** 카드 세션의 `uk comment` 는 Claude Code 카드처럼 코멘트를 카드에 덧붙이고 같은 메시지를 `.uhd-kanban/outbox/<session id>.jsonl` 에 적는다. 그 세션은 Claude Code 세션이 아니라 보드 모니터 mod 가 없으므로, 메인 세션(`.uhd-kanban/main.json` 에 등록된 세션)의 mod 가 `monitor.interval_seconds` 마다 `uk outbox --executors` 로 꺼낸다. 메인 세션 앞 코멘트는 `$.prompt.submit` 으로 메인 세션에 알리고(`Prompt from the uhd-kanban plugin` 으로 나온다), 다른 세션 앞 메시지는 받는 이름이 이 보드의 Claude Code 카드 세션(`k<id>`)이고 코멘트 번호가 있을 때만 `$.session.send` 로 알리고, 나머지와 보내지 못한 것은 그 prompt 에 「보내지 못함」으로 적는다. 알리는 글에는 실행기 카드 세션 이름 · 코멘트 번호 · 그 코멘트를 읽는 `uk inbox <받는 이름>` 명령만 넣고 실행기 세션이 쓴 글은 넣지 않는다. 그 prompt 도 사용자 자리의 메시지로 들어가므로 코멘트 번호(`k<id> c<n> [<kind>]`)만 적고, 메인 세션은 코멘트 글을 `uk inbox` 로 읽는다. 받는 이름 `main` 은 꺼낼 때 정하므로, 꺼내기 전에 메인 세션을 바꾸거나 처음 등록해도 꺼내는 메인 세션이 받는다. 메인 세션이 등록되지 않았거나 `claude agents --json` 목록에 없으면 `uk check` 가 남은 outbox 를 알린다. 메인이 Claude Code 세션이 아니라 peer-bridge 피어(예: `claude-peer serve` 의 `custom:shooter-main`)이면 그 프로젝트에서 `uk main --set custom:shooter-main --peer-bridge` 로 등록한다. 그 뒤로 메인 앞 코멘트는 outbox 를 거치지 않고 `uk comment` 가 `pbridge send` 로 바로 알린다(코멘트 번호와 `inbox main` 명령만 보낸다). 반대로 메인 세션이 그 카드 앞으로 남긴 코멘트는 SendMessage 로 가지 않고 다음 `--turn` 으로 넘어간다.
 - **env.** `run.env` 는 권한 0600 인 JSON 파일로 써서 `--env-json` 으로 넘기고 띄운 뒤 지운다. `run.settings` 와 프로필의 `settings`(Claude Code settings 파일)는 쓰지 않는다.
 - **이어 가기.** `uk recover` 는 실행기의 `cards --json --all` 항목으로 판정하고 `--resume` 으로 이어 간다. 서비스가 세션을 만들기 전에 끝난 pbridge 세션(예: 서비스 CLI 의 인증 실패)은 이어 가지 못하므로 `uk run k<id>` 로 새로 띄우라고 출력한다.
@@ -267,7 +267,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk comment` | 코멘트를 덧붙이고 `SendMessage` 줄을 출력한다. 카드 세션이 부르면 outbox 에도 적는다 |
 | `uk outbox` | 카드 세션의 outbox 를 JSON 배열로 꺼내고 지운다. 보드 모니터 mod 가 부른다. `--executors` 는 메인 세션이 실행기 카드 세션의 outbox 를 꺼낸다 |
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
-| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--turn` 은 실행기가 턴 사이에 실행해 새 코멘트를 받는다 |
+| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--pull` · `--turn` 은 카드 세션 `k<id>` 나 `main` 에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 출력하고 `.uhd-kanban/delivered/` 에 기록한다. `--turn` 은 실행기가 턴 사이에 실행한다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다. `--peer-bridge` 는 peer-bridge 피어를 메인으로 등록한다 |
 | `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다. route 카드(`service:@<route>`)는 후보를 고른 뒤 그 후보로 띄운다 |
 | `uk merge` | 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합친다. 실행기 카드는 브랜치 `worktree-k<id>-…` 로 worktree 를 찾고, 여럿이면 `--worktree` 로 고른다 |
