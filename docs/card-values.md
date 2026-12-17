@@ -53,7 +53,7 @@
 2. **`readBoard` 가 낸 `card.data` 에는 값 규칙을 통과한 값만 있다.** 통과하지 못한 값은 `card.data` 에서 빠지고 `board.problems` 에 남는다. 코멘트도 같다.
 3. **읽는 쪽은 `card.data` · `card.comments` 를 다시 검사하지 않는다.** 카드 파일이 아닌 출처는 그 출처를 읽는 함수 한 곳에서 검사한다. 그런 출처로는 실행기의 `cards --json` 출력(`lib/executors/contract.mjs`) · message-log · `claude agents --json` · `main.json` · `config.json` 이 있다.
 4. **uk 는 값 규칙에 걸리는 값을 쓰지 않는다.** 쓴 카드가 다음 `readBoard` 에서 위반이 되면 그 보드의 쓰는 명령이 모두 거절된다(0.31.0 뒤의 `service:gemini` 카드가 그랬다). `writeCard` 가 쓰기 전에 필드 표로 검사한다.
-5. **위반 카드를 고치는 쓰기는 원본 frontmatter 위에 바꾼 키만 더한다.** 지금 `updateCard`(`lib/cards.mjs:250`)는 `card.data` 를 그대로 다시 쓴다. 불변식 2 대로 `card.data` 에서 값을 빼면, 위반 카드에 쓸 때 그 값이 파일에서 지워진다. 그래서 5.5 의 고치기 경로를 넣을 때 원본을 `card.raw` 로 따로 둔다. 위반이 없는 보드에서는 `card.data` 와 원본이 같으므로, 고치기 경로가 없는 동안에는 이 일이 일어나지 않는다(쓰는 명령은 모두 `editBoard` 를 거친다).
+5. **카드를 다시 쓰는 쓰기는 파일의 frontmatter(`card.raw`) 위에 바꾼 키만 더한다.** `card.data` 는 값 규칙에 걸린 값을 뺀 것이라, 그 위에 더하면 고치지 않은 위반 값이 쓰기 전 검사를 통과한 채 파일에서 지워진다. `updateCard` · `moveCard`(`lib/cards.mjs`)와 `uk set` 의 쓰기 전 검사가 `card.raw` 를 쓴다. 값을 읽는 자리(`moveCard` 의 `status_history`)는 불변식 3 대로 `card.data` 를 쓴다.
 
 ## 5. 설계
 
@@ -119,12 +119,14 @@
 
 ### 5.5 위반이 있는 보드에서 고치기
 
-findings worktree 의 `editCard` · `assertRepair`(`lib/edit.mjs`)는 아래 조건에서만 `uk set` 을 허락한다.
+`lib/edit.mjs` 의 `editCard` · `assertRepair` 는 아래 조건에서만 위반이 있는 보드의 `uk set` 을 허락한다(0.36.0).
 
-- 위반이 전부 그 카드의 것이다.
+- 위반이 전부 그 카드의 것이다(`lib/board.mjs` 의 `cardProblems` 와 보드의 위반이 같다).
 - 쓴 뒤 위반 수가 줄고, 새 위반이 없다.
+- 쓴 뒤의 frontmatter 에 값 규칙에 걸린 값이 없다. `uk set` 이 바꾸는 필드는 `title` · `priority` · `tags` · `depends_on` · `collection` 이므로, 다른 필드(시각 네 필드 · `session` · `session_*` · `commits`)의 값 위반은 카드 파일에서 직접 고친다.
+- 값 규칙에 걸린 목록에 `--add-*` · `--remove-*` 를 주면 고칠 기준이 없으므로 거절한다(`set.invalidList`).
 
-이 규칙은 그대로 쓴다. 고칠 때는 불변식 5 대로 `card.raw` 위에 바꾼 키를 더하므로, 고치지 않은 필드가 지워지지 않는다.
+`uk set` 은 준 플래그의 필드만 바꾸고, 불변식 5 대로 `card.raw` 위에 더하므로 고치지 않은 필드는 파일 그대로 남는다.
 
 ## 6. 바꾸는 차례
 
@@ -135,7 +137,7 @@ findings worktree 의 `editCard` · `assertRepair`(`lib/edit.mjs`)는 아래 조
    - `writeCard` 는 쓰기 전에 필드 표로 검사한다(불변식 4).
    - 파일을 옮긴 뒤 내용을 쓰는 `moveCard` 와 `uk set` 은 옮기기 전에 같은 검사를 한 번 더 한다. 옮긴 뒤에 `writeCard` 가 거절하면 이름과 내용이 어긋난 파일이 남기 때문이다.
    - `uk new` · `uk set` 이 lock 을 잡기 전에 하는 인자 검사(종료 코드 2)는 필드 표의 `fieldProblems` 를 부르게 바꾼다. 5.3 의 제목 검사 두 곳이 이것이다.
-2. 5.5 의 고치기 경로와 `card.raw`(불변식 5).
+2. (0.36.0) 5.5 의 고치기 경로와 `card.raw`(불변식 5).
 3. 코멘트를 `readBoard` 에서 한 번 파싱해 읽는 쪽 호출을 `card.comments` 로 바꾸고, 5.2 의 머리 줄 값 규칙(`re` 포함)을 더한다.
 4. 5.3 의 나머지 검사를 지운다.
 5. 0.31.0 의 `service:gemini` 태그는 0단계에서 남은 것이 없음을 확인했으므로 옮기는 단계를 내지 않는다. 저장소에 릴리스 절차 문서가 없으므로 5.4 의 규칙은 이 문서가 갖는다.
@@ -151,7 +153,7 @@ findings worktree 의 `editCard` · `assertRepair`(`lib/edit.mjs`)는 아래 조
   - 필드 표에서 session 규칙을 빼면 `../../outside` 가 `uk flow --json` 의 대화 기록 경로로 다시 나오는지 본다.
   - title 규칙을 빼면 ESC 가 `uk board --json` 에 다시 나오는지 본다.
 - 불변식 4: 규칙에 걸리는 값을 `writeCard` · `moveCard` 에 넘기면 파일을 건드리기 전에 거절하는지 본다.
-- 불변식 5(2단계): 위반 필드가 있는 카드에 `uk set --priority` 를 실행한 뒤, 그 필드가 파일에 그대로 있는지 본다.
+- 불변식 5: 값 규칙에 걸린 `created_at` 이 있는 카드에 `uk set --priority` 를 실행하면 파일을 건드리지 않고 거절하는지 본다. 2026-12-17 에 `card.raw` 를 `card.data` 로 바꿔 같은 명령을 실행했을 때, `created_at` 이 지워진 채 쓰였고 `uk check` 가 종료 코드 0 을 냈다.
 - 위반 없는 보드에서는 main 과 출력이 같은지 본다. 이 비교는 회귀가 없다는 것만 보이고, 설계가 맞다는 증거는 아니다.
 
 ## 8. 정한 것

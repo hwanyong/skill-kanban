@@ -111,7 +111,7 @@ export const assertTags = (project, data, body) => {
 }
 
 // 활성 카드와 아카이브 카드에서 id 로 찾는다. assertRefs 가 검증한 depends_on id 를 unresolved 가 같은 규칙으로 다시 찾는다.
-const cardById = (board, id) => [...board.cards, ...board.archived].find((item) => item.id == id)
+export const cardById = (board, id) => [...board.cards, ...board.archived].find((item) => item.id == id)
 
 export const findCard = (board, id) => {
   const card = cardById(board, id)
@@ -256,7 +256,9 @@ export const entryFields = (project, from, data, status, at) => {
 }
 
 // 열을 옮기지 않고 frontmatter 와 본문을 쓰며 updated_at 을 찍는다.
-export const updateCard = (card, changes, body) => writeCard(card.path, { ...card.data, ...changes, updated_at: now() }, body)
+// 파일의 frontmatter(card.raw) 위에 바꾼 키를 더한다. card.data 는 값 규칙에 걸린 값을 뺀 것이라, 그 위에 쓰면 고치지 않은 값이 파일에서 지워진다(docs/card-values.md 불변식 5).
+// 값 규칙에 걸린 값이 card.raw 에 남아 있으면 writeCard 가 거절한다.
+export const updateCard = (card, changes, body) => writeCard(card.path, { ...card.raw, ...changes, updated_at: now() }, body)
 
 // card 를 status 열로 옮긴다. move · run · recover 가 함께 쓴다. changes 는 함께 바꿀 frontmatter 값이다.
 // dependencies.gate 의 열로 옮길 때 depends_on 카드가 모두 끝나야 한다. force 는 이 검사를 건너뛴다.
@@ -266,7 +268,7 @@ export const updateCard = (card, changes, body) => writeCard(card.path, { ...car
 export const moveCard = (project, board, card, status, { position = { bottom: true }, force = false, changes = {} } = {}) => {
   const blocking = checkMove(project, board, card, status, { position, force })
   const at = now()
-  const data = { ...card.data, ...changes, updated_at: at, ...entryFields(project, card.status, card.data, status, at) }
+  const data = { ...card.raw, ...changes, updated_at: at, ...entryFields(project, card.status, card.data, status, at) }
   assertFields(data)
   // 실패할 수 있는 이동을 먼저 하고 내용은 옮긴 뒤 쓴다. place 가 실패하면 파일은 옛 열에 옛 내용 그대로 남는다(status_history 의 historyLast 위반을 남기지 않는다).
   const placed = place(project, board, { ...card, data }, status, position)

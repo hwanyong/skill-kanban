@@ -72,6 +72,7 @@ export default {
   'filename.date': ({ date }) => `A date must be YYYY-MM-DD: ${date}`,
   'lock.timeout': ({ dir, seconds, owner }) => `Could not take ${dir} within ${seconds} seconds. Held by: ${owner}`,
   'edit.boardInvalid': ({ problems }) => `The board has ${count(problems.length, 'rule violation')}, so nothing was changed. Run uhd-kanban check:${list(problems)}`,
+  'edit.notRepaired': ({ id, before, after }) => `Writing k${id} would not reduce its rule violations or would add one, so nothing was changed. Before: ${count(before.length, 'rule violation')}${before.length == 0 ? '' : list(before)}\nAfter: ${count(after.length, 'rule violation')}${after.length == 0 ? '' : list(after)}`,
   // comments.mjs
   'comments.bodyLine': ({ line }) => `body line ${line}`,
   'comments.sectionTwice': ({ at, section }) => `${at}: the ${section} section appears twice`,
@@ -330,6 +331,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'set.usage': 'Usage: set <k id> [--title] [--priority] [--add-tag] [--remove-tag] [--add-depends] [--remove-depends] [--add-collection] [--remove-collection]',
   'set.emptyTitle': '--title is empty',
   'set.nothing': 'Nothing to change',
+  'set.invalidList': ({ id, key }) => `The ${key} value of k${id} breaks a value rule, so there is no list to edit. Fix ${key} in the card file, then run uhd-kanban check`,
   'archive.summary': ({ count: n, days, columns }) => `Archived ${count(n, 'card')} · after ${days} days · columns ${columns.join(', ')}`,
   'archive.summaryDry': ({ count: n, days, columns }) => `Would archive ${count(n, 'card')} · after ${days} days · columns ${columns.join(', ')}`,
   'archive.missing': ({ paths }) => `${count(paths.length, 'card')} not archived because completed_at is missing or not a date:${list(paths)}`,

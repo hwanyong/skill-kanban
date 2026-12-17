@@ -155,7 +155,7 @@ Frontmatter, file names and directories are changed only through commands. The c
 
 ### What `uk check` verifies
 
-The format is fixed, so `uk check` alone verifies every card file. Commands that change the board run the same check first and change nothing while a rule is broken.
+The format is fixed, so `uk check` alone verifies every card file. Commands that change the board run the same check first and change nothing while a rule is broken. `uk set` is the one exception: when every violation belongs to that card, it writes only if the card then has fewer violations and no new one, such as removing with `--remove-tag` a `service:` tag whose support was removed. Fix a value violation in a field that `uk set` does not change (the time fields, `session`, `session_*`, `commits`) in the card file.
 
 When a value breaks a frontmatter value rule (the "Frontmatter values" row below), the commands that read a board with violations (`uk board`, `uk flow`, `uk inbox`) leave out that field only. The card still shows on the board. uk does not write a value that breaks these rules either (`lib/card-fields.mjs`).
 

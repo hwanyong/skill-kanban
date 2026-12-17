@@ -70,6 +70,7 @@ export default {
   'filename.date': ({ date }) => `날짜는 YYYY-MM-DD 다: ${date}`,
   'lock.timeout': ({ dir, seconds, owner }) => `${dir} 를 ${seconds}초 동안 잡지 못했다. 잡은 쪽: ${owner}`,
   'edit.boardInvalid': ({ problems }) => `보드에 규칙 위반 ${problems.length}건이 있어 바꾸지 않았다. uhd-kanban check 로 확인한다:${list(problems)}`,
+  'edit.notRepaired': ({ id, before, after }) => `k${id} 에 쓰면 위반이 줄지 않거나 새 위반이 생기므로 바꾸지 않았다. 쓰기 전 위반 ${before.length}건${before.length == 0 ? '' : list(before)}\n쓴 뒤 위반 ${after.length}건${after.length == 0 ? '' : list(after)}`,
   // comments.mjs
   'comments.bodyLine': ({ line }) => `본문 ${line}번째 줄`,
   'comments.sectionTwice': ({ at, section }) => `${at}: ${section} 절이 두 번 있다`,
@@ -328,6 +329,7 @@ export default {
   'set.usage': 'set <k id> [--title] [--priority] [--add-tag] [--remove-tag] [--add-depends] [--remove-depends] [--add-collection] [--remove-collection] 형식이다',
   'set.emptyTitle': '--title 이 비었다',
   'set.nothing': '바꿀 것이 없다',
+  'set.invalidList': ({ id, key }) => `k${id} 의 ${key} 값이 규칙에 걸려 있어 목록을 고칠 기준이 없다. 카드 파일의 ${key} 를 직접 고친 뒤 uhd-kanban check 로 확인한다`,
   'archive.summary': ({ count, days, columns }) => `옮긴 카드 ${count}개 · 기준 ${days}일 · 대상 열 ${columns.join(', ')}`,
   'archive.summaryDry': ({ count, days, columns }) => `옮길 카드 ${count}개 · 기준 ${days}일 · 대상 열 ${columns.join(', ')}`,
   'archive.missing': ({ paths }) => `completed_at 이 없거나 날짜가 아니라 옮기지 않은 카드 ${paths.length}개:${list(paths)}`,

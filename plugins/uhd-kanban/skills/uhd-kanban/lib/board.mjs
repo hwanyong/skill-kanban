@@ -2,6 +2,7 @@
 // 읽으면서 규칙 위반을 모아 problems 로 돌려준다. 고치는 일은 하지 않는다.
 // 값 규칙(lib/card-fields.mjs)에 걸린 값은 card.data 에서 빼고 위반으로 적는다. 그래서 위반이 있는 보드를 읽는 명령(board · flow · inbox)도
 // card.data 에서는 규칙을 통과한 값만 본다(docs/card-values.md 불변식 2). 카드 자체는 빼지 않는다. frontmatter 를 파싱하지 못한 카드만 뺀다.
+// card.raw 는 파일의 frontmatter 그대로다. 카드를 다시 쓰는 함수(lib/cards.mjs 의 updateCard · moveCard)가 그 위에 바꾼 키를 더한다(불변식 5).
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,6 +46,18 @@ const checkData = (project, card, column, problems) => {
   choiceRecordProblems(data).forEach(add)
 }
 
+// 카드 하나의 값 규칙 · 관계 규칙 위반. card 에는 raw 와 relPath 가 있어야 한다. 반환: { data, problems }. problems 의 줄은 relPath 로 시작한다.
+// readBoard 와 uk set 의 고치기 검사(lib/edit.mjs 의 assertRepair)가 같은 판정을 쓴다.
+const judgeCard = (project, card, column) => {
+  const { data, problems: found } = checkFields(card.raw, card.id)
+  const problems = found.map((message) => `${card.relPath}: ${message}`)
+  checkData(project, { ...card, data }, column, problems)
+  return { data, problems }
+}
+
+// card 의 열은 status 로 찾는다. 아카이브한 카드(status null)는 열이 없다.
+export const cardProblems = (project, card) => judgeCard(project, card, project.config.columns.find((column) => column.status == card.status) ?? null).problems
+
 const readCard = (project, path, relPath, name, column, problems) => {
   const parsedName = parseName(name)
   if (!parsedName) {
@@ -53,11 +66,10 @@ const readCard = (project, path, relPath, name, column, problems) => {
   }
   try {
     const { data: raw, body } = parse(readFileSync(path, 'utf8'))
-    const { data, problems: fieldProblems } = checkFields(raw, parsedName.id)
-    fieldProblems.forEach((message) => problems.push(`${relPath}: ${message}`))
-    const card = { ...parsedName, path, relPath, status: column?.status ?? null, data, body }
-    checkData(project, card, column, problems)
-    return card
+    const read = { ...parsedName, path, relPath, status: column?.status ?? null, raw, body }
+    const { data, problems: found } = judgeCard(project, read, column)
+    problems.push(...found)
+    return { ...read, data }
   } catch (error) {
     if (!(error instanceof FrontmatterError)) throw error
     problems.push(`${relPath}: ${error.message}`)
