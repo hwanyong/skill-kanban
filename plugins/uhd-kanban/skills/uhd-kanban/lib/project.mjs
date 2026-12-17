@@ -8,7 +8,7 @@ import { ID, ID_PATTERN } from './ids.mjs'
 import { LEGACY_KINDS, RUN_KINDS, kindId } from './kinds.mjs'
 import { BOARD_FORMAT, LEGACY_FORMAT, boardFormat } from './format.mjs'
 import { validateProfiles } from './profiles.mjs'
-import { BOARD_DIR, SETTINGS_DIR, configFile, findCallerRootOrNull, profilesFile, rememberBoard, syncIgnoreFile } from './root.mjs'
+import { BOARD_DIR, SETTINGS_DIR, configFile, findCallerRootOrNull, otherProfilesFile, profilesFile, rememberBoard, syncIgnoreFile } from './root.mjs'
 
 // order.width(파일 이름의 순서 번호 자릿수)의 범위.
 const MIN_ORDER_WIDTH = 3
@@ -234,12 +234,13 @@ export const loadProject = (cwd = process.cwd()) => {
   const problems = validateConfig(config)
   if (problems.length > 0) throw new ProjectError(t('project.invalid', { path: configPath, problems }))
   const format = boardFormat(config)
-  // 형식 2 이상 보드에 profiles.json 이 남아 있으면 0.23.1 까지의 uk 가 그 파일로 보드를 읽는다(format.mjs 의 머리 주석).
-  const legacyProfiles = profilesFile(root, LEGACY_FORMAT)
-  if (format != LEGACY_FORMAT && existsSync(legacyProfiles)) throw new ProjectError(t('project.legacyProfiles', { path: legacyProfiles, format, current: profilesFile(root, format) }))
   const profilesPath = profilesFile(root, format)
-  // migrate 는 프로필 표를 옮긴 뒤 config.json 에 format 을 적는다. 그 사이에 끊기면 형식 1 인데 profiles.v2.json 만 있다.
-  if (!existsSync(profilesPath) && existsSync(profilesFile(root, BOARD_FORMAT))) throw new ProjectError(t('project.migrateUnfinished', { path: profilesFile(root, BOARD_FORMAT) }))
+  const otherPath = otherProfilesFile(root, format)
+  // 두 이름의 표가 함께 있으면 어느 것이 표인지 모른다. 형식 2 · 3 보드에 profiles.json 이 있으면 0.23.1 까지의 uk 가 그 파일로 보드를 읽는다(format.mjs).
+  if (existsSync(profilesPath) && existsSync(otherPath)) throw new ProjectError(t('project.profilesBoth', { path: profilesPath, other: otherPath, format }))
+  // migrate 는 프로필 표를 옮긴 뒤 config.json 에 format 을 적는다. 그 사이에 끊기면 형식 2 · 3 인데 profiles.json 만 있다.
+  // 0.24.0 ~ 0.42.0 의 migrate 가 끊긴 형식 1 보드는 profiles.v2.json 만 있다.
+  if (!existsSync(profilesPath) && existsSync(otherPath)) throw new ProjectError(t('project.migrateUnfinished', { path: otherPath, expected: profilesPath, format }))
   const profiles = readJson(profilesPath)
   const profileProblems = validateProfiles(profiles, format, relative(root, profilesPath))
   if (profileProblems.length > 0) throw new ProjectError(t('project.invalid', { path: profilesPath, problems: profileProblems }))

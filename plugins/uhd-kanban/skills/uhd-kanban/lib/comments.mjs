@@ -1,6 +1,6 @@
 // 카드 본문 끝의 `## Comments` 절을 읽고 쓴다. 코멘트 하나는 머리 줄 · 빈 줄 · 본문이다.
 //   ### c<번호> [<kind>] from=<세션 이름> to=<세션 이름>[,<세션 이름>…][ re=c<번호>[,c<번호>…]] at=<ISO 8601 UTC>
-// re 는 이 코멘트가 답하는 같은 카드의 앞 question 코멘트 번호를 작은 것부터 적은 목록이다(docs/comment-delivery.md 5.4). 형식 3 보드에서 쓴다(format.mjs 의 hasReplies).
+// re 는 이 코멘트가 답하는 같은 카드의 앞 question 코멘트 번호를 작은 것부터 적은 목록이다(docs/comment-delivery.md 5.4). 형식 3 이상 보드에서 쓴다(format.mjs 의 hasReplies).
 // 번호는 카드마다 1 부터 빈 번호 없이 늘어난다. to 의 `user` 는 사용자다.
 
 import { isTime } from './card-fields.mjs'
@@ -108,13 +108,13 @@ const formatHeader = ({ n, kind, from, to, re = [], at }) => `### c${n} [${kind}
 // 코멘트를 가리키는 글. peer-bridge 피어인 메인에 보내는 알림(lib/commands/comment.mjs)에 적는다.
 export const commentRef = (id, n, kind) => `k${id} c${n} [${kind}]`
 
-// question 코멘트에 답한 뒤 코멘트가 있는가. 형식 3 보드의 답함이다. 답함은 question 에만 있다(docs/comment-delivery.md 5.4).
+// question 코멘트에 답한 뒤 코멘트가 있는가. 형식 3 이상 보드의 답함이다. 답함은 question 에만 있다(docs/comment-delivery.md 5.4).
 export const isRepliedTo = (comments, question) => comments.some((later) => later.n > question.n && later.re.includes(question.n))
 
 // 형식 2 까지의 보드의 답함. 같은 카드의 뒤 코멘트 중 답으로 추정하는 첫 코멘트를 내고, 없으면 undefined 다. names 는 받는 이름이다(main.mjs 의 addressNames).
 // 받는 이름이 쓴 뒤 코멘트이거나, 보낸 쪽이 아닌 쪽이 보낸 쪽 앞으로 쓴 뒤 코멘트면 답으로 본다. 뒤 조건은 메인 세션이 다시 시작해 이름이 바뀐 뒤 새 이름으로 답한 것을 세려던 것이다.
-// 그 조건 때문에 user 가 k1 앞으로 쓴 코멘트가, 같은 카드에 main 이 user 앞으로 쓴 뒤 코멘트로 답함이 되었다(2026-12-17). 형식 3 은 이 추정을 쓰지 않는다.
-// uk migrate 가 형식 3 으로 바꿀 때 이 추정의 결과를 re 로 적는다(lib/commands/migrate.mjs).
+// 그 조건 때문에 user 가 k1 앞으로 쓴 코멘트가, 같은 카드에 main 이 user 앞으로 쓴 뒤 코멘트로 답함이 되었다(2026-12-17). 형식 3 이상은 이 추정을 쓰지 않는다.
+// uk migrate 가 형식 2 까지의 보드를 바꿀 때 이 추정의 결과를 re 로 적는다(lib/commands/migrate.mjs).
 export const guessedReply = (comments, question, names) =>
   comments.find((later) => later.n > question.n && (names.includes(later.from) || (later.from != question.from && later.to.includes(question.from))))
 
@@ -148,7 +148,7 @@ export const renameKinds = (body, map) => {
 }
 
 // `## Comments` 아래 머리 줄의 re 에 번호를 더한다. replies 는 Map(코멘트 번호 → 더할 question 번호 목록)이다. 이미 있는 번호는 다시 더하지 않는다.
-// renameKinds 와 같이 머리 줄만 바꾸므로 카드 파일 전체를 받아도 된다. uk migrate 가 형식 2 까지의 보드를 형식 3 으로 바꿀 때 쓴다.
+// renameKinds 와 같이 머리 줄만 바꾸므로 카드 파일 전체를 받아도 된다. uk migrate 가 형식 2 까지의 보드를 지금 형식으로 바꿀 때 쓴다.
 // 반환: { body, count }. count 는 바꾼 머리 줄 수다.
 export const addReplies = (body, replies) => {
   const lines = body.split('\n')

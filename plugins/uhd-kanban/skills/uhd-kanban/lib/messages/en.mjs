@@ -10,8 +10,8 @@ export default {
   'project.noRoot': ({ cwd, settings }) => `No ${settings}/config.json above ${cwd}. Run uhd-kanban init in the project root`,
   'project.badJson': ({ path, message }) => `Cannot read ${path} as JSON: ${message}`,
   'project.invalid': ({ path, problems }) => `${path} breaks the rules:${list(problems)}`,
-  'project.migrateUnfinished': ({ path }) => `${path} exists but config.json has no format. uk migrate did not finish. Run uk migrate again`,
-  'project.legacyProfiles': ({ path, format, current }) => `${path} exists. The profile table of a format ${format} board is ${current} and this file must not be there. With this file, uk 0.23.1 and earlier reads the board, ignores service: tags and launches claude. Check that its content is in ${current}, then delete this file`,
+  'project.migrateUnfinished': ({ path, expected, format }) => `The profile table ${expected} of this format ${format} board is missing and only ${path} exists. uk migrate did not finish. Run uk migrate again`,
+  'project.profilesBoth': ({ path, other, format }) => `Both ${path} and ${other} exist. The profile table of a format ${format} board is ${path} and ${other} must not be there. Check that its content is in ${path}, then delete ${other}`,
   'config.columnsEmpty': 'columns is empty or not an array',
   'config.columnDir': ({ at, dir }) => `${at}.dir must be <number>-<lowercase>: ${dir}`,
   'config.columnStatus': ({ at, status }) => `${at}.status must use lowercase letters, digits and -: ${status}`,
@@ -241,7 +241,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'comment.reUsage': ({ refs }) => `--re takes c<n>[,c<n>…]: ${refs.join(', ')}`,
   'comment.reNotQuestion': ({ id, items }) => `--re points to question comments of k${id}. Not one: ${items.join(', ')}`,
   'comment.reMissing': 'none',
-  'comment.reFormat': ({ format }) => `This board is format ${format}, so re was not written. Boards up to format 2 infer whether a question was answered from later comments. Convert it to format 3 with uhd-kanban migrate to count only re`,
+  'comment.reFormat': ({ format }) => `This board is format ${format}, so re was not written. Boards up to format 2 infer whether a question was answered from later comments. Convert it to the current format with uhd-kanban migrate to count only re`,
   'comment.noFrom': 'The name of this session was not found in claude agents --json. Give --from',
   'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} left comment ${ref}. This notice does not carry the comment text. Read it with ${inbox}`,
   'comment.peerSent': ({ name }) => `Main ${name} is a peer-bridge peer, so it was notified with pbridge send`,
@@ -429,7 +429,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
-  migrate [--dry-run]   converts an old board to the current format (format 3): profiles.json → profiles.v2.json and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
+  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
   locale                prints the output language (ko · en) used in this directory
   skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity and Codex read
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)

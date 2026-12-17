@@ -1,4 +1,4 @@
-// `.uhd-kanban/profiles.v2.json`(형식 1 보드는 profiles.json)은 카드 태그의 프로필 이름(`model:deep`)을 실제 값(`--model opus`)으로 바꾸는 표다.
+// `.uhd-kanban/profiles.json`(형식 2 · 3 보드는 profiles.v2.json)은 카드 태그의 프로필 이름(`model:deep`)을 실제 값(`--model opus`)으로 바꾸는 표다.
 // models · effort 는 Claude Code 카드의 표이고, services.<이름> 은 service: 태그 카드의 표다(serviceProblems).
 // 모델 이름이 바뀌면 이 표만 고친다. 카드의 태그는 그대로 둔다.
 // models.<프로필>.cli 는 `claude --model` 값, agent 는 Agent 도구의 model 값, ultracode 는 그 모델에서 ultracodeKeywordTrigger 가

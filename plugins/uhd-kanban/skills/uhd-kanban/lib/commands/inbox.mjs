@@ -1,6 +1,6 @@
 // 받는 이름 앞으로 온 코멘트를 낸다. --kind 를 주지 않으면 답하지 않은 question 만, 주면 그 kind 의 코멘트를 내고 question 은 답하지 않은 것만 낸다.
-// 답함은 question 에만 있다(docs/comment-delivery.md 5.4). 형식 3 보드에서는 같은 카드의 뒤 코멘트의 re 에 그 번호가 있으면 답함이고(lib/comments.mjs 의 isRepliedTo),
-// 형식 2 까지의 보드에서는 뒤 코멘트로 추정한다(lib/comments.mjs 의 guessedReply). uk migrate 가 그 추정을 re 로 적고 형식 3 으로 바꾼다.
+// 답함은 question 에만 있다(docs/comment-delivery.md 5.4). 형식 3 이상 보드에서는 같은 카드의 뒤 코멘트의 re 에 그 번호가 있으면 답함이고(lib/comments.mjs 의 isRepliedTo),
+// 형식 2 까지의 보드에서는 뒤 코멘트로 추정한다(lib/comments.mjs 의 guessedReply). uk migrate 가 그 추정을 re 로 적고 지금 형식으로 바꾼다.
 // 다른 kind 의 코멘트는 답을 기다리지 않는다. 받는 세션은 전달 알림(--pull · --turn)으로 그 코멘트를 받고, 목록에서는 --kind · --all 로 읽는다.
 // 등록된 메인 세션의 이름과 역할 이름 main 은 같은 받는 쪽이다(lib/main.mjs 의 addressNames). 메인 세션을 바꾼 뒤에도 main 앞으로 온 코멘트를 새 세션이 읽는다.
 // 읽은 표시를 따로 저장하지 않는다. 카드 파일이 유일한 기록이다. 전달 기록(lib/delivery.mjs)은 --pull · --turn 이 무엇을 알렸는지만 적고, 이 목록은 그 기록을 보지 않는다.

@@ -73,7 +73,7 @@ Nothing is installed besides the plugin: no Docker, no server, no database, no n
    node ~/.claude/plugins/cache/skill-kanban/uhd-kanban/<version>/skills/uhd-kanban/bin/uhd-kanban.mjs init --locale en
    ```
 
-   This creates `.uhd-kanban/config.json`, `.uhd-kanban/profiles.v2.json` and `kanban/`. If they already exist, nothing is changed and the command exits with code 1.
+   This creates `.uhd-kanban/config.json`, `.uhd-kanban/profiles.json` and `kanban/`. If they already exist, nothing is changed and the command exits with code 1.
 
 3. Open `claude` once in the project root and accept the workspace trust dialog. `claude --bg` does not inherit trust from parent directories, so `uk run` fails with `Workspace not trusted` until you do.
 
@@ -98,23 +98,26 @@ Only the `### c<n> [<kind>]` header lines and two lines of `config.json` change.
 
 ## Board format
 
-`format` in `.uhd-kanban/config.json` is the board format. `uk init` in 0.42.0 writes `"format": 3` and creates the profile table at `.uhd-kanban/profiles.v2.json`. Boards made with 0.24.0 through 0.41.0 are format 2, and boards made with 0.23.1 or earlier have no `format` and are format 1.
+`format` in `.uhd-kanban/config.json` is the board format. `uk init` in 0.43.0 writes `"format": 4` and creates the profile table at `.uhd-kanban/profiles.json`. Boards made with 0.42.0 are format 3, boards made with 0.24.0 through 0.41.0 are format 2, and boards made with 0.23.1 or earlier have no `format` and are format 1.
 
-| Item | Format 1 | Format 2 | Format 3 |
-|---|---|---|---|
-| Profile table | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json` (has a `services` table) | Same as format 2 |
-| `service:` tag | Not accepted. `uk new` does not write the card and exits with code 1 | Accepted | Accepted |
-| Answered state of a `question` | Inferred from later comments on the same card | Same as format 1 | Answered only when the `re` of a later comment's header on the same card has its number |
-| `uk comment --re` | Writes the comment without `re` | Same as format 1 | Writes `re` |
-| uk 0.23.1 or earlier | Reads the board | Exits with code 1 because `profiles.json` is missing | Same as format 2 |
-| uk 0.24.0 through 0.41.0 | Reads the board | Reads the board | Prints that the format is newer than it reads and exits with code 1 |
+When the format changes, the newest format keeps the existing file name. `profiles.v2.json`, the name with a version in it, is the profile table name of the past formats 2 and 3. What keeps an older uk from reading a newer board is `format` in `config.json`, not a file name.
+
+| Item | Format 1 | Format 2 | Format 3 | Format 4 |
+|---|---|---|---|---|
+| Profile table | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json` (has a `services` table) | Same as format 2 | `.uhd-kanban/profiles.json` (has a `services` table) |
+| `service:` tag | Not accepted. `uk new` does not write the card and exits with code 1 | Accepted | Accepted | Accepted |
+| Answered state of a `question` | Inferred from later comments on the same card | Same as format 1 | Answered only when the `re` of a later comment's header on the same card has its number | Same as format 3 |
+| `uk comment --re` | Writes the comment without `re` | Same as format 1 | Writes `re` | Same as format 3 |
+| uk 0.23.1 or earlier | Reads the board | Exits with code 1 because `profiles.json` is missing | Same as format 2 | Reads the board without looking at `format` and ignores `service:` tags |
+| uk 0.24.0 through 0.41.0 | Reads the board | Reads the board | Prints that the format is newer than it reads and exits with code 1 | Same as format 3 |
+| uk 0.42.0 | Reads the board | Reads the board | Reads the board | Prints that the format is newer than it reads and exits with code 1 |
 
 ```sh
 uk migrate --dry-run   # prints what would change
-uk migrate             # format 1: moves profiles.json to profiles.v2.json and adds the services table. Up to format 2: writes the numbers of questions counted as answered into re. Writes "format": 3 to config.json
+uk migrate             # formats 2 and 3: moves profiles.v2.json to profiles.json. Adds the services table when the profile table has none. Up to format 2: writes the numbers of questions counted as answered into re. Writes "format": 4 to config.json
 ```
 
-`uk migrate` changes the cards, then the profile table, then `config.json`, so a run that stopped halfway finishes when run again. Run again on a converted board, it changes nothing. When it converts a board up to format 2, for every `question` that `uk inbox` 0.41.0 or earlier counted as answered it writes that question's number into `re` of the later comment taken as its answer, so the list of unanswered questions stays the same. On 2026-12-17, on copies of six boards, `uk inbox <name> --kind question` of 0.41.0 before the conversion and of 0.42.0 after it printed the same items for all 18 recipient names. If `profiles.json` is left on a board of format 2 or later, uk commands print that it should be deleted and exit with code 1, because with that file uk 0.23.1 or earlier would read the board, ignore `service:` tags and start the cards with `claude --bg`.
+`uk migrate` changes the cards, then the profile table, then `config.json`, so a run that stopped halfway finishes when run again. Run again on a converted board, it changes nothing. When it converts a board up to format 2, for every `question` that `uk inbox` 0.41.0 or earlier counted as answered it writes that question's number into `re` of the later comment taken as its answer, so the list of unanswered questions stays the same. On 2026-12-17, on copies of six boards, `uk inbox <name> --kind question` of 0.41.0 before the conversion and of 0.42.0 after it printed the same items for all 18 recipient names. The same held on nine board copies (three each of formats 1, 2 and 3) converted to format 4 with `uk migrate` of 0.43.0. If profile tables of both names (`profiles.json` and `profiles.v2.json`) exist, uk commands print that the one the board's format does not use should be deleted and exit with code 1, because it cannot tell which is the table, and with `profiles.json` on a format 2 or 3 board uk 0.23.1 or earlier would read the board, ignore `service:` tags and start the cards with `claude --bg`.
 
 ## How the board is stored
 
@@ -125,7 +128,7 @@ uk migrate             # format 1: moves profiles.json to profiles.v2.json and a
 | Path | Content |
 |---|---|
 | `.uhd-kanban/config.json` | Columns, the initial column per card type, order numbering, dependency rules, comment kinds, archive rules, `run` settings and `monitor` settings |
-| `.uhd-kanban/profiles.v2.json` | Maps `model:` tag profiles to `claude --model` values (`models`), and for each service of `service:` tagged cards the values `model:` and `effort:` accept (`services`). A format 1 board has `profiles.json` instead ([Board format](#board-format)) |
+| `.uhd-kanban/profiles.json` | Maps `model:` tag profiles to `claude --model` values (`models`), and for each service of `service:` tagged cards the values `model:` and `effort:` accept (`services`). A format 2 or 3 board has `profiles.v2.json` instead ([Board format](#board-format)) |
 | `kanban/<n>-<status>/<order>-k<id>-<title>.md` | A card in a column, for example `kanban/1-to-do/0010-k457-fix-login-error.md` |
 | `kanban/archived/<YYYY-MM>/<YYYY-MM-DD>-k<id>-<title>.md` | An archived card. The date is the day the card entered its last column (the last `status_history` entry, or `completed_at` for an old card without that key). |
 
@@ -197,7 +200,7 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 
 `uk run k457` does four things:
 
-1. Converts the card's `model:<profile>` tag to `--model` through `models` in `profiles.v2.json`, and passes an `effort:<value>` tag as `--effort`.
+1. Converts the card's `model:<profile>` tag to `--model` through `models` in `profiles.json`, and passes an `effort:<value>` tag as `--effort`.
 2. Moves the card to the `run.status` column (`in-progress`) after the same dependency check as `uk move`.
 3. Runs `claude --bg --dangerously-skip-permissions -n k457 --model … <prompt>` in the project root. The prompt is the card body plus instructions for leaving `progress`, `question` and `result` comments and for moving the card after the result. If comments addressed to that card session were left before it started, their numbers and the command to read them (`uk inbox k457 --refs …`) are added too.
 4. Writes `session` and `session_started_at` to the card and adds an `assign` comment.
@@ -212,7 +215,7 @@ Card sessions run without permission prompts because nobody is present to answer
 | `model:fast` | `haiku` |
 | `model:user` | none. The card is for a person and `uk run` does not start it. |
 
-Card sessions report back through comments. `uk comment` appends a comment, and `uk inbox` lists the `question` comments addressed to a session that have not been answered (other kinds are read with `--kind` or `--all`). Only questions have an answered state. A comment that answers a `question` points to it with `uk comment --re c<number>`, and on a format 3 board only questions pointed to this way are answered. `uk comment` sends nothing to the recipient session; the recipient session takes the comments from the board.
+Card sessions report back through comments. `uk comment` appends a comment, and `uk inbox` lists the `question` comments addressed to a session that have not been answered (other kinds are read with `--kind` or `--all`). Only questions have an answered state. A comment that answers a `question` points to it with `uk comment --re c<number>`, and on a board of format 3 or later only questions pointed to this way are answered. `uk comment` sends nothing to the recipient session; the recipient session takes the comments from the board.
 
 `progress`, `question` and `result` go to the main session whatever `--to` says (`user` included). When a recipient session takes comments depends on the kind of session.
 
@@ -239,7 +242,7 @@ A card with a `service:<service>` tag is started by `uk run` on a service other 
 | `service:codex` | Codex CLI | peer-bridge | `pbridge card launch --service codex` |
 | `service:claude-peer` | claude-peer (an agent that calls the Anthropic Messages API directly) | claude-peer | `claude-peer card` |
 
-- **Tags.** `model:` and `effort:` tags are checked against the `services.<service>` table of `.uhd-kanban/profiles.v2.json` and passed as `--model` and `--effort`. A codex uk profile (a key of `models`) can also name the codex model provider and a codex profile (`codex exec -p`, a profile file in `$CODEX_HOME`): `{ "model": "<value>", "provider": "<id>", "profile": "<codex profile name>" }`. A board that sets `profile` needs peer-bridge 0.11.0 or later (`pbridge card launch --profile`). uk does not check that the profile file exists; pbridge reports it with exit code 2 before starting the session. In a new board's `services` table, `models` is empty for every service and `effort` has values only for claude-peer and agy. Model names differ per account, so each board fills them in. Without a `model:` tag the service's default model is used.
+- **Tags.** `model:` and `effort:` tags are checked against the `services.<service>` table of `.uhd-kanban/profiles.json` and passed as `--model` and `--effort`. A codex uk profile (a key of `models`) can also name the codex model provider and a codex profile (`codex exec -p`, a profile file in `$CODEX_HOME`): `{ "model": "<value>", "provider": "<id>", "profile": "<codex profile name>" }`. A board that sets `profile` needs peer-bridge 0.11.0 or later (`pbridge card launch --profile`). uk does not check that the profile file exists; pbridge reports it with exit code 2 before starting the session. In a new board's `services` table, `models` is empty for every service and `effort` has values only for claude-peer and agy. Model names differ per account, so each board fills them in. Without a `model:` tag the service's default model is used.
 - **Comment delivery.** After each turn the executor runs `uk inbox k<id> --turn` and passes the numbers of new comments addressed to that card session, with the command to read them, as the input of the next turn. The session reads the comment text with that command. With nothing to pass it waits; when the card has left the `run.status` column it ends the session.
 - **Reports.** The card session's `uk comment` appends the comment to the card as for a Claude Code card, and the recipient session takes it (the main session through the board monitor mod's `uk inbox --pull`). Up to 0.39.0 the session's `uk comment` wrote to `.uhd-kanban/outbox/` and the main session's mod took them. When the main is not a Claude Code session but a peer-bridge peer (for example `custom:shooter-main` of `claude-peer serve`), register it in that project with `uk main --set custom:shooter-main --peer-bridge`. That peer has no board monitor mod, so from then on `uk comment` notifies it right away with `pbridge send` for comments addressed to the main (only the comment number and the `inbox main --board <board root>` command are sent). In the other direction, a comment the main session leaves for that card is passed on the next `--turn`.
 - **env.** `run.env` is written to a JSON file with mode 0600, passed with `--env-json`, and deleted after launch. `run.settings` and a profile's `settings` (Claude Code settings files) are not used.
@@ -249,7 +252,7 @@ On 2026-12-11 a codex card was started for real with peer-bridge `2f1f697`. The 
 
 ### Choosing among listed candidates at launch: routes
 
-List service and model candidates in order under `routes` in `profiles.v2.json` and tag a card `service:@<route name>`. When `uk run` starts the card it asks `pbridge doctor` for each candidate whether that CLI can take work now, and starts the first one that can. Only boards of format 2 or later take routes.
+List service and model candidates in order under `routes` in `profiles.json` and tag a card `service:@<route name>`. When `uk run` starts the card it asks `pbridge doctor` for each candidate whether that CLI can take work now, and starts the first one that can. Only boards of format 2 or later take routes.
 
 ```json
 "routes": {
@@ -265,7 +268,7 @@ List service and model candidates in order under `routes` in `profiles.v2.json` 
 - **Tags.** A route card takes no `model:`, `effort:` or `ultracode` tag; the chosen candidate sets those values. A tag naming a route that is not in the profile table is a violation.
 - **Choosing.** A doctor result of `ok` chooses the candidate. `warn` (some agy model groups are blocked) chooses it only when its model is in an unblocked group. `blocked`, `missing` and `error` skip it. When no candidate is chosen, `uk run` prints one line per candidate with the reason and exits with code 1. When doctor itself fails (`pbridge` not on `PATH`, doctor not finishing within its time limit, an exit code other than 0 or 1, output in a format this version does not read), `uk run` exits with code 1 without trying the next candidate. `uk run --dry-run` also runs doctor for each candidate and prints the chosen and skipped candidates and the launch command.
 - **Record.** The uk profile and effort of the chosen candidate are written to the card's `session_model` and `session_effort`, and the `[assign]` comment lists the skipped candidates with their reasons. `uk recover` does not choose again; it resumes with that record.
-- The `profiles.v2.json` template for new boards has no `routes`; add it on the boards that use it. The doctor arguments, the verdict rules and the limits (codex profiles, the settings precedence of `claude --bg` sessions) are in section 8 of [`docs/executor-contract.md`](docs/executor-contract.md).
+- The `profiles.json` template for new boards has no `routes`; add it on the boards that use it. The doctor arguments, the verdict rules and the limits (codex profiles, the settings precedence of `claude --bg` sessions) are in section 8 of [`docs/executor-contract.md`](docs/executor-contract.md).
 
 ## Commands
 
@@ -281,7 +284,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk renumber` | Renumbers the order prefixes of one column |
 | `uk set` | Changes title, priority, tags, `depends_on` or `collection` |
 | `uk archive` | Moves cards that entered a column of `archive.columns` (default `done`) more than `archive.after_days` (default 7) days ago to `kanban/archived/`. `archive.columns` may include `cancelled`. Such cards still do not count as finished in the graphs, and cards that depend on them stay blocked as before archiving |
-| `uk comment` | Appends a comment. Sends nothing to the recipient session, and prints a `#` line for a recipient name that cannot receive. `--re c<number>` writes the `question` this comment answers into the header (format 3) |
+| `uk comment` | Appends a comment. Sends nothing to the recipient session, and prints a `#` line for a recipient name that cannot receive. `--re c<number>` writes the `question` this comment answers into the header (format 3 or later) |
 | `uk message-log` | Writes one message from stdin to `.uhd-kanban/message-log/`. The board monitor mod's `session.send` hook calls it |
 | `uk inbox` | Lists unanswered `question` comments addressed to a session. `--kind` lists comments of those kinds, and `--all` lists comments of every kind, answered questions and archived cards too. `--pull` and `--turn` print the numbers of comments not yet delivered to that recipient name with the command to read them, and record them in that board's `.uhd-kanban/delivered.json`. The board monitor mod runs `--pull`; an executor runs `--turn` between turns. `--board <board root>` and `--board-key <key>` read another board |
 | `uk main` | Prints the main session that card sessions report to, or registers one with `--set`. `--peer-bridge` registers a peer-bridge peer as the main |
@@ -291,7 +294,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk guard` | Decides whether a session may edit a file (used by the hook) |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |
 | `uk flow` | Prints milestone groups, cards, `depends_on`, card sessions and messages between sessions (used by the session flow pane) |
-| `uk migrate` | Converts an older board to format 3. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |
+| `uk migrate` | Converts an older board to format 4. On a format 2 or 3 board it moves `profiles.v2.json` to `profiles.json`. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |
 | `uk locale` | Prints the language used in the current directory (used by the pane) |
 | `uk skill` | Installs, updates or removes the `uhd-kanban` skill that Antigravity and Codex both read (`SKILL.md` and the launcher `scripts/uk.mjs`), by default in `~/.agents/skills/uhd-kanban`. It does not overwrite or remove files it did not write |
 
@@ -568,7 +571,7 @@ Put an object of name → string value in `run.env` of `.uhd-kanban/config.json`
 
 ### Can card sessions run on a local LLM or another gateway?
 
-Put the path of the Claude Code settings file the main session was started with in `run.settings` of `.uhd-kanban/config.json` (every card on the board) or in `models.<profile>.settings` of `.uhd-kanban/profiles.v2.json` (cards with that `model:` tag), for example `"settings": "~/.claude/profiles/strata.json"`. `uk run` and `uk recover` read that file, lay `run.env` over its `env`, and pass the result with `claude --settings`. That JSON always has `worktree.baseRef`, `head` by default, so the card session's worktree starts from the local HEAD rather than the remote default branch. If the main session's shell has a gateway variable such as `ANTHROPIC_BASE_URL` and no settings the card session reads has a gateway, `uk run` does not start the session and exits with code 1. Started that way, Claude Code would end the session with "No LLM gateway".
+Put the path of the Claude Code settings file the main session was started with in `run.settings` of `.uhd-kanban/config.json` (every card on the board) or in `models.<profile>.settings` of `.uhd-kanban/profiles.json` (cards with that `model:` tag), for example `"settings": "~/.claude/profiles/strata.json"`. `uk run` and `uk recover` read that file, lay `run.env` over its `env`, and pass the result with `claude --settings`. That JSON always has `worktree.baseRef`, `head` by default, so the card session's worktree starts from the local HEAD rather than the remote default branch. If the main session's shell has a gateway variable such as `ANTHROPIC_BASE_URL` and no settings the card session reads has a gateway, `uk run` does not start the session and exits with code 1. Started that way, Claude Code would end the session with "No LLM gateway".
 
 ### Can I edit cards by hand?
 

@@ -1,6 +1,6 @@
 // 카드 본문을 프롬프트로 카드의 실행기(lib/executors/index.mjs)로 세션을 띄우고, 카드를 run.status 열로 옮기고, session 에 세션 id 를 적는다.
 // 카드 세션이 보고할 이름은 lib/main.mjs 의 reportName 이다. 등록된 메인 세션이 부르면 역할 이름 main 이다.
-// 모델 · effort 는 카드의 model: · effort: 태그를 프로필 표(profiles.v2.json, 형식 1 보드는 profiles.json)로 바꾼 값이다. 태그가 없으면 그 서비스의 기본값이다. 세션 이름은 k<id> 다.
+// 모델 · effort 는 카드의 model: · effort: 태그를 프로필 표(profiles.json, 형식 2 · 3 보드는 profiles.v2.json)로 바꾼 값이다. 태그가 없으면 그 서비스의 기본값이다. 세션 이름은 k<id> 다.
 // run.env 와 settings 파일을 넘기는 방법은 실행기의 launchSettings · launch 가 갖는다. Claude Code 는 settings 파일과 run.env 를 합쳐 --settings 로 넘긴다(lib/session-settings.mjs).
 // [assign] 코멘트에 model · effort 와 함께 그 settings 파일 경로를 적는다.
 // route 카드(service:@<route>)는 lock 밖에서 그 route 의 후보마다 pbridge doctor 를 실행해 첫 후보를 고르고(lib/routes.mjs), lock 안에서 카드의 route 와 후보 목록이

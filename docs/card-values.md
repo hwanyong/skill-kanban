@@ -131,9 +131,11 @@
 1. 릴리스 전에 기존 보드에서 새 규칙에 걸리는 값의 수를 센다. 보드의 사본에서 세고, 원본에서는 uk 명령을 실행하지 않는다(`uk check` 도 lock 파일을 만든다).
 2. 그 수가 0 이 아니면, 그 값을 바꾸는 단계를 `uk migrate` 에 넣는다.
 
-`lib/format.mjs:12` 의 `BOARD_FORMAT` 은 올리지 않는다. 그 값은 옛 uk 가 읽지 못하는 형식을 표시하는 값이다(`lib/format.mjs` 머리 주석). 규칙을 좁히면 옛 uk 는 오히려 더 넓게 받아들인다. `uk migrate` 에는 이미 형식과 상관없이 내용을 보고 실행하는 단계가 있다(머리 주석 3번, 프로필 표의 services).
+`lib/format.mjs:10` 의 `BOARD_FORMAT` 은 올리지 않는다. 그 값은 옛 uk 가 읽지 못하는 형식을 표시하는 값이다(`lib/format.mjs` 머리 주석). 규칙을 좁히면 옛 uk 는 오히려 더 넓게 받아들인다. `uk migrate` 에는 이미 형식과 상관없이 내용을 보고 실행하는 단계가 있다(머리 주석 3번, 프로필 표의 services).
 
 규칙을 좁히는 것이 아니라 머리 줄 형식을 넓혀 옛 uk 가 읽지 못하게 되는 릴리스는 `BOARD_FORMAT` 을 올린다. 0.42.0 이 그렇다. 목록인 `re`(`re=c3,c5`)를 0.41.0 이하가 형식 위반으로 보므로 형식 3 으로 올렸다(`docs/comment-delivery.md` 5.4).
+
+파일 이름을 바꾸는 것으로 옛 uk 를 막지 않는다. 판이 바뀌어도 최신 형식이 기존 이름을 쓰고, 지난 형식의 파일에 판 이름을 붙인다(2026-12-17 사용자 결정). 형식 2(0.24.0)는 0.23.1 까지의 uk 를 막으려고 프로필 표를 `profiles.v2.json` 으로 옮겼고, 0.42.0 까지의 `uk migrate` 는 형식 1 보드의 `profiles.json` 을 그 이름으로 옮겼다. 0.43.0 은 형식 4 로 올려 프로필 표를 `profiles.json` 으로 되돌렸고, `profiles.v2.json` 은 형식 2 · 3 보드가 쓰는 지난 이름으로 남겼다(`lib/root.mjs` 의 `profilesFile`). 옛 uk 를 막는 것은 `config.json` 의 `format` 이다(0.24.0 부터 `config.formatNewer`). 0.23.1 까지의 uk 는 `format` 을 보지 않아 형식 4 보드를 읽고 `service:` 태그를 무시한다. 2026-12-17 이 Mac 에서 그 판의 사본(`~/.claude/plugins/cache/skill-kanban/uhd-kanban/0.23.1`)을 쓰는 프로세스는 0개였다(`ps` 에 그 경로가 없고, 그 폴더의 `.in_use` 가 비어 있다).
 
 ### 5.5 위반이 있는 보드에서 고치기
 

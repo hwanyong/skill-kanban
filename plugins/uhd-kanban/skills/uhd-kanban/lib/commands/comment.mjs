@@ -10,7 +10,7 @@
 // 그 이름의 세션이 이 보드 밖 디렉터리에서 돌아도 uk inbox --pull 이 이 보드를 읽게 하려는 것이다. 적지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
 // 메인이 peer-bridge 피어(lib/main.mjs 의 bridgedMain)이면 main 앞 코멘트는 쓴 뒤(보드 lock 을 놓은 뒤) pbridge send 로 알린다(lib/bridge.mjs). 그 피어에는 보드 모니터 mod 가 없기 때문이다.
 // 알림에는 코멘트 번호와 읽을 명령만 적는다. 보내지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
-// --re: 이 코멘트가 답하는 같은 카드의 question 코멘트 번호(c<번호>[,c<번호>…])를 머리 줄의 re 에 적는다. 형식 3 보드에서는 그 question 이 답함이 된다(docs/comment-delivery.md 5.4).
+// --re: 이 코멘트가 답하는 같은 카드의 question 코멘트 번호(c<번호>[,c<번호>…])를 머리 줄의 re 에 적는다. 형식 3 이상 보드에서는 그 question 이 답함이 된다(docs/comment-delivery.md 5.4).
 // 형식 2 까지의 보드에서는 re 를 적지 않고 코멘트만 쓴 뒤 stdout 에 `# --re: <이유>` 줄을 낸다. 그 판의 답함은 뒤 코멘트로 추정하므로 re 를 쓰지 않고,
 // 0.41.0 까지의 uk 가 목록인 re 를 읽지 못하기 때문이다(lib/format.mjs). 가리킨 코멘트가 없거나 question 이 아니면 아무것도 쓰지 않고 끝난다.
 // uhd-kanban comment <k id> --kind <kind> --to <이름>[,<이름>] [--re c<번호>[,c<번호>…]] [--from <이름>] (--text <글> | --text-file <경로>)

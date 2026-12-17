@@ -153,7 +153,7 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 
 ## 8. doctor 입력
 
-카드의 `service:` 태그 값이 `@` 로 시작하면(`service:@<route>`) 그 카드는 route 카드다. `uk run` 은 프로필 표(`profiles.v2.json`)의 `routes.<route>` 후보를 차례대로 보고, 후보마다 `pbridge doctor --json` 을 실행해 지금 일을 받을 수 있는 첫 후보로 띄운다(`plugins/uhd-kanban/skills/uhd-kanban/lib/routes.mjs`). doctor 의 인자와 출력 형식의 원본은 peer-bridge docs/03-interface-spec.md 의 `pbridge doctor` 다.
+카드의 `service:` 태그 값이 `@` 로 시작하면(`service:@<route>`) 그 카드는 route 카드다. `uk run` 은 프로필 표(`profiles.json`, 형식 2 · 3 보드는 `profiles.v2.json`)의 `routes.<route>` 후보를 차례대로 보고, 후보마다 `pbridge doctor --json` 을 실행해 지금 일을 받을 수 있는 첫 후보로 띄운다(`plugins/uhd-kanban/skills/uhd-kanban/lib/routes.mjs`). doctor 의 인자와 출력 형식의 원본은 peer-bridge docs/03-interface-spec.md 의 `pbridge doctor` 다.
 
 route 카드를 띄우려면 peer-bridge 0.11.0 이상이 필요하다. `schema_version` 과 `--settings` · `--cwd` 를 넣은 커밋 55fa554 는 0.10.0 출시 커밋 604dc7c 뒤 · 0.11.0 출시 커밋 e007853 앞에 있고, 0.10.0 의 `src/runtime/doctor.mjs` 에는 `schema_version` 이 없다(2026-12-16 peer-bridge 저장소의 `git grep` 으로 확인). 서비스 카드(`service:agy` 등) 자체의 요구 판은 바뀌지 않는다.
 

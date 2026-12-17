@@ -99,9 +99,9 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 - 전달은 답함을 쓰지 않는다(5.1).
 - 답함은 `uk inbox` 가 사람과 메인 세션에게 보이는 「처리할 코멘트 목록」에만 쓴다.
 - 0.42.0 부터 답함은 `question` 코멘트에만 있다(8절 10). 다른 kind 는 답을 기다리지 않으므로 답함이 없고, `uk inbox --json` 의 `answered` 가 `null` 이다. `uk inbox <이름>` 은 `--kind` 없이 부르면 답하지 않은 `question` 만 내고, 다른 kind 는 `--kind` · `--all` 로 읽는다.
-- 형식 3 보드에서 `question` 은 같은 카드의 뒤 코멘트 머리 줄의 `re` 에 그 번호가 있으면 답함이다(`lib/comments.mjs` 의 `isRepliedTo`). `uk comment --re c<n>[,c<n>…]` 이 그 값을 적는다. 한 코멘트로 여러 질문에 답할 수 있게 `re` 는 번호 목록이다. `--re` 가 가리킨 코멘트가 없거나 `question` 이 아니면 `uk comment` 는 쓰지 않고 종료 코드 1 이다.
+- 형식 3 이상 보드에서 `question` 은 같은 카드의 뒤 코멘트 머리 줄의 `re` 에 그 번호가 있으면 답함이다(`lib/comments.mjs` 의 `isRepliedTo`). `uk comment --re c<n>[,c<n>…]` 이 그 값을 적는다. 한 코멘트로 여러 질문에 답할 수 있게 `re` 는 번호 목록이다. `--re` 가 가리킨 코멘트가 없거나 `question` 이 아니면 `uk comment` 는 쓰지 않고 종료 코드 1 이다.
 - 형식 2 까지의 보드는 0.41.0 까지의 추정을 그대로 쓴다(`lib/comments.mjs` 의 `guessedReply`). 뒤 코멘트가 받는 이름이 쓴 것이거나, 보낸 쪽이 아닌 쪽이 보낸 쪽 앞으로 쓴 것이면 답으로 본다. 뒤 조건 때문에 3절의 결함이 났다. 그 보드에서 `uk comment --re` 는 코멘트만 쓰고 `re` 를 적지 않는다.
-- `uk migrate` 가 형식 2 까지의 보드를 형식 3 으로 바꿀 때, 추정이 답함으로 센 `question` 마다 답으로 본 뒤 코멘트의 `re` 에 그 번호를 적는다(8절 9). 2026-12-17 보드 사본 여섯 개에서 바꾸기 전 0.41.0 과 바꾼 뒤 0.42.0 의 `uk inbox <이름> --kind question` 이 받는 이름 18개 모두에서 같은 항목(모두 36개)을 냈다. 적은 `question` 은 doghoodie 255개 · poieve 102개 · claude-peer 15개 · peer-bridge-demo-shooter 9개 · switch_claude_code_api 7개 · plugin-pane-grid 6개였다.
+- `uk migrate` 가 형식 2 까지의 보드를 지금 형식으로 바꿀 때, 추정이 답함으로 센 `question` 마다 답으로 본 뒤 코멘트의 `re` 에 그 번호를 적는다(8절 9). 2026-12-17 보드 사본 여섯 개에서 바꾸기 전 0.41.0 과 바꾼 뒤 0.42.0 의 `uk inbox <이름> --kind question` 이 받는 이름 18개 모두에서 같은 항목(모두 36개)을 냈다. 적은 `question` 은 doghoodie 255개 · poieve 102개 · claude-peer 15개 · peer-bridge-demo-shooter 9개 · switch_claude_code_api 7개 · plugin-pane-grid 6개였다.
 - 형식을 올린 이유는 두 가지다. ① 0.41.0 까지의 uk 는 목록인 `re` 가 든 머리 줄을 형식 위반으로 보고 그 보드에 쓰지 않는다. 0.24.0 부터의 판은 형식 3 보드를 `config.formatNewer` 로 읽지 않는다. ② 추정을 `re` 로 옮기는 일은 보드마다 한 번만 해야 한다. 형식 3 에서 다시 추정하면 `--re` 를 빠뜨린 답까지 답함으로 센다.
 
 ### 5.5 지연

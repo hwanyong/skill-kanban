@@ -149,7 +149,7 @@ uk = node "${launcherPath}"
 | \`uk init [--dir <경로>] [--locale ko\\|en]\` | 새 프로젝트에 \`.uhd-kanban/\`과 \`kanban/\` 초기화 |
 | \`uk board [--json]\` | 열별 카드 수, 진행 중 세션 상태, milestone 진행률 조회 |
 | \`uk flow [--json]\` | milestone 묶음별 의존 관계(\`depends_on\`), 최근 결과·메시지 조회 |
-| \`uk check\` | \`config.json\`·프로필 표(\`profiles.v2.json\`, 형식 1 보드는 \`profiles.json\`) 및 모든 카드 규칙 검증 |
+| \`uk check\` | \`config.json\`·프로필 표(\`profiles.json\`, 형식 2 · 3 보드는 \`profiles.v2.json\`) 및 모든 카드 규칙 검증 |
 | \`uk new --type <task\\|bug\\|decision\\|milestone> --title <제목> [--status] [--priority] [--tags a,b] [--depends k1] [--collection k1] [--body-file <경로>] [자리]\` | 새 카드 생성 |
 | \`uk set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]\` | 카드 메타데이터 수정 |
 | \`uk move <k id> <status> [자리] [--force]\` | 카드를 다른 열로 이동 |
@@ -205,7 +205,7 @@ Positions: \`--top\` · \`--bottom\` (default) · \`--before <k id>\` · \`--aft
 | \`uk init [--dir <path>] [--locale ko\\|en]\` | Initialize \`.uhd-kanban/\` and \`kanban/\` in a project |
 | \`uk board [--json]\` | Show column counts, running session states, and milestone progress |
 | \`uk flow [--json]\` | Show milestone dependency graphs, recent results, and messages |
-| \`uk check\` | Validate \`config.json\`, the profile table (\`profiles.v2.json\`; \`profiles.json\` on a format 1 board), and all cards |
+| \`uk check\` | Validate \`config.json\`, the profile table (\`profiles.json\`; \`profiles.v2.json\` on a format 2 or 3 board), and all cards |
 | \`uk new --type <task\\|bug\\|decision\\|milestone> --title <title> [--status] [--priority] [--tags a,b] [--depends k1] [--collection k1] [--body-file <path>] [position]\` | Create a new card |
 | \`uk set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]\` | Update card metadata |
 | \`uk move <k id> <status> [position] [--force]\` | Move card to another column |

@@ -6,18 +6,22 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameS
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { callerSessionId, claudeConfigDir, readAgents, sessionById } from './agents.mjs'
-import { LEGACY_FORMAT } from './format.mjs'
+import { hasV2Profiles } from './format.mjs'
 import { git, gitPath } from './git.mjs'
 
 export const SETTINGS_DIR = '.uhd-kanban'
 export const BOARD_DIR = 'kanban'
 
-// 보드 형식(config.json 의 format, 규칙은 format.mjs)에 맞는 프로필 표 파일의 이름. 형식 2 부터는 같은 이름이다.
-const profilesName = (format) => (format == LEGACY_FORMAT ? 'profiles.json' : 'profiles.v2.json')
+// 보드 형식(config.json 의 format, 규칙은 format.mjs)에 맞는 프로필 표 파일의 이름. 지금 형식은 profiles.json 이고, 형식 2 · 3 보드만 지난 이름 profiles.v2.json 이다.
+const PROFILES_NAME = 'profiles.json'
+const V2_PROFILES_NAME = 'profiles.v2.json'
+const profilesName = (format) => (hasV2Profiles(format) ? V2_PROFILES_NAME : PROFILES_NAME)
 
 // `.uhd-kanban/` 아래 설정 파일의 경로.
 export const configFile = (root) => join(root, SETTINGS_DIR, 'config.json')
 export const profilesFile = (root, format) => join(root, SETTINGS_DIR, profilesName(format))
+// 그 형식이 쓰지 않는 쪽 이름의 프로필 표. 끊긴 migrate 와 남은 파일을 찾을 때 본다.
+export const otherProfilesFile = (root, format) => join(root, SETTINGS_DIR, hasV2Profiles(format) ? PROFILES_NAME : V2_PROFILES_NAME)
 export const mainFile = (root) => join(root, SETTINGS_DIR, MAIN_NAME)
 
 // `.uhd-kanban/` 아래에서 uk 가 실행 중에 만드는 파일의 이름. 만드는 코드(lock.mjs · message-log.mjs · delivery.mjs · mainFile)가 이 이름을 쓰고, 무시 규칙(IGNORE_ENTRIES)이 같은 이름에서 나온다.
@@ -34,7 +38,7 @@ export const DELIVERED_NAME = 'delivered'
 // 0.38.0 까지 실행기 카드 세션의 전달 기록이 있던 디렉터리. delivery.mjs 가 남은 파일을 읽어 옮긴다.
 export const TURNS_NAME = 'turns'
 
-// 저장소에 추적하면 안 되는 실행 중 파일. config.json · profiles.v2.json(형식 1 보드는 profiles.json)은 보드의 설정이라 추적한다.
+// 저장소에 추적하면 안 되는 실행 중 파일. config.json · profiles.json(형식 2 · 3 보드는 profiles.v2.json)은 보드의 설정이라 추적한다.
 const IGNORE_ENTRIES = [`${LOCK_NAME}/`, ...Object.values(LOCK_SUFFIXES).map((suffix) => `${LOCK_NAME}.${suffix}-*`), MAIN_NAME, `${OUTBOX_NAME}/`, `${MESSAGE_LOG_NAME}/`, DELIVERED_FILE, `${DELIVERED_FILE}.*.tmp`, `${DELIVERED_NAME}/`, `${TURNS_NAME}/`]
 const IGNORE_TEXT = `# uhd-kanban 이 관리하는 파일이다. 실행 중에 만드는 파일이라 추적하지 않는다. 내용이 다르면 uk 가 다시 쓴다.\n${IGNORE_ENTRIES.join('\n')}\n`
 export const ignoreFile = (root) => join(root, SETTINGS_DIR, '.gitignore')

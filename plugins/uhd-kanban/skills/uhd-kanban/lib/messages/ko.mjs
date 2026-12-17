@@ -8,8 +8,8 @@ export default {
   'project.noRoot': ({ cwd, settings }) => `${cwd} 위에 ${settings}/config.json 이 없다. 프로젝트 루트에서 uhd-kanban init 을 실행한다`,
   'project.badJson': ({ path, message }) => `${path} 를 JSON 으로 읽을 수 없다: ${message}`,
   'project.invalid': ({ path, problems }) => `${path} 가 규칙에 맞지 않는다:${list(problems)}`,
-  'project.migrateUnfinished': ({ path }) => `${path} 가 있는데 config.json 에 format 이 없다. uk migrate 가 끝나지 않았다. uk migrate 를 다시 실행한다`,
-  'project.legacyProfiles': ({ path, format, current }) => `${path} 가 있다. 형식 ${format} 보드의 프로필 표는 ${current} 이고 이 파일을 두지 않는다. 이 파일이 있으면 0.23.1 까지의 uk 가 보드를 읽어 service: 태그를 무시하고 claude 로 띄운다. 내용이 ${current} 에 있는지 확인한 뒤 이 파일을 지운다`,
+  'project.migrateUnfinished': ({ path, expected, format }) => `형식 ${format} 보드의 프로필 표 ${expected} 가 없고 ${path} 만 있다. uk migrate 가 끝나지 않았다. uk migrate 를 다시 실행한다`,
+  'project.profilesBoth': ({ path, other, format }) => `${path} 와 ${other} 가 둘 다 있다. 형식 ${format} 보드의 프로필 표는 ${path} 이고 ${other} 를 두지 않는다. 내용이 ${path} 에 있는지 확인한 뒤 ${other} 를 지운다`,
   'config.columnsEmpty': 'columns 가 비었거나 배열이 아니다',
   'config.columnDir': ({ at, dir }) => `${at}.dir 는 <숫자>-<영소문자> 형식이다: ${dir}`,
   'config.columnStatus': ({ at, status }) => `${at}.status 는 영소문자 · 숫자 · - 로 쓴다: ${status}`,
@@ -239,7 +239,7 @@ export default {
   'comment.reUsage': ({ refs }) => `--re 는 c<번호>[,c<번호>…] 형식이다: ${refs.join(', ')}`,
   'comment.reNotQuestion': ({ id, items }) => `--re 는 k${id} 의 question 코멘트를 가리킨다. 아닌 것: ${items.join(', ')}`,
   'comment.reMissing': '없다',
-  'comment.reFormat': ({ format }) => `이 보드는 형식 ${format} 이라 re 를 적지 않았다. 형식 2 까지의 보드는 question 의 답함을 뒤 코멘트로 추정한다. uhd-kanban migrate 로 형식 3 으로 바꾸면 re 로만 센다`,
+  'comment.reFormat': ({ format }) => `이 보드는 형식 ${format} 이라 re 를 적지 않았다. 형식 2 까지의 보드는 question 의 답함을 뒤 코멘트로 추정한다. uhd-kanban migrate 로 지금 형식으로 바꾸면 re 로만 센다`,
   'comment.noFrom': '이 세션의 이름을 claude agents --json 에서 찾지 못했다. --from 을 준다',
   'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} 이 코멘트 ${ref} 를 남겼다. 이 알림에는 코멘트 글을 넣지 않는다. 코멘트 글은 ${inbox} 로 읽는다`,
   'comment.peerSent': ({ name }) => `메인 ${name} 은 peer-bridge 피어라 pbridge send 로 알렸다`,
@@ -427,7 +427,7 @@ export default {
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
-  migrate [--dry-run]   옛 보드를 지금 형식(형식 3)으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
+  migrate [--dry-run]   옛 보드를 지금 형식(형식 4)으로 바꾼다. 형식 2 · 3 보드의 profiles.v2.json → profiles.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
   skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)
