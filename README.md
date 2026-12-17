@@ -98,20 +98,23 @@ Only the `### c<n> [<kind>]` header lines and two lines of `config.json` change.
 
 ## Board format
 
-`format` in `.uhd-kanban/config.json` is the board format. `uk init` in 0.24.0 writes `"format": 2` and creates the profile table at `.uhd-kanban/profiles.v2.json`. Boards made with 0.23.1 or earlier have no `format` and are format 1.
+`format` in `.uhd-kanban/config.json` is the board format. `uk init` in 0.42.0 writes `"format": 3` and creates the profile table at `.uhd-kanban/profiles.v2.json`. Boards made with 0.24.0 through 0.41.0 are format 2, and boards made with 0.23.1 or earlier have no `format` and are format 1.
 
-| Item | Format 1 | Format 2 |
-|---|---|---|
-| Profile table | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json` (has a `services` table) |
-| `service:` tag | Not accepted. `uk new` does not write the card and exits with code 1 | Accepted |
-| uk 0.23.1 or earlier | Reads the board | Exits with code 1 because `profiles.json` is missing |
+| Item | Format 1 | Format 2 | Format 3 |
+|---|---|---|---|
+| Profile table | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json` (has a `services` table) | Same as format 2 |
+| `service:` tag | Not accepted. `uk new` does not write the card and exits with code 1 | Accepted | Accepted |
+| Answered state of a `question` | Inferred from later comments on the same card | Same as format 1 | Answered only when the `re` of a later comment's header on the same card has its number |
+| `uk comment --re` | Writes the comment without `re` | Same as format 1 | Writes `re` |
+| uk 0.23.1 or earlier | Reads the board | Exits with code 1 because `profiles.json` is missing | Same as format 2 |
+| uk 0.24.0 through 0.41.0 | Reads the board | Reads the board | Prints that the format is newer than it reads and exits with code 1 |
 
 ```sh
 uk migrate --dry-run   # prints what would change
-uk migrate             # moves profiles.json to profiles.v2.json, adds the services table and writes "format": 2 to config.json
+uk migrate             # format 1: moves profiles.json to profiles.v2.json and adds the services table. Up to format 2: writes the numbers of questions counted as answered into re. Writes "format": 3 to config.json
 ```
 
-`uk migrate` changes the cards, then the profile table, then `config.json`, so a run that stopped halfway finishes when run again. Run again on a converted board, it changes nothing. If `profiles.json` is left on a format 2 board, uk commands print that it should be deleted and exit with code 1, because with that file uk 0.23.1 or earlier would read the board, ignore `service:` tags and start the cards with `claude --bg`.
+`uk migrate` changes the cards, then the profile table, then `config.json`, so a run that stopped halfway finishes when run again. Run again on a converted board, it changes nothing. When it converts a board up to format 2, for every `question` that `uk inbox` 0.41.0 or earlier counted as answered it writes that question's number into `re` of the later comment taken as its answer, so the list of unanswered questions stays the same. On 2026-12-17, on copies of six boards, `uk inbox <name> --kind question` of 0.41.0 before the conversion and of 0.42.0 after it printed the same items for all 18 recipient names. If `profiles.json` is left on a board of format 2 or later, uk commands print that it should be deleted and exit with code 1, because with that file uk 0.23.1 or earlier would read the board, ignore `service:` tags and start the cards with `claude --bg`.
 
 ## How the board is stored
 
@@ -167,7 +170,7 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 | Column and `type` | The card `type` is in `types` of its column |
 | Card id | One card id appears in one place on the board |
 | Frontmatter values | `id` is an integer. `title` is not empty and has no control characters. `priority` is a known value. `tags` and `commits` are lists of strings without control characters. `depends_on` and `collection` are lists of card ids. `session` is a session id (UUID). `type`, `session_executor`, `session_service`, `session_model` and `session_effort` are strings without control characters. `created_at`, `updated_at`, `completed_at` and `session_started_at` are time strings |
-| Comments | Each `### c<n> [kind]` kind is in `comments.kinds` of `config.json`. The names in `from` and `to` are not empty and have no space, comma, `=`, `[`, `]` or control character. `at` is a time string. When the header has `re=c<n>`, n is the number of an earlier comment. The text has no control character other than tab and newline |
+| Comments | Each `### c<n> [kind]` kind is in `comments.kinds` of `config.json`. The names in `from` and `to` are not empty and have no space, comma, `=`, `[`, `]` or control character. `at` is a time string. When the header has `re=c<n>[,c<n>…]`, the numbers are numbers of earlier comments, in increasing order without repeats. The text has no control character other than tab and newline |
 | `status_history` | Each entry has the form `<ISO 8601 UTC> <status>`, entries are in time order, and the last entry is the current column (for an archived card, a column of `archive.columns`). A different last entry means the file was moved without a command |
 
 ### Default columns
@@ -209,7 +212,7 @@ Card sessions run without permission prompts because nobody is present to answer
 | `model:fast` | `haiku` |
 | `model:user` | none. The card is for a person and `uk run` does not start it. |
 
-Card sessions report back through comments. `uk comment` appends a comment, and `uk inbox` lists comments addressed to a session that have not been answered. `uk comment` sends nothing to the recipient session; the recipient session takes the comments from the board.
+Card sessions report back through comments. `uk comment` appends a comment, and `uk inbox` lists the `question` comments addressed to a session that have not been answered (other kinds are read with `--kind` or `--all`). Only questions have an answered state. A comment that answers a `question` points to it with `uk comment --re c<number>`, and on a format 3 board only questions pointed to this way are answered. `uk comment` sends nothing to the recipient session; the recipient session takes the comments from the board.
 
 `progress`, `question` and `result` go to the main session whatever `--to` says (`user` included). When a recipient session takes comments depends on the kind of session.
 
@@ -246,7 +249,7 @@ On 2026-12-11 a codex card was started for real with peer-bridge `2f1f697`. The 
 
 ### Choosing among listed candidates at launch: routes
 
-List service and model candidates in order under `routes` in `profiles.v2.json` and tag a card `service:@<route name>`. When `uk run` starts the card it asks `pbridge doctor` for each candidate whether that CLI can take work now, and starts the first one that can. Only format 2 boards take routes.
+List service and model candidates in order under `routes` in `profiles.v2.json` and tag a card `service:@<route name>`. When `uk run` starts the card it asks `pbridge doctor` for each candidate whether that CLI can take work now, and starts the first one that can. Only boards of format 2 or later take routes.
 
 ```json
 "routes": {
@@ -278,9 +281,9 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk renumber` | Renumbers the order prefixes of one column |
 | `uk set` | Changes title, priority, tags, `depends_on` or `collection` |
 | `uk archive` | Moves cards that entered a column of `archive.columns` (default `done`) more than `archive.after_days` (default 7) days ago to `kanban/archived/`. `archive.columns` may include `cancelled`. Such cards still do not count as finished in the graphs, and cards that depend on them stay blocked as before archiving |
-| `uk comment` | Appends a comment. Sends nothing to the recipient session, and prints a `#` line for a recipient name that cannot receive |
+| `uk comment` | Appends a comment. Sends nothing to the recipient session, and prints a `#` line for a recipient name that cannot receive. `--re c<number>` writes the `question` this comment answers into the header (format 3) |
 | `uk message-log` | Writes one message from stdin to `.uhd-kanban/message-log/`. The board monitor mod's `session.send` hook calls it |
-| `uk inbox` | Lists unanswered comments addressed to a session. `--pull` and `--turn` print the numbers of comments not yet delivered to that recipient name with the command to read them, and record them in that board's `.uhd-kanban/delivered.json`. The board monitor mod runs `--pull`; an executor runs `--turn` between turns. `--board <board root>` and `--board-key <key>` read another board |
+| `uk inbox` | Lists unanswered `question` comments addressed to a session. `--kind` lists comments of those kinds, and `--all` lists comments of every kind, answered questions and archived cards too. `--pull` and `--turn` print the numbers of comments not yet delivered to that recipient name with the command to read them, and record them in that board's `.uhd-kanban/delivered.json`. The board monitor mod runs `--pull`; an executor runs `--turn` between turns. `--board <board root>` and `--board-key <key>` read another board |
 | `uk main` | Prints the main session that card sessions report to, or registers one with `--set`. `--peer-bridge` registers a peer-bridge peer as the main |
 | `uk run` | Starts a card as a `claude --bg` session. A `service:` tagged card is started by its executor. A route card (`service:@<route>`) is started with the candidate it chooses |
 | `uk merge` | Fast-forwards the current branch to the worktree branch of a reviewed card session. For an executor card it finds the worktree by its branch `worktree-k<id>-…`, and `--worktree` picks one when there are several |
@@ -288,7 +291,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk guard` | Decides whether a session may edit a file (used by the hook) |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |
 | `uk flow` | Prints milestone groups, cards, `depends_on`, card sessions and messages between sessions (used by the session flow pane) |
-| `uk migrate` | Converts an older board to format 2. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |
+| `uk migrate` | Converts an older board to format 3. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale` |
 | `uk locale` | Prints the language used in the current directory (used by the pane) |
 | `uk skill` | Installs, updates or removes the `uhd-kanban` skill that Antigravity and Codex both read (`SKILL.md` and the launcher `scripts/uk.mjs`), by default in `~/.agents/skills/uhd-kanban`. It does not overwrite or remove files it did not write |
 

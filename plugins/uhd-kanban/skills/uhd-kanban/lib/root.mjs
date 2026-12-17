@@ -6,18 +6,18 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameS
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { callerSessionId, claudeConfigDir, readAgents, sessionById } from './agents.mjs'
-import { BOARD_FORMAT, LEGACY_FORMAT } from './format.mjs'
+import { LEGACY_FORMAT } from './format.mjs'
 import { git, gitPath } from './git.mjs'
 
 export const SETTINGS_DIR = '.uhd-kanban'
 export const BOARD_DIR = 'kanban'
 
-// 보드 형식(config.json 의 format, 규칙은 format.mjs)마다 프로필 표 파일의 이름.
-const PROFILES_NAMES = { [LEGACY_FORMAT]: 'profiles.json', [BOARD_FORMAT]: 'profiles.v2.json' }
+// 보드 형식(config.json 의 format, 규칙은 format.mjs)에 맞는 프로필 표 파일의 이름. 형식 2 부터는 같은 이름이다.
+const profilesName = (format) => (format == LEGACY_FORMAT ? 'profiles.json' : 'profiles.v2.json')
 
 // `.uhd-kanban/` 아래 설정 파일의 경로.
 export const configFile = (root) => join(root, SETTINGS_DIR, 'config.json')
-export const profilesFile = (root, format) => join(root, SETTINGS_DIR, PROFILES_NAMES[format])
+export const profilesFile = (root, format) => join(root, SETTINGS_DIR, profilesName(format))
 export const mainFile = (root) => join(root, SETTINGS_DIR, MAIN_NAME)
 
 // `.uhd-kanban/` 아래에서 uk 가 실행 중에 만드는 파일의 이름. 만드는 코드(lock.mjs · message-log.mjs · delivery.mjs · mainFile)가 이 이름을 쓰고, 무시 규칙(IGNORE_ENTRIES)이 같은 이름에서 나온다.

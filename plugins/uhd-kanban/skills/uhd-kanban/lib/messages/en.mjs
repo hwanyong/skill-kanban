@@ -80,7 +80,7 @@ export default {
   'comments.badTime': ({ at, time }) => `${at}: at is not a date: ${time}`,
   'comments.badTo': ({ at }) => `${at}: a name in to is empty or contains a space, a comma, =, [, ] or a control character`,
   'comments.badFrom': ({ at }) => `${at}: the name in from is empty or contains a space, a comma, =, [, ] or a control character`,
-  'comments.badRe': ({ at, re }) => `${at}: re=c${re} is not the number of an earlier comment`,
+  'comments.badRe': ({ at, re }) => `${at}: re=${re} is not a list of earlier comment numbers in increasing order without repeats`,
   'comments.textControl': ({ at }) => `${at}: the comment text contains a control character other than tab and newline`,
   'comments.headerLike': ({ at }) => `${at}: starts with ### c but is not a comment header line`,
   'comments.textBeforeFirst': ({ at, section }) => `${at}: text appears under ${section} before the first comment header line`,
@@ -95,14 +95,14 @@ export default {
   'profiles.ultracode': ({ name }) => `models.${name}.ultracode must be true, false or null`,
   'profiles.settings': ({ name }) => `models.${name}.settings must be the path of a Claude Code settings file (a non-empty string)`,
   'profiles.effort': ({ key }) => `effort.${key} must be an array of effort values`,
-  'profiles.servicesFormat': ({ format }) => `services is only for format 2 boards. This board is format ${format}. Convert it with uhd-kanban migrate`,
+  'profiles.servicesFormat': ({ format }) => `services is only for boards of format 2 or later. This board is format ${format}. Convert it with uhd-kanban migrate`,
   'profiles.services': 'services must be an object keyed by service name',
   'profiles.serviceName': ({ name, known }) => `services.${name} is a service uhd-kanban does not know (known: ${known.join(', ')})`,
   'profiles.serviceRetired': ({ name, program, version, file }) => `services.${name} is a service whose support was removed in ${version} (${program}). Remove that entry from ${file}`,
   'profiles.serviceOption': ({ name, profile, key, services }) => `services.${name}.models.${profile}.${key}: ${key} is only for ${services.join(', ')}`,
   'profiles.serviceModels': ({ name }) => `services.${name}.models must be an object keyed by uk profile name (lowercase letters, digits, -) whose values are { "model": the model value given to that service, "provider": a provider id, "profile": a codex profile name } objects. model is a non-empty string; provider and profile (the name for codex exec -p) are names of letters, digits, _ and - (TOML bare keys) and may be left out`,
   'profiles.serviceEffort': ({ name }) => `services.${name}.effort must be an array of the effort values that service accepts (an empty array if it accepts none)`,
-  'profiles.routesFormat': ({ format }) => `routes is only for format 2 boards. This board is format ${format}. Convert it with uhd-kanban migrate`,
+  'profiles.routesFormat': ({ format }) => `routes is only for boards of format 2 or later. This board is format ${format}. Convert it with uhd-kanban migrate`,
   'profiles.routes': 'routes must be an object keyed by route name whose values are candidate arrays',
   'profiles.routeName': ({ name }) => `route names in routes use lowercase letters, digits and -: ${name}`,
   'profiles.routeCandidates': ({ name }) => `routes.${name} must be a non-empty array of candidates { "service", "model", "effort" }`,
@@ -112,7 +112,7 @@ export default {
   'tags.serviceCount': ({ count }) => `There are ${count} service: tags`,
   'tags.serviceUnknown': ({ service, known }) => `service:${service} is a service uhd-kanban does not know (known: ${known.join(', ')}). Claude Code cards have no service: tag`,
   'tags.serviceRetired': ({ service, program, version, known }) => `service:${service} is a service whose support was removed in ${version} (${program}). Change it to another service: tag (${known.join(', ')}), or remove the service: tag to start the card with Claude Code`,
-  'tags.serviceFormat': ({ service, format }) => `service:${service} is only for format 2 boards. This board is format ${format}. Convert it with uhd-kanban migrate`,
+  'tags.serviceFormat': ({ service, format }) => `service:${service} is only for boards of format 2 or later. This board is format ${format}. Convert it with uhd-kanban migrate`,
   'tags.serviceNoTable': ({ service, file }) => `${file} has no services table for service:${service}. Add models and effort to services.${service}`,
   'tags.serviceUltracode': ({ service }) => `ultracode is only for Claude Code cards. Remove it from the service:${service} card`,
   'tags.routeUnknown': ({ route, known, file }) => `route ${route} of service:@${route} is not in routes of ${file} (known: ${known.length > 0 ? known.join(', ') : 'none'})`,
@@ -208,7 +208,7 @@ export default {
 This task is uhd-kanban card k${id}. The card file is ${glob} and the project root is ${root}.
 - Each time you finish a step, leave \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<what you did · what comes next>"\`. If the session is interrupted, work resumes from this comment.
 - If you have a question, leave \`--kind question\`; when you finish, leave \`--kind result\`. A question with a choice states in its body what must be decided, 2 to 4 options (each with its outcome and cost), the recommended option and why, and the work that stops until the answer arrives. The recipient chooses by reading only this comment. \`progress\`, \`question\` and \`result\` go to the main session whatever \`--to\` says (passing them on to \`user\` is the main session's job).${delivery}${finish}
-- Read comments addressed to this session with \`${cli} inbox ${session}\`.${worktree}${comments}`,
+- Read all comments addressed to this session with \`${cli} inbox ${session} --all\`. When you answer a \`question\` addressed to this session, add \`--re c<number>\` to \`${cli} comment\`.${worktree}${comments}`,
   'prompt.worktree': ({ commit, cli, id }) => `\n- When this card was started, HEAD of the project root was ${commit}. After you enter a worktree and before you change any file, run \`git merge-base --is-ancestor ${commit} HEAD\` in that directory as a Bash call of its own. Do not append another command such as \`; echo $?\`: worktree isolation refuses that form. If it ends with no output, the worktree has this commit. If the tool result starts with \`Exit code\`, it lacks the commit: change nothing, report it with \`--kind question\`, and wait for the answer.\n- Commit your changes on the worktree's branch. Do not merge them into main or any other branch. The main session merges them with \`${cli} merge k${id}\` after review.`,
   'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- When this card was started, HEAD of the project root was ${commit}. Before you change any file, create a worktree from the project root ${root} with \`git worktree add ${dir}-<short-name> -b ${branch}<short-name> ${commit}\`, and make and commit every change inside it. Name \`<short-name>\` with lowercase letters, digits and \`-\`, and use the same value in both places. Do not change files in the project root checkout.\n- Write the path and branch of the worktree you created in your first \`[progress]\` comment and in your \`[result]\` comment. If you create more worktrees, list all of them.\n- Do not push, and do not merge into any other branch. The main session merges after review with \`${cli} merge k${id} --worktree <that worktree path>\`.`,
   // delivery in prompt.start. The same text goes to a Claude Code card session and to an executor card session (service: tag). The receiving session takes the comments (docs/comment-delivery.md), so the text does not ask the session to send anything.
@@ -237,7 +237,11 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'args.required': ({ flag }) => `${flag} is required`,
   'comment.textOrFile': 'Give exactly one of --text and --text-file',
   'comment.agentsFailed': ({ message }) => `Could not read claude agents --json, so recipient names were not checked: ${message}`,
-  'comment.usage': 'Usage: comment <k id> --kind <kind> --to <name> (--text | --text-file)',
+  'comment.usage': 'Usage: comment <k id> --kind <kind> --to <name> [--re c<n>,…] (--text | --text-file)',
+  'comment.reUsage': ({ refs }) => `--re takes c<n>[,c<n>…]: ${refs.join(', ')}`,
+  'comment.reNotQuestion': ({ id, items }) => `--re points to question comments of k${id}. Not one: ${items.join(', ')}`,
+  'comment.reMissing': 'none',
+  'comment.reFormat': ({ format }) => `This board is format ${format}, so re was not written. Boards up to format 2 infer whether a question was answered from later comments. Convert it to format 3 with uhd-kanban migrate to count only re`,
   'comment.noFrom': 'The name of this session was not found in claude agents --json. Give --from',
   'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} left comment ${ref}. This notice does not carry the comment text. Read it with ${inbox}`,
   'comment.peerSent': ({ name }) => `Main ${name} is a peer-bridge peer, so it was notified with pbridge send`,
@@ -268,7 +272,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'recipients.badFile': ({ path }) => `${path} is not in the recipient board list format ({ "<recipient>": ["<board root>", …] }). Fix or delete it. After deletion, a session running outside a board's directory does not pick up that board's comments until the next comment to its name`,
   'delivery.badRecord': ({ path }) => `${path} is not in the delivery record format ({ "<recipient>": ["k<id>:c<n>", …] }). Fix or delete it. After deletion, the next pull of each recipient records the comments then on the board as delivered`,
   'inbox.answered': 'answered',
-  'inbox.summary': ({ name, count: n }) => `${count(n, 'unanswered comment')} addressed to ${name}`,
+  'inbox.summary': ({ name, count: n }) => `${count(n, 'unanswered question')} addressed to ${name}`,
+  'inbox.summaryKinds': ({ name, count: n }) => `${count(n, 'comment')} addressed to ${name}. Of the questions, only unanswered ones are listed`,
   'inbox.summaryAll': ({ name, count: n }) => `${count(n, 'comment')} addressed to ${name}`,
   'main.none': 'No main session is registered. Run uhd-kanban main --set in the main session',
   'main.show': ({ name, session, at }) => `Main session ${name} · session ${session} · registered ${at}`,
@@ -306,6 +311,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) Would change ${count(headers, 'header line')} in ${cards} of ${count(total, 'card')} · config.json ${config ? 'would change' : 'unchanged'}`,
   'migrate.format': ({ from, to, profiles, next }) => `Format ${from} → ${to}: moved ${profiles} to ${next}`,
   'migrate.services': ({ path }) => `Added the services table (values from templates/profiles.json) to ${path}`,
+  'migrate.replies': ({ from, to, questions, headers, cards }) => `Format ${from} → ${to}: wrote the numbers of ${count(questions, 'question comment')} counted as answered so far into re on ${count(headers, 'header line')} of the later comments taken as their answers (${count(cards, 'card')})`,
+  'migrate.repliesDry': ({ from, to, questions, headers, cards }) => `(dry-run) Format ${from} → ${to}: would write the numbers of ${count(questions, 'question comment')} counted as answered so far into re on ${count(headers, 'header line')} of the later comments taken as their answers (${count(cards, 'card')})`,
   'migrate.servicesDry': ({ path }) => `(dry-run) Would add the services table (values from templates/profiles.json) to ${path}`,
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) Format ${from} → ${to}: would move ${profiles} to ${next}`,
   'migrate.profilesBoth': ({ from, to }) => `Both ${from} and ${to} exist, so the profile table cannot be chosen. Nothing was changed. Delete the one not in use and run again`,
@@ -410,8 +417,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   renumber <status>
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
-  comment <k id> --kind <kind> --to <name>[,<name>] [--from <name>] (--text <text> | --text-file <path>)
-  inbox [<name>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <board root> | --board-key <key>] [--json]   --refs prints only those comments, answered or not. --board reads that board instead of the one for the current directory. --board-key is the value --pull writes in the read command for another board; it finds that board in the recipient board list
+  comment <k id> --kind <kind> --to <name>[,<name>] [--re c<n>[,c<n>…]] [--from <name>] (--text <text> | --text-file <path>)   --re names the question comments of the same card that this comment answers. On a format 3 board those questions become answered
+  inbox [<name>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <board root> | --board-key <key>] [--json]   Without --kind it lists only unanswered questions. With --kind it lists comments of those kinds, and of the questions only unanswered ones. Only questions have an answered state. --all lists comments of every kind and archived cards too. --refs prints only those comments, answered or not. --board reads that board instead of the one for the current directory. --board-key is the value --pull writes in the read command for another board; it finds that board in the recipient board list
   inbox [<name>] --pull [--kind a,b]   prints the numbers of the comments not yet delivered to the receiving name and the command to read them, and records them in .uhd-kanban/delivered.json. It does not print comment text. The board monitor mod calls it. It reads this session's board and the other boards that have written a comment to that name. Without a name, the name of this session; exit code 5 when this session has no name
   inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Like --pull, prints the numbers of comments not yet delivered to that card session and the command to read them. Exit code 4 when the card has left the run.status column and there is nothing to print
   main [--set [<name>] [--peer-bridge]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). With --peer-bridge the main is a peer-bridge peer and the name is its handle. Without a name, this session
@@ -422,7 +429,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
-  migrate [--dry-run]   converts an old board to the current format: profiles.json → profiles.v2.json and format in config.json; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
+  migrate [--dry-run]   converts an old board to the current format (format 3): profiles.json → profiles.v2.json and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale
   locale                prints the output language (ko · en) used in this directory
   skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity and Codex read
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)

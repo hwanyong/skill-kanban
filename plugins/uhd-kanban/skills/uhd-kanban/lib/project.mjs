@@ -234,7 +234,7 @@ export const loadProject = (cwd = process.cwd()) => {
   const problems = validateConfig(config)
   if (problems.length > 0) throw new ProjectError(t('project.invalid', { path: configPath, problems }))
   const format = boardFormat(config)
-  // 형식 2 보드에 profiles.json 이 남아 있으면 0.23.1 까지의 uk 가 그 파일로 보드를 읽는다(format.mjs 의 머리 주석).
+  // 형식 2 이상 보드에 profiles.json 이 남아 있으면 0.23.1 까지의 uk 가 그 파일로 보드를 읽는다(format.mjs 의 머리 주석).
   const legacyProfiles = profilesFile(root, LEGACY_FORMAT)
   if (format != LEGACY_FORMAT && existsSync(legacyProfiles)) throw new ProjectError(t('project.legacyProfiles', { path: legacyProfiles, format, current: profilesFile(root, format) }))
   const profilesPath = profilesFile(root, format)

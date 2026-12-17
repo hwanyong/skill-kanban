@@ -95,20 +95,23 @@ uk migrate             # comments.kinds 를 바꾸고 "locale": "ko" 를 넣고,
 
 ## 보드 형식
 
-`.uhd-kanban/config.json` 의 `format` 이 보드 형식이다. 0.24.0 의 `uk init` 은 `"format": 2` 를 적고 프로필 표를 `.uhd-kanban/profiles.v2.json` 에 만든다. 0.23.1 까지 만든 보드는 `format` 이 없는 형식 1 이다.
+`.uhd-kanban/config.json` 의 `format` 이 보드 형식이다. 0.42.0 의 `uk init` 은 `"format": 3` 을 적고 프로필 표를 `.uhd-kanban/profiles.v2.json` 에 만든다. 0.24.0 부터 0.41.0 까지 만든 보드는 형식 2 이고, 0.23.1 까지 만든 보드는 `format` 이 없는 형식 1 이다.
 
-| 항목 | 형식 1 | 형식 2 |
-|---|---|---|
-| 프로필 표 | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json`(`services` 표가 있다) |
-| `service:` 태그 | 받지 않는다. `uk new` 는 카드를 쓰지 않고 종료 코드 1 로 끝난다 | 받는다 |
-| 0.23.1 까지의 uk | 읽는다 | `profiles.json` 이 없어 종료 코드 1 로 끝난다 |
+| 항목 | 형식 1 | 형식 2 | 형식 3 |
+|---|---|---|---|
+| 프로필 표 | `.uhd-kanban/profiles.json` | `.uhd-kanban/profiles.v2.json`(`services` 표가 있다) | 형식 2 와 같다 |
+| `service:` 태그 | 받지 않는다. `uk new` 는 카드를 쓰지 않고 종료 코드 1 로 끝난다 | 받는다 | 받는다 |
+| `question` 의 답함 | 같은 카드의 뒤 코멘트로 추정한다 | 형식 1 과 같다 | 같은 카드의 뒤 코멘트 머리 줄의 `re` 에 그 번호가 있을 때만 답함이다 |
+| `uk comment --re` | 코멘트만 쓰고 `re` 는 적지 않는다 | 형식 1 과 같다 | `re` 를 적는다 |
+| 0.23.1 까지의 uk | 읽는다 | `profiles.json` 이 없어 종료 코드 1 로 끝난다 | 형식 2 와 같다 |
+| 0.24.0 부터 0.41.0 까지의 uk | 읽는다 | 읽는다 | 이 판보다 새 형식이라고 출력하고 종료 코드 1 로 끝난다 |
 
 ```sh
 uk migrate --dry-run   # 바꿀 것을 출력한다
-uk migrate             # profiles.json 을 profiles.v2.json 으로 옮기고, services 표를 더하고, config.json 에 "format": 2 를 적는다
+uk migrate             # 형식 1 은 profiles.json 을 profiles.v2.json 으로 옮기고 services 표를 더한다. 형식 2 까지는 답함으로 센 question 의 번호를 re 에 적는다. config.json 에 "format": 3 을 적는다
 ```
 
-`uk migrate` 는 카드 → 프로필 표 → `config.json` 차례로 바꾸므로 중간에 멈춰도 다시 실행하면 이어서 끝난다. 끝난 보드에서 다시 실행하면 아무것도 바꾸지 않는다. 형식 2 보드에 `profiles.json` 이 남아 있으면 uk 의 명령이 그 파일을 지우라고 출력하고 종료 코드 1 로 끝난다. 그 파일이 있으면 0.23.1 까지의 uk 가 그 보드를 읽어 `service:` 태그를 무시하고 `claude --bg` 로 띄우기 때문이다.
+`uk migrate` 는 카드 → 프로필 표 → `config.json` 차례로 바꾸므로 중간에 멈춰도 다시 실행하면 이어서 끝난다. 끝난 보드에서 다시 실행하면 아무것도 바꾸지 않는다. 형식 2 까지의 보드를 바꿀 때는 0.41.0 까지의 `uk inbox` 가 답함으로 센 `question` 마다, 답으로 본 뒤 코멘트의 `re` 에 그 번호를 적는다. 그래서 바꾼 뒤에도 답하지 않은 질문 목록이 같다. 2026-12-17 보드 사본 여섯 개에서, 바꾸기 전 0.41.0 과 바꾼 뒤 0.42.0 의 `uk inbox <이름> --kind question` 이 받는 이름 18개 모두에서 같은 항목을 냈다. 형식 2 이상 보드에 `profiles.json` 이 남아 있으면 uk 의 명령이 그 파일을 지우라고 출력하고 종료 코드 1 로 끝난다. 그 파일이 있으면 0.23.1 까지의 uk 가 그 보드를 읽어 `service:` 태그를 무시하고 `claude --bg` 로 띄우기 때문이다.
 
 ## 보드 파일 배치
 
@@ -164,7 +167,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | 열과 `type` | 카드의 `type` 이 그 열의 `types` 에 있다 |
 | 카드 id | 카드 id 하나가 보드의 한 곳에만 있다 |
 | frontmatter 값 | `id` 는 정수다. `title` 은 비지 않았고 제어 문자가 없다. `priority` 는 정해진 값이다. `tags` · `commits` 는 제어 문자가 없는 문자열 목록이다. `depends_on` · `collection` 은 카드 id 목록이다. `session` 은 session id(UUID)다. `type` · `session_executor` · `session_service` · `session_model` · `session_effort` 는 제어 문자가 없는 문자열이다. `created_at` · `updated_at` · `completed_at` · `session_started_at` 은 시각 문자열이다 |
-| 코멘트 | `### c<n> [kind]` 의 kind 가 `config.json` 의 `comments.kinds` 에 있다. `from` · `to` 의 이름은 비지 않았고 공백 · `,` · `=` · `[` · `]` · 제어 문자가 없다. `at` 은 시각 문자열이다. 머리 줄에 `re=c<n>` 이 있으면 n 은 그 코멘트보다 앞 코멘트의 번호다. 본문에는 탭 · 개행 밖의 제어 문자가 없다 |
+| 코멘트 | `### c<n> [kind]` 의 kind 가 `config.json` 의 `comments.kinds` 에 있다. `from` · `to` 의 이름은 비지 않았고 공백 · `,` · `=` · `[` · `]` · 제어 문자가 없다. `at` 은 시각 문자열이다. 머리 줄에 `re=c<n>[,c<n>…]` 이 있으면 그 번호는 그 코멘트보다 앞 코멘트의 번호이고, 작은 것부터 겹치지 않게 적는다. 본문에는 탭 · 개행 밖의 제어 문자가 없다 |
 | `status_history` | 항목이 `<ISO 8601 UTC> <status>` 형식이고 시각 차례이며, 마지막 항목이 지금 열(아카이브한 카드는 `archive.columns` 의 열)이다. 마지막 항목이 다르면 명령을 거치지 않고 파일을 옮긴 것이다 |
 
 ### 기본 열
@@ -206,7 +209,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `model:fast` | `haiku` |
 | `model:user` | 없음. 사람이 하는 카드이고 `uk run` 이 띄우지 않는다 |
 
-카드 세션은 코멘트로 보고한다. `uk comment` 는 코멘트를 덧붙이고, `uk inbox` 는 그 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `uk comment` 는 받는 세션에 메시지를 보내지 않는다. 받는 세션이 보드에서 코멘트를 가져간다.
+카드 세션은 코멘트로 보고한다. `uk comment` 는 코멘트를 덧붙이고, `uk inbox` 는 그 세션 앞으로 온 `question` 중 답하지 않은 것을 출력한다(다른 kind 는 `--kind` · `--all` 로 읽는다). 답함은 `question` 에만 있다. `question` 에 답하는 코멘트는 `uk comment --re c<번호>` 로 그 질문을 가리키고, 형식 3 보드에서는 이렇게 가리킨 질문만 답함이 된다. `uk comment` 는 받는 세션에 메시지를 보내지 않는다. 받는 세션이 보드에서 코멘트를 가져간다.
 
 `progress` · `question` · `result` 는 `--to` 가 무엇이든(`user` 여도) 메인 세션이 받는다. 받는 세션이 코멘트를 가져가는 때는 세션 종류마다 다르다.
 
@@ -243,7 +246,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 
 ### 후보를 적어 두고 띄울 때 고르기: routes
 
-`profiles.v2.json` 의 `routes` 에 서비스 · 모델 후보를 차례대로 적고 카드에 `service:@<route 이름>` 태그를 달면, `uk run` 이 띄울 때 후보마다 `pbridge doctor` 로 그 CLI 가 지금 일을 받을 수 있는지 보고 첫 후보로 띄운다. 형식 2 보드에서만 쓴다.
+`profiles.v2.json` 의 `routes` 에 서비스 · 모델 후보를 차례대로 적고 카드에 `service:@<route 이름>` 태그를 달면, `uk run` 이 띄울 때 후보마다 `pbridge doctor` 로 그 CLI 가 지금 일을 받을 수 있는지 보고 첫 후보로 띄운다. 형식 2 이상 보드에서만 쓴다.
 
 ```json
 "routes": {
@@ -275,9 +278,9 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk renumber` | 한 열의 순서 번호를 다시 매긴다 |
 | `uk set` | 제목 · 우선순위 · 태그 · `depends_on` · `collection` 을 바꾼다 |
 | `uk archive` | `archive.columns`(기본 `done`)의 열에 들어간 뒤 `archive.after_days`(기본 7)일이 지난 카드를 `kanban/archived/` 로 옮긴다. `cancelled` 도 `archive.columns` 에 넣을 수 있다. 그래도 그래프의 끝난 카드로 세지 않고, 그 카드를 기다리는 카드는 아카이브 전처럼 막힌다 |
-| `uk comment` | 코멘트를 덧붙인다. 받는 세션에 보내지 않고, 받지 못할 받는 이름에는 `#` 줄을 출력한다 |
+| `uk comment` | 코멘트를 덧붙인다. 받는 세션에 보내지 않고, 받지 못할 받는 이름에는 `#` 줄을 출력한다. `--re c<번호>` 는 그 코멘트가 답하는 `question` 을 머리 줄에 적는다(형식 3) |
 | `uk message-log` | stdin 의 메시지 하나를 `.uhd-kanban/message-log/` 에 적는다. 보드 모니터 mod 의 `session.send` 훅이 부른다 |
-| `uk inbox` | 한 세션 앞으로 온 코멘트 중 답하지 않은 것을 출력한다. `--pull` · `--turn` 은 그 받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 출력하고 그 보드의 `.uhd-kanban/delivered.json` 에 기록한다. `--pull` 은 보드 모니터 mod 가, `--turn` 은 실행기가 턴 사이에 실행한다. `--board <보드 루트>` · `--board-key <key>` 는 다른 보드를 읽는다 |
+| `uk inbox` | 한 세션 앞으로 온 `question` 중 답하지 않은 것을 출력한다. `--kind` 는 그 kind 의 코멘트를, `--all` 은 모든 kind 의 코멘트와 답한 질문 · 아카이브한 카드까지 출력한다. `--pull` · `--turn` 은 그 받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 출력하고 그 보드의 `.uhd-kanban/delivered.json` 에 기록한다. `--pull` 은 보드 모니터 mod 가, `--turn` 은 실행기가 턴 사이에 실행한다. `--board <보드 루트>` · `--board-key <key>` 는 다른 보드를 읽는다 |
 | `uk main` | 카드 세션이 보고하는 메인 세션을 출력하거나 `--set` 으로 등록한다. `--peer-bridge` 는 peer-bridge 피어를 메인으로 등록한다 |
 | `uk run` | 카드를 `claude --bg` 세션으로 띄운다. `service:` 태그 카드는 그 실행기로 띄운다. route 카드(`service:@<route>`)는 후보를 고른 뒤 그 후보로 띄운다 |
 | `uk merge` | 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합친다. 실행기 카드는 브랜치 `worktree-k<id>-…` 로 worktree 를 찾고, 여럿이면 `--worktree` 로 고른다 |
@@ -285,7 +288,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk guard` | 그 세션이 그 파일을 고쳐도 되는지 판정한다(훅이 쓴다) |
 | `uk board` | 열마다 카드 수, 세션 상태, milestone 마다 끝난 수 / 전체 수를 출력한다(pane 이 쓴다) |
 | `uk flow` | milestone 묶음 · 카드 · `depends_on` · 카드 세션 · 세션 사이 메시지를 출력한다(세션 흐름 pane 이 쓴다) |
-| `uk migrate` | 옛 보드를 형식 2 로 바꾼다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |
+| `uk migrate` | 옛 보드를 형식 3 으로 바꾼다. 형식 2 까지의 보드는 답함으로 센 `question` 의 번호를 답으로 본 코멘트의 `re` 에 적는다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다 |
 | `uk locale` | 지금 디렉터리에서 쓸 언어를 출력한다(pane 이 쓴다) |
 | `uk skill` | Antigravity · Codex 가 함께 읽는 `uhd-kanban` 스킬(`SKILL.md` 와 실행 스크립트 `scripts/uk.mjs`)을 설치 · 갱신 · 제거한다. 기본 경로는 `~/.agents/skills/uhd-kanban` 이다. 이 명령이 쓰지 않은 파일은 덮어쓰거나 지우지 않는다 |
 

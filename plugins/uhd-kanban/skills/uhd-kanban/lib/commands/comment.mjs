@@ -10,7 +10,10 @@
 // 그 이름의 세션이 이 보드 밖 디렉터리에서 돌아도 uk inbox --pull 이 이 보드를 읽게 하려는 것이다. 적지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
 // 메인이 peer-bridge 피어(lib/main.mjs 의 bridgedMain)이면 main 앞 코멘트는 쓴 뒤(보드 lock 을 놓은 뒤) pbridge send 로 알린다(lib/bridge.mjs). 그 피어에는 보드 모니터 mod 가 없기 때문이다.
 // 알림에는 코멘트 번호와 읽을 명령만 적는다. 보내지 못해도 코멘트는 카드에 있으므로 종료 코드는 0 이고 stderr 에 이유를 낸다.
-// uhd-kanban comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
+// --re: 이 코멘트가 답하는 같은 카드의 question 코멘트 번호(c<번호>[,c<번호>…])를 머리 줄의 re 에 적는다. 형식 3 보드에서는 그 question 이 답함이 된다(docs/comment-delivery.md 5.4).
+// 형식 2 까지의 보드에서는 re 를 적지 않고 코멘트만 쓴 뒤 stdout 에 `# --re: <이유>` 줄을 낸다. 그 판의 답함은 뒤 코멘트로 추정하므로 re 를 쓰지 않고,
+// 0.41.0 까지의 uk 가 목록인 re 를 읽지 못하기 때문이다(lib/format.mjs). 가리킨 코멘트가 없거나 question 이 아니면 아무것도 쓰지 않고 끝난다.
+// uhd-kanban comment <k id> --kind <kind> --to <이름>[,<이름>] [--re c<번호>[,c<번호>…]] [--from <이름>] (--text <글> | --text-file <경로>)
 
 import { relative } from 'node:path'
 import { t } from '../i18n.mjs'
@@ -18,6 +21,8 @@ import { UsageError, VALUE, cardId, listFrom, readFlagFile, stringFlag } from '.
 import { findCard, updateCard } from '../cards.mjs'
 import { now } from '../time.mjs'
 import { USER, appendComment, commentRef, isName, textProblems } from '../comments.mjs'
+import { hasReplies } from '../format.mjs'
+import { QUESTION_KIND } from '../kinds.mjs'
 import { isDeliveryName } from '../delivery.mjs'
 import { addRecipientBoard, recipientsFile } from '../recipients.mjs'
 import { editBoard } from '../edit.mjs'
@@ -33,6 +38,22 @@ const readText = (flags) => {
   if (given.length != 1) throw new UsageError(t('comment.textOrFile'))
   return given[0] == 'text' ? flags.text : readFlagFile(flags, 'text-file')
 }
+
+// --re 의 값. 반환: question 번호를 작은 것부터 겹치지 않게 늘어놓은 목록.
+const REPLY_REF = /^c\d+$/
+const replyRefs = (value) => {
+  const refs = listFrom(value)
+  const bad = refs.filter((ref) => !REPLY_REF.test(ref) || Number(ref.slice(1)) < 1)
+  if (bad.length > 0) throw new UsageError(t('comment.reUsage', { refs: bad }))
+  return [...new Set(refs.map((ref) => Number(ref.slice(1))))].sort((a, b) => a - b)
+}
+
+// --re 가 가리킨 번호 중 그 카드에서 읽는 question 코멘트(lib/comments.mjs 의 checkComments)가 아닌 것의 글. 모두 question 이면 빈 목록이다.
+const notQuestions = (card, replies) => replies.flatMap((n) => {
+  const comment = card.comments.find((item) => item.n == n)
+  if (comment?.kind == QUESTION_KIND) return []
+  return [`c${n} ${comment == null ? `(${t('comment.reMissing')})` : `[${comment.kind}]`}`]
+})
 
 // 세션 목록을 못 읽어도 코멘트는 쓴다. 받는 이름을 대조하지 못했다는 것만 알린다.
 const trySessions = () => {
@@ -70,7 +91,7 @@ const listRecipients = async (names, root) => {
 }
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
-export const ARGS = { flags: { kind: VALUE, to: VALUE, from: VALUE, text: VALUE, 'text-file': VALUE }, positional: 1 }
+export const ARGS = { flags: { kind: VALUE, to: VALUE, re: VALUE, from: VALUE, text: VALUE, 'text-file': VALUE }, positional: 1 }
 
 export const run = async ({ positional, flags }) => {
   if (positional[0] == null) throw new UsageError(t('comment.usage'))
@@ -79,6 +100,7 @@ export const run = async ({ positional, flags }) => {
   const given = listFrom(flags.to)
   if (given.length == 0) throw new UsageError(t('args.required', { flag: '--to' }))
   const text = readText(flags).replace(/\s+$/, '')
+  const replies = replyRefs(flags.re)
   const caller = callerOf()
   const sessions = caller.executor == null ? trySessions() : null
   // 실행기 카드 세션의 이름은 보드에서 찾으므로 editBoard 안에서 정한다. 그 밖에는 여기서 정한다.
@@ -94,9 +116,13 @@ export const run = async ({ positional, flags }) => {
     const kind = assertKind(project, flags.kind)
     const to = recipientsOf(project, { kind, from, to: given })
     const card = findCard(board, id)
-    const { body, n } = appendComment(card.body, { kind, from, to, at: now(), text })
+    const unanswerable = notQuestions(card, replies)
+    if (unanswerable.length > 0) throw new ProjectError(t('comment.reNotQuestion', { id, items: unanswerable }))
+    const replying = hasReplies(project.format)
+    const { body, n } = appendComment(card.body, { kind, from, to, re: replying ? replies : [], at: now(), text })
     updateCard(card, {}, body)
     console.log(`k${id} c${n} ${relative(project.root, card.path)}`)
+    if (replies.length > 0 && !replying) console.log(`# --re: ${t('comment.reFormat', { format: project.format })}`)
     const peer = bridgedMain(project)
     // peer-bridge 피어인 메인은 Claude Code 세션이 아니라 가져갈 mod 가 없으므로 받는 이름을 대조하지 않고 아래에서 알린다.
     const peerNames = peer == null ? [] : to.filter((name) => resolveName(project, name) == peer.name)

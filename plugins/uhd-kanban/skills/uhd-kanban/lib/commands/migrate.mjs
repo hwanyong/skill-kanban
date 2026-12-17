@@ -4,8 +4,11 @@
 //    config.json 의 comments.kinds(LEGACY_KINDS 표 · RUN_KINDS 에 없는 것을 더한다) · locale(없으면 ko),
 //    열 디렉터리와 archive.dir 의 모든 카드 파일에서 `## Comments` 아래 머리 줄 `### c<n> [<kind>]` 의 kind.
 // 2. 형식 1 보드: profiles.json 을 profiles.v2.json 으로 옮기고 config.json 에 format 을 적는다. 옮기기 전에 그 표를 validateProfiles 로 검사한다.
-// 3. 형식 2 의 프로필 표에 services 가 없으면 templates/profiles.json 의 services 를 더한다. 0.23.1 까지의 init 이 만든 profiles.json 에는 services 가 없어,
+// 3. 형식 2 이상의 프로필 표에 services 가 없으면 templates/profiles.json 의 services 를 더한다. 0.23.1 까지의 init 이 만든 profiles.json 에는 services 가 없어,
 //    더하지 않으면 옮긴 보드에서만 service: 태그가 tags.serviceNoTable 로 거절된다. 새 보드는 init 이 그 템플릿을 복사하므로 같은 표를 갖는다.
+// 4. 형식 2 까지의 보드: question 코멘트마다 0.41.0 까지의 inbox 가 답으로 본 뒤 코멘트(comments.mjs 의 guessedReply)의 머리 줄 re 에 그 question 의 번호를 더하고
+//    config.json 의 format 을 3 으로 적는다. 형식 3 은 답함을 re 로만 세므로, 적지 않으면 답한 question 이 다시 답하지 않은 것으로 목록에 나온다(docs/comment-delivery.md 5.4).
+//    형식으로 한 번만 하는 것은, 형식 3 에서 다시 추정하면 --re 를 빠뜨린 답까지 답함으로 세기 때문이다.
 // 보드가 옛 config.json 으로는 loadProject 를 통과하지 못하므로 config.json 을 직접 읽는다. 쓰기 전에 모든 파일의 새 내용을 계산하고 검사한다.
 // 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다. 카드 → 프로필 표 옮기기 → 프로필 표의 services → config.json 차례로 쓰므로, 중간에 끊겨도 다시 실행하면 이어서 바꾼다.
 // uhd-kanban migrate [--dry-run]
@@ -14,13 +17,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { cardPaths } from '../board.mjs'
 import { moveFile } from '../cards.mjs'
-import { renameKinds } from '../comments.mjs'
+import { addReplies, checkComments, guessedReply, renameKinds } from '../comments.mjs'
 import { t } from '../i18n.mjs'
-import { LEGACY_KINDS, RUN_KINDS, kindId } from '../kinds.mjs'
+import { LEGACY_KINDS, QUESTION_KIND, RUN_KINDS, kindId } from '../kinds.mjs'
+import { addressNames } from '../main.mjs'
 import { withLock } from '../lock.mjs'
 import { ProjectError } from '../errors.mjs'
 import { validateProfiles } from '../profiles.mjs'
-import { BOARD_FORMAT, LEGACY_FORMAT, boardFormat } from '../format.mjs'
+import { BOARD_FORMAT, LEGACY_FORMAT, boardFormat, hasReplies } from '../format.mjs'
 import { findRoot, formatConfig, readJson, validateConfig } from '../project.mjs'
 import { BOARD_DIR, SETTINGS_DIR, configFile, profilesFile } from '../root.mjs'
 import { SWITCH } from '../args.mjs'
@@ -51,6 +55,28 @@ const withServices = (text, skillRoot) => {
   return `${text.slice(0, text.lastIndexOf('}')).trimEnd()},\n  ${services}\n}\n`
 }
 
+// 바꿔 쓸 본문과 re 를 더한 question 수. 0.41.0 까지의 inbox 와 같게, 값 규칙을 통과하고 kind 가 kinds 에 있는 코멘트(checkComments)만 본다.
+// question 의 받는 이름이 여럿이면 어느 이름으로든 답으로 본 뒤 코멘트 중 번호가 가장 작은 것에 적는다. addressed 는 받는 이름을 inbox 가 같은 받는 쪽으로 보는 이름들로 바꾼다.
+// 반환: { body, questions }.
+const replyBody = (body, kinds, addressed) => {
+  const { comments } = checkComments(body, kinds)
+  const replies = new Map()
+  let questions = 0
+  comments.filter((comment) => comment.kind == QUESTION_KIND).forEach((question) => {
+    const reply = question.to.map((name) => guessedReply(comments, question, addressed(name))).filter((found) => found != null).sort((a, b) => a.n - b.n)[0]
+    if (reply == null || reply.re.includes(question.n)) return
+    replies.set(reply.n, [...(replies.get(reply.n) ?? []), question.n])
+    questions += 1
+  })
+  return { body: addReplies(body, replies).body, questions }
+}
+
+// 바뀐 줄 수. renameKinds · addReplies 는 머리 줄만 그 자리에서 바꾸므로 줄 수가 같다.
+const changedLines = (before, after) => {
+  const lines = after.split('\n')
+  return before.split('\n').filter((line, index) => line != lines[index]).length
+}
+
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { 'dry-run': SWITCH }, positional: 0 }
 
@@ -71,9 +97,15 @@ export const run = async ({ flags }, { skillRoot }) => {
     const problems = validateConfig(next)
     if (problems.length > 0) throw new ProjectError(t('project.invalid', { path: configPath, problems }))
     const boardPath = join(root, BOARD_DIR)
+    const replying = !hasReplies(boardFormat(config))
+    // 등록된 메인 세션(.uhd-kanban/main.json)을 받는 이름마다 한 번만 읽는다(main.mjs 의 addressNames).
+    const names = new Map()
+    const addressed = (name) => names.get(name) ?? names.set(name, addressNames({ root }, name)).get(name)
     const cards = cardPaths(boardPath, config).map((path) => {
       const text = readFileSync(path, 'utf8')
-      return { path, text, ...renameKinds(text, LEGACY_KINDS) }
+      const renamed = renameKinds(text, LEGACY_KINDS)
+      const replied = replying ? replyBody(renamed.body, nextKinds, addressed) : { body: renamed.body, questions: 0 }
+      return { path, text, kinds: renamed.kinds, body: replied.body, questions: replied.questions, count: changedLines(text, replied.body), replyHeaders: changedLines(renamed.body, replied.body) }
     })
     const unknown = cards.flatMap((card) => card.kinds.filter((kind) => !nextKinds.includes(kind)).map((kind) => `${relative(root, card.path)}: [${kind}]`))
     if (unknown.length > 0) throw new ProjectError(t('migrate.unknownKinds', { items: unknown }))
@@ -90,6 +122,8 @@ export const run = async ({ flags }, { skillRoot }) => {
     if (kindsChanged) console.log(t('migrate.config', { before: kinds, after: nextKinds, locale: next.locale }))
     if (move) console.log(t(dryRun ? 'migrate.formatDry' : 'migrate.format', { from: format ?? LEGACY_FORMAT, to: BOARD_FORMAT, profiles: relative(root, move.from), next: relative(root, move.to) }))
     if (servicesText != null) console.log(t(dryRun ? 'migrate.servicesDry' : 'migrate.services', { path: relative(root, profilesPath) }))
+    const replied = cards.filter((card) => card.questions > 0)
+    if (replying) console.log(t(dryRun ? 'migrate.repliesDry' : 'migrate.replies', { from: format ?? LEGACY_FORMAT, to: BOARD_FORMAT, questions: replied.reduce((sum, card) => sum + card.questions, 0), headers: replied.reduce((sum, card) => sum + card.replyHeaders, 0), cards: replied.length }))
     console.log(t(dryRun ? 'migrate.summaryDry' : 'migrate.summary', { cards: changed.length, total: cards.length, headers, config: configChanged }))
     if (dryRun) return 0
     changed.forEach((card) => writeFileSync(card.path, card.body))

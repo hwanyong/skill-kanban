@@ -155,8 +155,8 @@ uk = node "${launcherPath}"
 | \`uk move <k id> <status> [자리] [--force]\` | 카드를 다른 열로 이동 |
 | \`uk order <k id> <자리>\` | 같은 열 안에서 카드 순서 변경 |
 | \`uk renumber <status>\` | 열의 순서 번호 다시 매기기 |
-| \`uk comment <k id> --kind <kind> --to <이름>[,<이름>] --from <이 세션의 이름> (--text <글> \\| --text-file <경로>)\` | 카드에 코멘트 추가 (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\` 등). 카드 세션은 \`--from\` 을 뺀다 |
-| \`uk inbox <이 세션의 이름> [--all] [--kind a,b]\` | 미응답 코멘트 확인 (\`main\` 앞으로 온 코멘트는 \`uk inbox main\`) |
+| \`uk comment <k id> --kind <kind> --to <이름>[,<이름>] [--re c<번호>] --from <이 세션의 이름> (--text <글> \\| --text-file <경로>)\` | 카드에 코멘트 추가 (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\` 등). \`question\` 에 답할 때는 \`--re c<그 question 번호>\` 를 붙인다. 카드 세션은 \`--from\` 을 뺀다 |
+| \`uk inbox <이 세션의 이름> [--all] [--kind a,b]\` | 답하지 않은 \`question\` 확인. \`--all\` 은 모든 kind 의 코멘트 (\`main\` 앞으로 온 코멘트는 \`uk inbox main\`) |
 | \`uk main\` | 현재 등록된 메인(Claude Code 세션 또는 peer-bridge 피어) 이름 확인 |
 | \`uk merge <k id> [--worktree <path>] [--dry-run]\` | 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합침. 실행기 카드는 [result] 에 적힌 worktree 경로를 --worktree 로 줌. 사용자가 요청할 때만 |
 | \`uk archive [--dry-run]\` | 완료 후 보관 기간이 지난 카드 아카이브 |
@@ -211,8 +211,8 @@ Positions: \`--top\` · \`--bottom\` (default) · \`--before <k id>\` · \`--aft
 | \`uk move <k id> <status> [position] [--force]\` | Move card to another column |
 | \`uk order <k id> <position>\` | Reorder card within its column |
 | \`uk renumber <status>\` | Renumber sequence prefixes in a column |
-| \`uk comment <k id> --kind <kind> --to <name>[,<name>] --from <this session's name> (--text <text> \\| --text-file <path>)\` | Append comment (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\`, etc.). A card session leaves out \`--from\` |
-| \`uk inbox <this session's name> [--all] [--kind a,b]\` | Check unanswered comments (use \`uk inbox main\` for main's inbox) |
+| \`uk comment <k id> --kind <kind> --to <name>[,<name>] [--re c<n>] --from <this session's name> (--text <text> \\| --text-file <path>)\` | Append comment (\`kind\`: \`progress\`, \`question\`, \`answer\`, \`result\`, \`handoff\`, \`decision\`, etc.). When answering a \`question\`, add \`--re c<its number>\`. A card session leaves out \`--from\` |
+| \`uk inbox <this session's name> [--all] [--kind a,b]\` | Check unanswered \`question\` comments; \`--all\` lists comments of every kind (use \`uk inbox main\` for main's inbox) |
 | \`uk main\` | Show the registered main (a Claude Code session or a peer-bridge peer) |
 | \`uk merge <k id> [--worktree <path>] [--dry-run]\` | Fast-forward the current branch to the worktree branch of a reviewed card session. For an executor card, give the worktree path from its [result] with --worktree. Only when the user asks |
 | \`uk archive [--dry-run]\` | Archive completed cards past retention days |

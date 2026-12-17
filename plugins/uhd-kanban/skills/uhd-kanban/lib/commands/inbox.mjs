@@ -1,5 +1,7 @@
-// 받는 이름 앞으로 온 코멘트 중 아직 답하지 않은 것을 낸다. 답했다는 것은 같은 카드의 뒤 코멘트 중 하나가 그 이름이 from 이거나,
-// 보낸 쪽이 아닌 쪽이 보낸 쪽 앞으로(to) 쓴 것이라는 뜻이다. 뒤 조건은 메인 세션이 다시 시작해 이름이 바뀐 뒤 새 이름으로 답한 것을 센다.
+// 받는 이름 앞으로 온 코멘트를 낸다. --kind 를 주지 않으면 답하지 않은 question 만, 주면 그 kind 의 코멘트를 내고 question 은 답하지 않은 것만 낸다.
+// 답함은 question 에만 있다(docs/comment-delivery.md 5.4). 형식 3 보드에서는 같은 카드의 뒤 코멘트의 re 에 그 번호가 있으면 답함이고(lib/comments.mjs 의 isRepliedTo),
+// 형식 2 까지의 보드에서는 뒤 코멘트로 추정한다(lib/comments.mjs 의 guessedReply). uk migrate 가 그 추정을 re 로 적고 형식 3 으로 바꾼다.
+// 다른 kind 의 코멘트는 답을 기다리지 않는다. 받는 세션은 전달 알림(--pull · --turn)으로 그 코멘트를 받고, 목록에서는 --kind · --all 로 읽는다.
 // 등록된 메인 세션의 이름과 역할 이름 main 은 같은 받는 쪽이다(lib/main.mjs 의 addressNames). 메인 세션을 바꾼 뒤에도 main 앞으로 온 코멘트를 새 세션이 읽는다.
 // 읽은 표시를 따로 저장하지 않는다. 카드 파일이 유일한 기록이다. 전달 기록(lib/delivery.mjs)은 --pull · --turn 이 무엇을 알렸는지만 적고, 이 목록은 그 기록을 보지 않는다.
 // lock 안에서 읽는다. 남이 쓰는 중에 읽으면 renumber 의 임시 이름(.renumber-k<id>.md)과 반쯤 쓴 파일을 위반으로 보고 ENOENT 로 죽었다(2026-11-11 실측: renumber 반복 중 check 80번 중 66번 거짓 위반, board --json 100번 중 2번 ENOENT).
@@ -16,7 +18,7 @@
 // --turn: 실행기(peer-bridge · claude-peer)의 between-turns 명령으로 부른다(docs/executor-contract.md 6절). --pull 과 같고, 다른 것은 종료 코드 4 하나다.
 //   낼 것이 없으면 stdout 이 비어 실행기가 기다린다. 카드가 run.status 열을 떠났고 낼 것도 없으면 TURN_FINISHED 로 끝나 실행기가 세션을 끝낸다.
 //   환경 변수 UK_SESSION_ID 의 세션이 0.38.0 까지 쓴 .uhd-kanban/turns/ 의 기록이 있으면 그 카드 세션의 전달 기록으로 옮긴다.
-// uhd-kanban inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   이름을 주지 않으면 이 세션의 이름. --all 은 답한 코멘트와 아카이브한 카드까지 낸다. --kind 는 그 kind 의 코멘트만 낸다.
+// uhd-kanban inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   이름을 주지 않으면 이 세션의 이름. --all 은 모든 kind 의 코멘트와 답한 question, 아카이브한 카드까지 낸다. --kind 는 그 kind 의 코멘트만 낸다.
 // uhd-kanban inbox [<이름>] --pull [--kind a,b]   이름은 글자 · 숫자 · `_.:-` 64자 이하다(lib/delivery.mjs 의 isDeliveryName).
 // uhd-kanban inbox k<id> --turn [--kind a,b]
 
@@ -28,7 +30,9 @@ import { commentKey, deliver, isDeliveryName, pending } from '../delivery.mjs'
 import { viewBoard, withBoard } from '../edit.mjs'
 import { kindText, t } from '../i18n.mjs'
 import { NoProjectError, ProjectError } from '../errors.mjs'
-import { USER } from '../comments.mjs'
+import { USER, guessedReply, isRepliedTo } from '../comments.mjs'
+import { hasReplies } from '../format.mjs'
+import { QUESTION_KIND } from '../kinds.mjs'
 import { MAIN, addressNames, roleName } from '../main.mjs'
 import { assertKind, loadProject, noRootError } from '../project.mjs'
 import { deliveryText } from '../prompt.mjs'
@@ -36,8 +40,8 @@ import { boardKey, boardOfKey, isBoardKey, recipientBoards, recipientsFile } fro
 import { findCallerRootOrNull, hasBoard } from '../root.mjs'
 import { currentSessionName, isCardSessionName } from '../sessions.mjs'
 
-// --json 출력의 판. 필드를 바꾸면 올린다.
-const INBOX_SCHEMA = 1
+// --json 출력의 판. 필드를 바꾸면 올린다. 2: question 이 아닌 코멘트의 answered 가 null 이고, --kind 없이 부르면 답하지 않은 question 만 낸다(0.42.0).
+const INBOX_SCHEMA = 2
 
 // --turn 의 종료 코드: 카드가 run.status 열을 떠났고 넘길 코멘트가 없다. uk 의 다른 종료 코드(1 위반 · 2 사용법 · 3 보드 없음)와 겹치지 않는다.
 const TURN_FINISHED = 4
@@ -45,25 +49,30 @@ const TURN_FINISHED = 4
 // --pull 의 종료 코드: 이름을 주지 않았고 이 세션의 이름이 claude agents --json 에 없어 받는 이름이 없다. 이름이 없는 세션 앞으로는 코멘트를 쓸 수 없으므로 보드 모니터 mod 는 이 코드를 알리지 않는다.
 const PULL_UNNAMED = 5
 
-const isReply = (later, comment, names) => names.includes(later.from) || (later.from != comment.from && later.to.includes(comment.from))
-
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { all: SWITCH, kind: VALUE, json: SWITCH, turn: SWITCH, pull: SWITCH, refs: VALUE, board: VALUE, 'board-key': VALUE }, positional: 1 }
 
 // --refs 의 값 하나. lib/delivery.mjs 의 commentKey 와 같은 꼴이다.
 const REF = /^k\d+:c\d+$/
 
-// 반환: { card, comment, answered } 목록. all 이 아니면 답하지 않은 것만.
-const inboxItems = (cards, names, kinds, all) => cards.flatMap((card) => {
+// question 의 답함. 다른 kind 는 답함이 없어 null 이다. format 은 보드 형식이고 names 는 받는 이름이다(main.mjs 의 addressNames).
+const answeredOf = (format, comments, comment, names) => {
+  if (comment.kind != QUESTION_KIND) return null
+  return hasReplies(format) ? isRepliedTo(comments, comment) : guessedReply(comments, comment, names) != null
+}
+
+// 반환: { card, comment, answered } 목록. kinds 가 비었으면 all 일 때 모든 kind, 아니면 question 만 낸다. all 이 아니면 답한 question 은 뺀다.
+const inboxItems = (format, cards, names, kinds, all) => cards.flatMap((card) => {
   const { comments } = card
+  const isListed = (kind) => (kinds.length == 0 ? all || kind == QUESTION_KIND : kinds.includes(kind))
   return comments
-    .filter((comment) => comment.to.some((to) => names.includes(to)) && (kinds.length == 0 || kinds.includes(comment.kind)))
-    .map((comment) => ({ card, comment, answered: comments.some((later) => later.n > comment.n && isReply(later, comment, names)) }))
-    .filter((item) => all || !item.answered)
+    .filter((comment) => comment.to.some((to) => names.includes(to)) && isListed(comment.kind))
+    .map((comment) => ({ card, comment, answered: answeredOf(format, comments, comment, names) }))
+    .filter((item) => all || item.answered != true)
 })
 
 const printItems = (items) => items.forEach(({ card, comment, answered }) => {
-  console.log(`k${card.id} c${comment.n} [${kindText(comment.kind)}] from=${comment.from} at=${comment.at}${answered ? ` (${t('inbox.answered')})` : ''} ${card.relPath}`)
+  console.log(`k${card.id} c${comment.n} [${kindText(comment.kind)}] from=${comment.from} at=${comment.at}${answered == true ? ` (${t('inbox.answered')})` : ''} ${card.relPath}`)
   console.log(comment.text.split('\n').map((line) => `  ${line}`).join('\n'))
 })
 
@@ -175,7 +184,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   const viewed = await viewBoard(project)
   if (viewed.problems.length > 0) console.error(t('inbox.boardProblems', { count: viewed.problems.length }))
   const listed = all || refs.length > 0
-  const found = inboxItems(listed ? [...viewed.cards, ...viewed.archived] : viewed.cards, addressNames(project, name), kinds, listed)
+  const found = inboxItems(project.format, listed ? [...viewed.cards, ...viewed.archived] : viewed.cards, addressNames(project, name), kinds, listed)
   const items = refs.length == 0 ? found : found.filter(({ card, comment }) => refs.includes(commentKey(card, comment)))
   if (flags.json == true) {
     console.log(JSON.stringify({ schemaVersion: INBOX_SCHEMA, name, items: items.map(jsonItem) }))
@@ -183,6 +192,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
   }
   if (root != null) console.log(t('inbox.boardRoot', { root }))
   printItems(items)
-  console.log(t(listed ? 'inbox.summaryAll' : 'inbox.summary', { name, count: items.length }))
+  const summary = listed || (kinds.length > 0 && !kinds.includes(QUESTION_KIND)) ? 'inbox.summaryAll' : kinds.length > 0 ? 'inbox.summaryKinds' : 'inbox.summary'
+  console.log(t(summary, { name, count: items.length }))
   return 0
 }

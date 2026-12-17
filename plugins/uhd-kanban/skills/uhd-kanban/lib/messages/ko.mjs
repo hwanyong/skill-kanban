@@ -78,7 +78,7 @@ export default {
   'comments.badTime': ({ at, time }) => `${at}: at 이 날짜가 아니다: ${time}`,
   'comments.badTo': ({ at }) => `${at}: to 의 이름이 비었거나 공백 · , · = · [ ] · 제어 문자가 들었다`,
   'comments.badFrom': ({ at }) => `${at}: from 의 이름이 비었거나 공백 · , · = · [ ] · 제어 문자가 들었다`,
-  'comments.badRe': ({ at, re }) => `${at}: re=c${re} 가 이 코멘트보다 앞 코멘트의 번호가 아니다`,
+  'comments.badRe': ({ at, re }) => `${at}: re=${re} 가 이 코멘트보다 앞 코멘트의 번호를 작은 것부터 겹치지 않게 적은 목록이 아니다`,
   'comments.textControl': ({ at }) => `${at}: 코멘트 본문에 탭 · 개행 밖의 제어 문자가 있다`,
   'comments.headerLike': ({ at }) => `${at}: ### c 로 시작하지만 코멘트 머리 줄 형식이 아니다`,
   'comments.textBeforeFirst': ({ at, section }) => `${at}: ${section} 아래 첫 코멘트 머리 줄 앞에 글이 있다`,
@@ -93,14 +93,14 @@ export default {
   'profiles.ultracode': ({ name }) => `models.${name}.ultracode 는 true · false · null 이다`,
   'profiles.settings': ({ name }) => `models.${name}.settings 는 Claude Code settings 파일 경로(빈 문자열이 아닌 문자열)다`,
   'profiles.effort': ({ key }) => `effort.${key} 는 effort 값 배열이다`,
-  'profiles.servicesFormat': ({ format }) => `services 는 형식 2 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
+  'profiles.servicesFormat': ({ format }) => `services 는 형식 2 이상 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
   'profiles.services': 'services 는 서비스 이름을 키로 하는 객체다',
   'profiles.serviceName': ({ name, known }) => `services.${name} 은 uhd-kanban 이 모르는 서비스다(있는 것: ${known.join(', ')})`,
   'profiles.serviceRetired': ({ name, program, version, file }) => `services.${name} 는 ${version} 에서 지원을 뺀 서비스(${program})다. ${file} 에서 그 항목을 지운다`,
   'profiles.serviceModels': ({ name }) => `services.${name}.models 는 uk 프로필 이름(영소문자 · 숫자 · -)을 키로, { "model": 그 서비스에 넘길 모델 값, "provider": provider id, "profile": codex 프로필 이름 } 객체를 값으로 하는 객체다. model 은 빈 문자열이 아닌 문자열이고, provider 와 profile(codex exec -p 의 이름)은 영문자 · 숫자 · _ · - 로 된 이름(TOML bare key)이며 없어도 된다`,
   'profiles.serviceOption': ({ name, profile, key, services }) => `services.${name}.models.${profile}.${key}: 이 키는 ${services.join(', ')} 에만 적는다`,
   'profiles.serviceEffort': ({ name }) => `services.${name}.effort 는 그 서비스가 받는 effort 값 배열이다(받지 않으면 빈 배열)`,
-  'profiles.routesFormat': ({ format }) => `routes 는 형식 2 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
+  'profiles.routesFormat': ({ format }) => `routes 는 형식 2 이상 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
   'profiles.routes': 'routes 는 route 이름을 키로, 후보 배열을 값으로 하는 객체다',
   'profiles.routeName': ({ name }) => `routes 의 route 이름은 영소문자 · 숫자 · - 로 쓴다: ${name}`,
   'profiles.routeCandidates': ({ name }) => `routes.${name} 는 후보 { "service", "model", "effort" } 의 비지 않은 배열이다`,
@@ -110,7 +110,7 @@ export default {
   'tags.serviceCount': ({ count }) => `service: 태그가 ${count}개다`,
   'tags.serviceUnknown': ({ service, known }) => `service:${service} 는 uhd-kanban 이 모르는 서비스다(있는 것: ${known.join(', ')}). Claude Code 카드는 service: 태그를 달지 않는다`,
   'tags.serviceRetired': ({ service, program, version, known }) => `service:${service} 는 ${version} 에서 지원을 뺀 서비스(${program})다. 다른 service: 태그(${known.join(', ')})로 바꾸거나, Claude Code 로 띄우려면 service: 태그를 뺀다`,
-  'tags.serviceFormat': ({ service, format }) => `service:${service} 는 형식 2 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
+  'tags.serviceFormat': ({ service, format }) => `service:${service} 는 형식 2 이상 보드에서만 쓴다. 이 보드는 형식 ${format} 이다. uhd-kanban migrate 로 바꾼다`,
   'tags.serviceNoTable': ({ service, file }) => `service:${service} 의 표가 ${file} 의 services 에 없다. services.${service} 에 models · effort 를 적는다`,
   'tags.serviceUltracode': ({ service }) => `ultracode 는 Claude Code 카드에만 쓴다. service:${service} 카드에서 뺀다`,
   'tags.routeUnknown': ({ route, known, file }) => `service:@${route} 가 가리키는 route 가 ${file} 의 routes 에 없다(있는 것: ${known.length > 0 ? known.join(', ') : '없음'})`,
@@ -206,7 +206,7 @@ export default {
 이 작업은 uhd-kanban 카드 k${id} 다. 카드 파일은 ${glob} 이고 프로젝트 루트는 ${root} 다.
 - 단계를 하나 마칠 때마다 \`${cli} comment k${id} --kind progress --to ${reportTo} --text "<한 일 · 다음 할 일>"\` 로 남긴다. 세션이 중단되면 이 코멘트에서 이어 간다.
 - 물을 것이 있으면 \`--kind question\`, 끝나면 \`--kind result\` 로 남긴다. 고를 것이 있는 질문은 본문에 무엇을 정해야 하는지 · 선택지 2~4개(각각 결과와 대가) · 권장안과 이유 · 답이 올 때까지 멈추는 일을 적는다. 받는 쪽은 이 코멘트만 읽고 고른다. \`progress\` · \`question\` · \`result\` 는 \`--to\` 가 무엇이든 메인 세션이 받는다(\`user\` 에게 넘기는 것은 메인 세션의 일이다).${delivery}${finish}
-- \`${cli} inbox ${session}\` 로 이 세션 앞으로 온 코멘트를 읽는다.${worktree}${comments}`,
+- \`${cli} inbox ${session} --all\` 로 이 세션 앞으로 온 코멘트를 모두 읽는다. 이 세션 앞으로 온 \`question\` 에 답할 때는 \`${cli} comment\` 에 \`--re c<번호>\` 를 붙인다.${worktree}${comments}`,
   'prompt.worktree': ({ commit, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. worktree 에 들어간 뒤 파일을 고치기 전에 그 디렉터리에서 Bash 도구로 \`git merge-base --is-ancestor ${commit} HEAD\` 하나만 실행한다. 뒤에 \`; echo $?\` 같은 명령을 붙이지 않는다. 붙이면 worktree 격리가 그 명령을 거절한다. 출력 없이 끝나면 그 worktree 에 이 커밋이 있다. 도구 결과가 \`Exit code\` 로 시작하면 없는 것이므로 고치지 말고 \`--kind question\` 으로 알린 뒤 답을 기다린다.\n- 변경은 worktree 의 브랜치에 커밋한다. main 등 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id}\` 로 한다.`,
   'prompt.worktreeAdd': ({ commit, root, dir, branch, cli, id }) => `\n- 이 카드를 띄울 때 프로젝트 루트의 HEAD 는 ${commit} 이다. 파일을 고치기 전에 프로젝트 루트 ${root} 에서 \`git worktree add ${dir}-<짧은 이름> -b ${branch}<짧은 이름> ${commit}\` 으로 worktree 를 만들고, 그 안에서만 고치고 커밋한다. \`<짧은 이름>\` 은 영문 소문자 · 숫자 · \`-\` 로 짓고 두 자리에 같은 값을 쓴다. 프로젝트 루트 checkout 의 파일은 고치지 않는다.\n- 만든 worktree 의 경로와 브랜치를 첫 \`[progress]\` 코멘트와 \`[result]\` 코멘트에 적는다. worktree 를 더 만들면 그것도 모두 적는다.\n- push 하지 않고 다른 브랜치에 합치지 않는다. 합치는 것은 메인 세션이 검토한 뒤 \`${cli} merge k${id} --worktree <그 worktree 경로>\` 로 한다.`,
   // prompt.start 의 delivery. Claude Code 카드 세션과 실행기 카드 세션(service: 태그)에 같은 글을 넣는다. 받는 세션이 코멘트를 가져가므로(docs/comment-delivery.md) 보내는 일을 시키지 않는다.
@@ -235,7 +235,11 @@ export default {
   'args.required': ({ flag }) => `${flag} 가 필요하다`,
   'comment.textOrFile': '--text 와 --text-file 중 하나만 준다',
   'comment.agentsFailed': ({ message }) => `claude agents --json 을 읽지 못해 받는 이름을 대조하지 않았다: ${message}`,
-  'comment.usage': 'comment <k id> --kind <kind> --to <이름> (--text | --text-file) 형식이다',
+  'comment.usage': 'comment <k id> --kind <kind> --to <이름> [--re c<번호>,…] (--text | --text-file) 형식이다',
+  'comment.reUsage': ({ refs }) => `--re 는 c<번호>[,c<번호>…] 형식이다: ${refs.join(', ')}`,
+  'comment.reNotQuestion': ({ id, items }) => `--re 는 k${id} 의 question 코멘트를 가리킨다. 아닌 것: ${items.join(', ')}`,
+  'comment.reMissing': '없다',
+  'comment.reFormat': ({ format }) => `이 보드는 형식 ${format} 이라 re 를 적지 않았다. 형식 2 까지의 보드는 question 의 답함을 뒤 코멘트로 추정한다. uhd-kanban migrate 로 형식 3 으로 바꾸면 re 로만 센다`,
   'comment.noFrom': '이 세션의 이름을 claude agents --json 에서 찾지 못했다. --from 을 준다',
   'comment.peerNotice': ({ from, ref, inbox }) => `uhd-kanban: ${from} 이 코멘트 ${ref} 를 남겼다. 이 알림에는 코멘트 글을 넣지 않는다. 코멘트 글은 ${inbox} 로 읽는다`,
   'comment.peerSent': ({ name }) => `메인 ${name} 은 peer-bridge 피어라 pbridge send 로 알렸다`,
@@ -266,7 +270,8 @@ export default {
   'delivery.earlier': ({ name, count, command }) => `${name} 앞 전달 기록이 없어, 지금 보드에 있는 ${name} 앞 코멘트 ${count}개는 번호를 하나씩 적지 않고 전달한 것으로 기록했다. 답하지 않은 코멘트는 \`${command}\` 로 읽는다.`,
   'recipients.badFile': ({ path }) => `${path} 가 받는 이름별 보드 목록의 형식({ "<받는 이름>": ["<보드 루트>", …] })이 아니다. 고치거나 지운다. 지우면 보드 밖 디렉터리에서 도는 세션은 그 이름 앞으로 다음 코멘트가 올 때까지 그 보드의 코멘트를 가져가지 못한다`,
   'delivery.badRecord': ({ path }) => `${path} 가 전달 기록의 형식({ "<받는 이름>": ["k<id>:c<n>", …] })이 아니다. 고치거나 지운다. 지우면 받는 이름마다 다음 가져가기가 그때 보드에 있는 코멘트를 전달한 것으로 기록한다`,
-  'inbox.summary': ({ name, count }) => `${name} 앞으로 온 답하지 않은 코멘트 ${count}개`,
+  'inbox.summary': ({ name, count }) => `${name} 앞으로 온 답하지 않은 question ${count}개`,
+  'inbox.summaryKinds': ({ name, count }) => `${name} 앞으로 온 코멘트 ${count}개. question 은 답하지 않은 것만 냈다`,
   'inbox.summaryAll': ({ name, count }) => `${name} 앞으로 온 코멘트 ${count}개`,
   'main.none': '메인 세션이 등록되지 않았다. 메인 세션에서 uhd-kanban main --set 을 실행한다',
   'main.show': ({ name, session, at }) => `메인 세션 ${name} · session ${session} · 등록 ${at}`,
@@ -304,6 +309,8 @@ export default {
   'migrate.summaryDry': ({ cards, total, headers, config }) => `(dry-run) 카드 ${total}개 중 ${cards}개의 머리 줄 ${headers}줄을 바꾼다 · config.json ${config ? '바꾼다' : '그대로다'}`,
   'migrate.format': ({ from, to, profiles, next }) => `형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮겼다`,
   'migrate.services': ({ path }) => `${path} 에 services 표(templates/profiles.json 의 값)를 더했다`,
+  'migrate.replies': ({ from, to, questions, headers, cards }) => `형식 ${from} → ${to}: 지금까지 답함으로 센 question 코멘트 ${questions}개의 번호를, 답으로 추정한 뒤 코멘트의 머리 줄 ${headers}줄에 re 로 적었다(카드 ${cards}개)`,
+  'migrate.repliesDry': ({ from, to, questions, headers, cards }) => `(dry-run) 형식 ${from} → ${to}: 지금까지 답함으로 센 question 코멘트 ${questions}개의 번호를, 답으로 추정한 뒤 코멘트의 머리 줄 ${headers}줄에 re 로 적는다(카드 ${cards}개)`,
   'migrate.servicesDry': ({ path }) => `(dry-run) ${path} 에 services 표(templates/profiles.json 의 값)를 더한다`,
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) 형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮긴다`,
   'migrate.profilesBoth': ({ from, to }) => `${from} 와 ${to} 가 둘 다 있어 어느 것이 프로필 표인지 정할 수 없다. 아무것도 바꾸지 않았다. 쓰지 않는 쪽을 지운 뒤 다시 실행한다`,
@@ -408,8 +415,8 @@ export default {
   renumber <status>
   set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]
   archive [--dry-run]
-  comment <k id> --kind <kind> --to <이름>[,<이름>] [--from <이름>] (--text <글> | --text-file <경로>)
-  inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   --refs 는 그 코멘트만, 답함과 상관없이 낸다. --board 는 부른 디렉터리 대신 그 보드를 읽는다. --board-key 는 --pull 이 다른 보드의 읽을 명령에 적는 값이고, 받는 이름별 보드 목록에서 그 보드를 찾는다
+  comment <k id> --kind <kind> --to <이름>[,<이름>] [--re c<번호>[,c<번호>…]] [--from <이름>] (--text <글> | --text-file <경로>)   --re 는 이 코멘트가 답하는 같은 카드의 question 코멘트다. 형식 3 보드에서 그 question 이 답함이 된다
+  inbox [<이름>] [--all] [--kind a,b] [--refs k<id>:c<n>,…] [--board <보드 루트> | --board-key <key>] [--json]   --kind 를 주지 않으면 답하지 않은 question 만 낸다. --kind 를 주면 그 kind 의 코멘트를 내고 question 은 답하지 않은 것만 낸다. 답함은 question 에만 있다. --all 은 모든 kind 의 코멘트와 아카이브한 카드까지 낸다. --refs 는 그 코멘트만, 답함과 상관없이 낸다. --board 는 부른 디렉터리 대신 그 보드를 읽는다. --board-key 는 --pull 이 다른 보드의 읽을 명령에 적는 값이고, 받는 이름별 보드 목록에서 그 보드를 찾는다
   inbox [<이름>] --pull [--kind a,b]   받는 이름에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 내고 .uhd-kanban/delivered.json 에 기록한다. 코멘트 글은 내지 않는다. 보드 모니터 mod 가 부른다. 이 세션의 보드와, 다른 보드 중 그 이름 앞으로 코멘트를 쓴 보드를 읽는다. 이름을 주지 않으면 이 세션의 이름이고, 이 세션에 이름이 없으면 종료 코드 5
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. --pull 과 같이 그 카드 세션에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
@@ -420,7 +427,7 @@ export default {
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
-  migrate [--dry-run]   옛 보드를 지금 형식으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
+  migrate [--dry-run]   옛 보드를 지금 형식(형식 3)으로 바꾼다. profiles.json → profiles.v2.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
   skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)

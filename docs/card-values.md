@@ -91,14 +91,15 @@
 - `readBoard` 가 카드마다 코멘트를 한 번 파싱해 `card.comments` 로 낸다.
 - 머리 줄 값 규칙은 다음과 같다.
   - `kind`: `config.json` 의 `comments.kinds` 에 있다.
-  - `from` · `to`: `lib/comments.mjs:15` 의 `isName` 형식을 따른다.
+  - `from` · `to`: `lib/comments.mjs:19` 의 `isName` 형식을 따른다.
   - `at`: 시각이다.
-  - `re`(있을 때): 같은 카드에 있는 앞 코멘트 번호다(`docs/comment-delivery.md` 8절 2).
+  - `re`(있을 때): 같은 카드에 있는 앞 코멘트 번호의 목록이고, 작은 것부터 겹치지 않는다(`re=c3,c5`, `docs/comment-delivery.md` 5.4). 0.41.0 까지는 번호 하나였다.
   - 본문: 탭 · 개행 밖의 제어 문자가 없다.
 - 규칙에 걸린 코멘트는 `card.comments` 에서 빠지고 `board.problems` 에 남는다.
-- `parseComments` 를 부르는 8곳 가운데 읽는 쪽은 `card.comments` 를 읽는다. 쓰는 쪽 두 곳은 쓸 본문을 직접 파싱한다. `lib/comments.mjs:83` 의 `appendComment` 와 `lib/cards.mjs:100` 의 `assertTags` 다.
+- `parseComments` 를 부르는 8곳 가운데 읽는 쪽은 `card.comments` 를 읽는다. 쓰는 쪽 두 곳은 쓸 본문을 직접 파싱한다. `lib/comments.mjs:122` 의 `appendComment` 와 `lib/cards.mjs:100` 의 `assertTags` 다.
 - 0.37.0 에서 구현한 모양은 다음과 같다. `parseComments` 는 모든 코멘트를 내고 코멘트마다 값 위반을 붙인다. `appendComment` 는 위반이 있는 코멘트도 다시 써야 하기 때문이다. `checkComments` 는 그 가운데 값 위반이 없고 kind 가 `comments.kinds` 에 있는 코멘트만 낸다. `readBoard` 는 그 결과를 `card.comments` 로, `## Comments` 앞의 본문을 `card.main` 으로 둔다. 읽는 쪽 네 곳(`lib/commands/flow.mjs` · `lib/commands/inbox.mjs` · `lib/metrics.mjs` · `lib/prompt.mjs`)은 이 두 값을 읽는다.
 - 0.37.0 은 `re` 를 읽기만 한다. `re` 를 쓰는 `uk comment --re` 는 `docs/comment-delivery.md` 6절 3단계다. 0.36.0 이하는 `re=` 가 든 머리 줄을 형식 위반(`comments.headerLike`)으로 보므로, 읽는 판을 쓰는 판보다 먼저 낸다.
+- 0.42.0 이 `uk comment --re` 를 더하고 `re` 를 목록으로 넓혔다. 0.41.0 이하는 목록인 `re` 가 든 머리 줄을 형식 위반으로 보므로 `BOARD_FORMAT` 을 3 으로 올렸다(5.4 끝).
 
 ### 5.3 지우는 검사
 
@@ -130,7 +131,9 @@
 1. 릴리스 전에 기존 보드에서 새 규칙에 걸리는 값의 수를 센다. 보드의 사본에서 세고, 원본에서는 uk 명령을 실행하지 않는다(`uk check` 도 lock 파일을 만든다).
 2. 그 수가 0 이 아니면, 그 값을 바꾸는 단계를 `uk migrate` 에 넣는다.
 
-`lib/format.mjs:8` 의 `BOARD_FORMAT` 은 올리지 않는다. 그 값은 옛 uk 가 읽지 못하는 형식을 표시하는 값이다(`lib/format.mjs` 머리 주석). 규칙을 좁히면 옛 uk 는 오히려 더 넓게 받아들인다. `uk migrate` 에는 이미 형식과 상관없이 내용을 보고 실행하는 단계가 있다(머리 주석 3번, 프로필 표의 services).
+`lib/format.mjs:12` 의 `BOARD_FORMAT` 은 올리지 않는다. 그 값은 옛 uk 가 읽지 못하는 형식을 표시하는 값이다(`lib/format.mjs` 머리 주석). 규칙을 좁히면 옛 uk 는 오히려 더 넓게 받아들인다. `uk migrate` 에는 이미 형식과 상관없이 내용을 보고 실행하는 단계가 있다(머리 주석 3번, 프로필 표의 services).
+
+규칙을 좁히는 것이 아니라 머리 줄 형식을 넓혀 옛 uk 가 읽지 못하게 되는 릴리스는 `BOARD_FORMAT` 을 올린다. 0.42.0 이 그렇다. 목록인 `re`(`re=c3,c5`)를 0.41.0 이하가 형식 위반으로 보므로 형식 3 으로 올렸다(`docs/comment-delivery.md` 5.4).
 
 ### 5.5 위반이 있는 보드에서 고치기
 
