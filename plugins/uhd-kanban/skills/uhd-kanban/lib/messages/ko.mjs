@@ -320,8 +320,14 @@ export default {
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) 형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮긴다`,
   'migrate.profilesBoth': ({ from, to }) => `${from} 와 ${to} 가 둘 다 있어 어느 것이 프로필 표인지 정할 수 없다. 아무것도 바꾸지 않았다. 쓰지 않는 쪽을 지운 뒤 다시 실행한다`,
   'migrate.profilesMissing': ({ from, to }) => `${from} 도 ${to} 도 없다. 아무것도 바꾸지 않았다`,
-  'migrate.status': ({ merges, history }) => [...merges.map(({ status, target, dir, targetDir, cards }) => `config.json 에서 열 ${status} 을 빼고 ${target} 에 합쳤다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮겼다`), `status_history 에서 없앤 열의 status 를 바꾼 카드 ${history}개`].join('. '),
-  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.map(({ status, target, dir, targetDir, cards }) => `config.json 에서 열 ${status} 을 빼고 ${target} 에 합친다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮긴다`), `status_history 에서 없앤 열의 status 를 바꿀 카드 ${history}개`].join('. ')}`,
+  'migrate.status': ({ merges, history }) => [...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added }) => [
+    `config.json 에서 ${status} 열을 빼고 ${target} 열에 합쳤다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮겼다`,
+    ...(finish == null ? [] : [`run.finish 의 ${status} 값을 ${finish} 열로 바꿨다${added.length > 0 ? `. ${finish} 열의 types 에 더한 type: ${added.join(', ')}` : ''}`]),
+  ]), `status_history 에서 없앤 열의 status 를 바꾼 카드 ${history}개`].join('. '),
+  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added }) => [
+    `config.json 에서 ${status} 열을 빼고 ${target} 열에 합친다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮긴다`,
+    ...(finish == null ? [] : [`run.finish 의 ${status} 값을 ${finish} 열로 바꾼다${added.length > 0 ? `. ${finish} 열의 types 에 더할 type: ${added.join(', ')}` : ''}`]),
+  ]), `status_history 에서 없앤 열의 status 를 바꿀 카드 ${history}개`].join('. ')}`,
   'migrate.statusTarget': ({ items }) => `없앤 열을 합칠 열이 config.json 에 없거나 그 열이 없앤 열의 type 을 받지 않아 아무것도 바꾸지 않았다. 합칠 열을 만들거나 그 열의 types 에 type 을 더한 뒤 다시 실행한다:${list(items.map(({ status, target, types }) => `${status} → ${target} (types: ${types.join(', ')})`))}`,
   'migrate.statusOverflow': ({ status, target, count, step, width }) => `${status} 열의 카드 ${count}개를 ${target} 열 맨 아래에 ${step} 간격으로 놓으면 순서 번호가 ${width}자리를 넘어 아무것도 바꾸지 않았다. uk renumber ${target} 뒤 다시 실행한다`,
   'migrate.statusCard': ({ path, message }) => `${path} 를 합칠 열로 옮기지 못해 아무것도 바꾸지 않았다: ${message}`,
@@ -341,7 +347,7 @@ export default {
   'init.idStart': ({ start }) => `첫 카드 번호: k${start}(config.json 의 ids.start)`,
   'check.summary': ({ cards, archived, root }) => `카드 ${cards}개 · 아카이브 ${archived}개 (${root})`,
   'check.legacyDelivery': ({ root, dirs }) => `이 보드(${root})의 .uhd-kanban/ 에 0.39.0 까지 쓰던 전달 파일이 남아 있다(${dirs.map(({ name, count }) => `${name}/ 파일 ${count}개`).join(' · ')}). uk migrate 가 옮기고 지운다`,
-  'check.legacyColumns': ({ root, items }) => `이 보드(${root})의 config.json 에 0.46.0 에서 없앤 열이 남아 있다(${items.map(({ status, target }) => `${status} → ${target}`).join(' · ')}). uk migrate 가 그 열을 합칠 열에 합치고 그 열의 카드와 status_history 항목을 옮긴다`,
+  'check.legacyColumns': ({ root, items }) => `이 보드(${root})의 config.json 에 0.46.0 · 0.47.0 에서 없앤 열이 남아 있다(${items.map(({ status, target }) => `${status} → ${target}`).join(' · ')}). uk migrate 가 그 열을 합칠 열에 합치고 그 열의 카드와 status_history 항목을 옮긴다`,
   'check.home': ({ root }) => `이 보드(${root})는 홈 디렉터리이거나 파일 시스템의 루트에 있다. 그 아래에서 보드 없는 프로젝트의 uk 가 모두 이 보드를 쓴다`,
   'check.ancestor': ({ root, ancestor }) => `이 보드(${root})는 ${ancestor} 의 보드 안에 있다. ${root} 아래에서 부른 uk 는 ${ancestor} 의 보드를 쓰지 않는다`,
   'check.children': ({ root, children }) => `이 보드(${root}) 바로 아래 디렉터리에 다른 보드가 있다: ${children.join(' · ')}. 그 디렉터리 아래에서 부른 uk 는 이 보드를 쓰지 않는다`,
@@ -442,7 +448,7 @@ export default {
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
-  migrate [--dry-run]   옛 보드를 지금 형식(형식 4)으로 바꾼다. 형식 2 · 3 보드의 profiles.v2.json → profiles.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale, 0.39.0 까지 쓰던 전달 파일(outbox/ · delivered/ · turns/)은 기록을 delivered.json 에 옮기고 지운다. 0.45.0 까지의 열 implemented 는 done 에 합친다(그 열의 카드와 status_history 항목을 옮긴다)
+  migrate [--dry-run]   옛 보드를 지금 형식(형식 4)으로 바꾼다. 형식 2 · 3 보드의 profiles.v2.json → profiles.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale, 0.39.0 까지 쓰던 전달 파일(outbox/ · delivered/ · turns/)은 기록을 delivered.json 에 옮기고 지운다. 0.45.0 까지의 열 implemented 와 0.46.0 까지의 열 decided 는 done 에 합친다(그 열의 카드와 status_history 항목을 옮기고, run.finish 의 decided 는 in-review 로 바꾼다)
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
   skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)

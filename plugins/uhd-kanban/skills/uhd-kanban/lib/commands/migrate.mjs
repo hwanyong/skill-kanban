@@ -13,10 +13,11 @@
 // 5. 0.39.0 까지 쓰던 전달 파일(.uhd-kanban/ 의 outbox/ · delivered/ · turns/): 기록은 delivered.json 에 옮기고 세 디렉터리를 지운다(lib/delivery.mjs 의 legacyPlan · clearLegacy).
 //    형식과 상관없이 그 디렉터리가 있으면 한다. 파일을 지우는 일이라 읽는 형식이 바뀌지 않으므로 형식을 올리지 않는다.
 //    outbox 의 알림은 전달하지 않고 지운다. 0.40.0 부터 받는 세션이 delivered.json 에 없는 코멘트를 보드에서 가져가므로 그 알림이 가리키던 코멘트도 그때 전달된다.
-// 6. 0.45.0 까지의 템플릿에 있던 열 implemented(project.mjs 의 LEGACY_STATUSES): config.json 에서 그 열을 빼고, 다른 키(dependencies · archive.columns ·
-//    initial · run)에 적힌 그 status 를 합칠 열 done 으로 바꾼다. 모든 카드의 status_history 에서 그 status 를 done 으로 바꾸고(history.mjs 의 renameStatuses),
-//    그 열의 카드는 done 열의 맨 아래로 옮긴다. 형식과 상관없이 그 열이 있으면 한다. 옛 uk 도 열이 하나 적은 보드를 읽으므로 형식을 올리지 않는다.
-//    그대로 두면 열을 지운 보드에서 implemented 항목이 든 카드가 uk check 의 card.historyStatus 위반이 되고, 위반이 있는 보드에서는 카드를 바꾸는 명령이 멈춘다.
+// 6. 템플릿에서 없앤 열(project.mjs 의 LEGACY_STATUSES: 0.45.0 까지의 implemented, 0.46.0 까지의 decided): config.json 에서 그 열을 빼고, 다른 키
+//    (dependencies · archive.columns · initial · run.status)에 적힌 그 status 를 합칠 열 done 으로 바꾼다. run.finish 의 값은 LEGACY_FINISH 의 열(decided → in-review)로
+//    바꾸고 그 열의 types 에 없앤 열이 받던 type 을 더한다. 모든 카드의 status_history 에서 그 status 를 done 으로 바꾸고(history.mjs 의 renameStatuses),
+//    그 열의 카드는 done 열의 맨 아래로 옮긴다. 형식과 상관없이 그 열이 있으면 한다. 옛 uk 도 열이 적은 보드를 읽으므로 형식을 올리지 않는다.
+//    그대로 두면 열을 지운 보드에서 그 status 의 항목이 든 카드가 uk check 의 card.historyStatus 위반이 되고, 위반이 있는 보드에서는 카드를 바꾸는 명령이 멈춘다.
 // 보드가 옛 config.json 으로는 loadProject 를 통과하지 못하므로 config.json 을 직접 읽는다. 쓰기 전에 모든 파일의 새 내용을 계산하고 검사한다.
 // 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다. 카드 → 카드 열 옮기기 → 프로필 표 옮기기 → 프로필 표의 services → 전달 파일 → config.json 차례로 쓰므로,
 // 중간에 끊겨도 다시 실행하면 이어서 바꾼다. 옮길 카드는 내용을 먼저 써서, 옮기기 전에 끊겨도 다시 실행할 때 status_history 에 항목을 두 번 적지 않는다.
@@ -39,7 +40,7 @@ import { withLock } from '../lock.mjs'
 import { ProjectError } from '../errors.mjs'
 import { validateProfiles } from '../profiles.mjs'
 import { BOARD_FORMAT, LEGACY_FORMAT, boardFormat, hasReplies } from '../format.mjs'
-import { LEGACY_STATUSES, completedStatuses, findRoot, formatConfig, legacyColumns, readJson, validateConfig } from '../project.mjs'
+import { LEGACY_FINISH, LEGACY_STATUSES, completedStatuses, findRoot, formatConfig, legacyColumns, readJson, validateConfig } from '../project.mjs'
 import { BOARD_DIR, SETTINGS_DIR, configFile, otherProfilesFile, profilesFile } from '../root.mjs'
 import { now } from '../time.mjs'
 import { SWITCH } from '../args.mjs'
@@ -108,26 +109,36 @@ const changedLines = (before, after) => {
 // 키가 있을 때만 그 값을 change 로 바꾼 새 객체. 키를 새로 만들지 않는다. 그 키보다 먼저 만든 보드의 config.json 에는 initial · run.finish 등이 없다.
 const replaced = (object, key, change) => (object != null && typeof object == 'object' && Object.hasOwn(object, key) ? { ...object, [key]: change(object[key]) } : object)
 
-// 없앤 열(project.mjs 의 LEGACY_STATUSES)을 뺀 config. 그 status 를 적은 목록 · 표의 값은 합칠 열의 status 로 바꾼다. 없앤 열이 없으면 config 그대로다.
-// 합칠 열이 없거나 없앤 열의 type 을 받지 않으면 그 열의 카드를 옮길 곳이 없으므로 멈춘다.
+// 없앤 열(project.mjs 의 LEGACY_STATUSES)을 뺀 config. 그 status 를 적은 목록 · 표의 값은 합칠 열의 status 로, run.finish 의 값은 finish 열
+// (project.mjs 의 legacyColumns)의 status 로 바꾸고, finish 열의 types 에 없앤 열이 받던 type 을 더한다. 없앤 열이 없으면 config 그대로다.
+// 합칠 열 · finish 열이 없거나 합칠 열이 없앤 열의 type 을 받지 않으면 그 열의 카드나 카드 세션이 옮길 곳이 없으므로 멈춘다.
 const mergeColumns = (config) => {
   // columns 가 목록이 아닌 config 는 validateConfig 가 알린다.
   if (!Array.isArray(config.columns)) return config
   const legacy = legacyColumns(config)
-  const blocked = legacy.filter(({ column, target }) => target == null || column.types.some((type) => !target.types.includes(type)))
-  if (blocked.length > 0) throw new ProjectError(t('migrate.statusTarget', { items: blocked.map(({ column }) => ({ status: column.status, target: LEGACY_STATUSES[column.status], types: column.types })) }))
+  const blocked = legacy.flatMap(({ column, target, finish }) => [
+    ...(target == null || column.types.some((type) => !target.types.includes(type)) ? [{ status: column.status, target: LEGACY_STATUSES[column.status], types: column.types }] : []),
+    ...(finish == null && Object.hasOwn(LEGACY_FINISH, column.status) ? [{ status: column.status, target: LEGACY_FINISH[column.status], types: column.types }] : []),
+  ])
+  if (blocked.length > 0) throw new ProjectError(t('migrate.statusTarget', { items: blocked }))
   if (legacy.length == 0) return config
   const merged = new Map(legacy.map(({ column, target }) => [column.status, target.status]))
-  const rename = (status) => merged.get(status) ?? status
-  const renameList = (list) => (Array.isArray(list) ? [...new Set(list.map(rename))] : list)
-  const renameMap = (map) => (map != null && typeof map == 'object' && !Array.isArray(map) ? Object.fromEntries(Object.entries(map).map(([type, status]) => [type, rename(status)])) : map)
+  const finished = new Map(legacy.map(({ column, finish }) => [column.status, finish.status]))
+  const renameList = (list) => (Array.isArray(list) ? [...new Set(list.map((status) => merged.get(status) ?? status))] : list)
+  const renameMap = (names) => (map) => (map != null && typeof map == 'object' && !Array.isArray(map) ? Object.fromEntries(Object.entries(map).map(([type, status]) => [type, names.get(status) ?? status])) : map)
+  const columns = config.columns
+    .filter((column) => !merged.has(column.status))
+    .map((column) => {
+      const types = [...new Set([...column.types, ...legacy.filter(({ finish }) => finish.status == column.status).flatMap((item) => item.column.types)])]
+      return types.length == column.types.length ? column : { ...column, types }
+    })
   const steps = [
-    (next) => replaced(next, 'initial', renameMap),
+    (next) => replaced(next, 'initial', renameMap(merged)),
     (next) => replaced(next, 'dependencies', (dependencies) => ['gate', 'resolved', 'abandoned'].reduce((value, key) => replaced(value, key, renameList), dependencies)),
     (next) => replaced(next, 'archive', (archive) => replaced(archive, 'columns', renameList)),
-    (next) => replaced(next, 'run', (run) => replaced(replaced(run, 'status', rename), 'finish', renameMap)),
+    (next) => replaced(next, 'run', (run) => replaced(replaced(run, 'status', (status) => merged.get(status) ?? status), 'finish', renameMap(finished))),
   ]
-  return steps.reduce((next, step) => step(next), { ...config, columns: config.columns.filter((column) => !merged.has(column.status)) })
+  return steps.reduce((next, step) => step(next), { ...config, columns })
 }
 
 // 없앤 열의 카드를 합칠 열의 맨 아래에 놓을 자리. 없앤 열 안의 차례를 지킨다. 반환: 카드 경로 → { dir, order, status }(합칠 열의 디렉터리 · 순서 번호 · status).
@@ -139,10 +150,13 @@ const mergedPaths = (paths, config, boardPath) => {
     .map((path) => ({ path, name: parseName(basename(path)) }))
     .filter(({ name }) => name?.kind == 'active')
     .sort((a, b) => a.name.order - b.name.order)
+  // 같은 열에 합치는 없앤 열이 여럿이면(0.45.0 까지의 보드는 decided · implemented 를 함께 done 에 합친다) columns 차례로 앞 열의 카드 뒤에 잇는다.
+  const lastOrders = new Map()
   return new Map(legacyColumns(config).flatMap(({ column, target }) => {
     const moving = inDir(column.dir)
-    const last = inDir(target.dir).at(-1)?.name.order ?? 0
+    const last = lastOrders.get(target.dir) ?? inDir(target.dir).at(-1)?.name.order ?? 0
     if (last + step * moving.length > 10 ** width - 1) throw new ProjectError(t('migrate.statusOverflow', { status: column.status, target: target.status, count: moving.length, step, width }))
+    lastOrders.set(target.dir, last + step * moving.length)
     return moving.map(({ path }, index) => [path, { dir: join(boardPath, target.dir), order: last + step * (index + 1), status: target.status }])
   }))
 }
@@ -216,7 +230,15 @@ export const run = async ({ flags }, { skillRoot }) => {
       return { ...card, final: result.text ?? card.body, history: result.history, target }
     })
     const moves = merged.filter((card) => card.target != null)
-    const merges = legacyColumns(config).map(({ column, target }) => ({ status: column.status, target: target.status, dir: column.dir, targetDir: target.dir, cards: moves.filter((card) => dirname(card.path) == join(boardPath, column.dir)).length }))
+    const merges = legacyColumns(config).map(({ column, target, finish }) => ({
+      status: column.status,
+      target: target.status,
+      dir: column.dir,
+      targetDir: target.dir,
+      cards: moves.filter((card) => dirname(card.path) == join(boardPath, column.dir)).length,
+      finish: finish.status == target.status ? null : finish.status,
+      added: column.types.filter((type) => !finish.types.includes(type)),
+    }))
     const historyCards = merged.filter((card) => card.history).length
     const move = profilesMove(root)
     const profilesPath = profilesFile(root, BOARD_FORMAT)

@@ -38,19 +38,31 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 // initial · run.finish · dependencies.abandoned 가 없을 때의 값. 이 키보다 먼저 만든 보드에는 키가 없다.
 // columns 를 바꾼 보드에서 없는 status 를 가리키지 않도록, 쓰기 전에 그 보드의 columns 에 맞는 것만 남긴다.
 const DEFAULT_INITIAL = { task: 'to-do', bug: 'to-do', decision: 'to-do', milestone: 'planned' }
-const DEFAULT_FINISH = { task: 'in-review', bug: 'in-review', decision: 'decided' }
+const DEFAULT_FINISH = { task: 'in-review', bug: 'in-review', decision: 'in-review' }
 const DEFAULT_ABANDONED = ['cancelled']
 
-// 없앤 열의 status → 그 열의 카드를 합친 열의 status. 0.45.0 까지의 템플릿은 decision 의 마지막 열이 implemented(반영할 코드가 있는 결정)와
-// done(반영할 코드가 없는 결정) 두 가지였고, 끝난 카드를 다루는 코드(archive.columns · completed_at)는 implemented 를 끝난 열로 보지 않았다.
-// 0.46.0 부터 decision 은 반영 카드가 모두 done 이면 done 으로 옮긴다(2026-12-21 사용자 결정). 반영 여부는 반영 카드의 depends_on 이 갖는다.
-// 이 열이 남은 보드는 uk check 가 알리고, uk migrate 가 열을 없애고 그 열의 카드와 status_history 항목을 합친 열로 옮긴다.
-export const LEGACY_STATUSES = { implemented: 'done' }
+// 없앤 열의 status → 그 열의 카드를 합친 열의 status. 이 열이 남은 보드는 uk check 가 알리고, uk migrate 가 열을 없애고 그 열의 카드와
+// status_history 항목을 합친 열로 옮긴다.
+// - implemented(0.45.0 까지): decision 의 마지막 열이 implemented(반영할 코드가 있는 결정)와 done(반영할 코드가 없는 결정) 두 가지였고,
+//   끝난 카드를 다루는 코드(archive.columns · completed_at)는 implemented 를 끝난 열로 보지 않았다. 0.46.0 에서 done 에 합쳤다(2026-12-21 사용자 결정).
+// - decided(0.46.0 까지): decision 만 task · bug 와 다른 열을 지났다. 0.47.0 부터 decision 도 [result] 뒤 in-review 로 가고, 메인 세션이 검토해
+//   반영 카드를 만든 뒤 done 으로 옮긴다(2026-12-21 사용자 결정). decided 는 dependencies.resolved 에 있어 기다리는 카드를 막지 않았으므로
+//   그 열의 카드는 같은 뜻인 done 에 합친다.
+export const LEGACY_STATUSES = { implemented: 'done', decided: 'done' }
 
-// config.json 에 남은, 없앤 열. 반환: [{ column, target }]. target 은 합칠 열이고 config 에 없으면 null 이다.
+// 없앤 열 가운데 run.finish 가 가리키던 열 → 그 열이 받던 type 이 [result] 뒤에 갈 열. 카드와 status_history 는 LEGACY_STATUSES 대로 옮기고,
+// run.finish 의 값만 이 열로 바꾼다. uk migrate 는 이 열의 types 에 없앤 열이 받던 type 을 더한다(템플릿의 in-review 는 task · bug · decision 을 받는다).
+export const LEGACY_FINISH = { decided: 'in-review' }
+
+// config.json 에 남은, 없앤 열. 반환: [{ column, target, finish }]. target 은 합칠 열, finish 는 run.finish 를 바꿀 열이고 config 에 없으면 null 이다.
+// LEGACY_FINISH 에 없는 열의 finish 는 target 이다.
 export const legacyColumns = (config) => config.columns
   .filter((column) => Object.hasOwn(LEGACY_STATUSES, column.status))
-  .map((column) => ({ column, target: config.columns.find((item) => item.status == LEGACY_STATUSES[column.status]) ?? null }))
+  .map((column) => ({
+    column,
+    target: config.columns.find((item) => item.status == LEGACY_STATUSES[column.status]) ?? null,
+    finish: config.columns.find((item) => item.status == (LEGACY_FINISH[column.status] ?? LEGACY_STATUSES[column.status])) ?? null,
+  }))
 
 const allows = (config, status, type) => config.columns.some((column) => column.status == status && column.types.includes(type))
 

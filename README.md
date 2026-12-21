@@ -114,14 +114,14 @@ When the format changes, the newest format keeps the existing file name. `profil
 
 ```sh
 uk migrate --dry-run   # prints what would change
-uk migrate             # formats 2 and 3: moves profiles.v2.json to profiles.json. Adds the services table when the profile table has none. Up to format 2: writes the numbers of questions counted as answered into re. Merges the implemented column into done. Writes "format": 4 to config.json
+uk migrate             # formats 2 and 3: moves profiles.v2.json to profiles.json. Adds the services table when the profile table has none. Up to format 2: writes the numbers of questions counted as answered into re. Merges the implemented and decided columns into done. Writes "format": 4 to config.json
 ```
 
-`uk migrate` changes the cards, then the profile table, then `config.json`, so a run that stopped halfway finishes when run again. Run again on a converted board, it changes nothing. When it converts a board up to format 2, for every `question` that `uk inbox` 0.41.0 or earlier counted as answered it writes that question's number into `re` of the later comment taken as its answer, so the list of unanswered questions stays the same. On 2026-12-17, on copies of six boards, `uk inbox <name> --kind question` of 0.41.0 before the conversion and of 0.42.0 after it printed the same items for all 18 recipient names. The same held on nine board copies (three each of formats 1, 2 and 3) converted to format 4 with `uk migrate` of 0.43.0. On 2026-12-21, on copies of six boards (2,328 cards), `uk migrate` of 0.46.0 moved 16 cards of the `implemented` column to the `done` column and renamed `implemented` in `status_history` of 12 cards, and `uk check` reported 0 violations afterwards. If profile tables of both names (`profiles.json` and `profiles.v2.json`) exist, uk commands print that the one the board's format does not use should be deleted and exit with code 1, because it cannot tell which is the table, and with `profiles.json` on a format 2 or 3 board uk 0.23.1 or earlier would read the board, ignore `service:` tags and start the cards with `claude --bg`.
+`uk migrate` changes the cards, then the profile table, then `config.json`, so a run that stopped halfway finishes when run again. Run again on a converted board, it changes nothing. When it converts a board up to format 2, for every `question` that `uk inbox` 0.41.0 or earlier counted as answered it writes that question's number into `re` of the later comment taken as its answer, so the list of unanswered questions stays the same. On 2026-12-17, on copies of six boards, `uk inbox <name> --kind question` of 0.41.0 before the conversion and of 0.42.0 after it printed the same items for all 18 recipient names. The same held on nine board copies (three each of formats 1, 2 and 3) converted to format 4 with `uk migrate` of 0.43.0. On 2026-12-21, on copies of six boards (2,328 cards), `uk migrate` of 0.46.0 moved 16 cards of the `implemented` column to the `done` column and renamed `implemented` in `status_history` of 12 cards, and `uk check` reported 0 violations afterwards. On the same day, on those six copies, `uk migrate` of 0.47.0 moved 34 cards of the `decided` column to the `done` column and renamed `decided` in `status_history` of 19 cards, and `uk check` reported 0 violations afterwards. On copies that had not run the 0.46.0 migration, it merged both columns in one run without duplicate order numbers in `done`. If profile tables of both names (`profiles.json` and `profiles.v2.json`) exist, uk commands print that the one the board's format does not use should be deleted and exit with code 1, because it cannot tell which is the table, and with `profiles.json` on a format 2 or 3 board uk 0.23.1 or earlier would read the board, ignore `service:` tags and start the cards with `claude --bg`.
 
 ## How the board is stored
 
-![Diagram of how uhd-kanban stores a board, drawn from the files of a demo board with 24 cards. Left: the file tree of sample-app. .uhd-kanban/config.json holds the locale, 8 columns and the run, archive and monitor settings; .uhd-kanban/profiles.json maps model: tags to claude --model values. The column directories under kanban/ are 1-to-do (7 cards), 2-in-progress (3), 3-in-review (2), 4-done (9), 5-decided (1), 8-cancelled (1) and 9-active (1). 6-planned/ is absent, because a column directory exists only while it holds cards. Top right: the path kanban/2-in-progress/0030-k2-Add-login-form-validation.md split into the column directory 2-in-progress (status in-progress), the order in the column 0030, the card id k2 and the title Add-login-form-validation. Bottom right: the 29 lines of that file. Lines 1 to 13 are YAML frontmatter (id, type, title, priority, tags, depends_on, collection, created_at, updated_at, session, session_started_at); only uk commands change it, together with the file name and directory, while holding the .uhd-kanban/lock/ directory. collection holds the ids of the milestones the card belongs to. Line 15 is the body, which uk run puts in the prompt of the card session. Lines 17 to 29 are ## Comments with three blocks: c1 [assign] is the record from uk run, c2 [question] is the question of the card session and c3 [answer] is the answer of the user.](docs/images/board-storage.en.png)
+![Diagram of how uhd-kanban stores a board, drawn from the files of a demo board with 24 cards. Left: the file tree of sample-app. .uhd-kanban/config.json holds the locale, 7 columns and the run, archive and monitor settings; .uhd-kanban/profiles.json maps model: tags to claude --model values. The column directories under kanban/ are 1-to-do (7 cards), 2-in-progress (3), 3-in-review (2), 4-done (10), 8-cancelled (1) and 9-active (1). 6-planned/ is absent, because a column directory exists only while it holds cards. Top right: the path kanban/2-in-progress/0030-k2-Add-login-form-validation.md split into the column directory 2-in-progress (status in-progress), the order in the column 0030, the card id k2 and the title Add-login-form-validation. Bottom right: the 29 lines of that file. Lines 1 to 13 are YAML frontmatter (id, type, title, priority, tags, depends_on, collection, created_at, updated_at, session, session_started_at); only uk commands change it, together with the file name and directory, while holding the .uhd-kanban/lock/ directory. collection holds the ids of the milestones the card belongs to. Line 15 is the body, which uk run puts in the prompt of the card session. Lines 17 to 29 are ## Comments with three blocks: c1 [assign] is the record from uk run, c2 [question] is the question of the card session and c3 [answer] is the answer of the user.](docs/images/board-storage.en.png)
 
 *Generated from the files of a demo board made with `uk` commands. The tree and the file content are the files on disk; lines longer than the view end in …. No card session was started: `uk run` ran against a `claude` stub (a script that replaces the real program and returns fixed values) that only writes a session list to a file, and c2 and c3 were written with `uk comment`. The picture shows a format 1 board from 0.23.1 or earlier, so its profile table is `profiles.json`.*
 
@@ -182,19 +182,17 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 |---|---|---|---|
 | `1-to-do` | `to-do` | task, bug, decision | Not started |
 | `2-in-progress` | `in-progress` | task, bug, decision | A card session is working on it |
-| `3-in-review` | `in-review` | task, bug | Implemented, waiting for review |
+| `3-in-review` | `in-review` | task, bug, decision | The card session left its result, waiting for review by the main session |
 | `4-done` | `done` | task, bug, decision, milestone | Finished |
-| `5-decided` | `decided` | decision | Decided, not yet applied |
 | `6-planned` | `planned` | milestone | Planned milestone |
 | `8-cancelled` | `cancelled` | task, bug, decision | Will not be done |
 | `9-active` | `active` | milestone | Milestone in progress |
 
-Directory number 7 is unused. It was the number of `7-implemented` up to 0.45.0, and it stays free so that existing boards keep their `8-cancelled` and `9-active` directory names. On a board that still has that column, `uk check` reports it and `uk migrate` merges it into `done`.
+Directory numbers 5 and 7 are unused. They were the numbers of `5-decided` up to 0.46.0 and `7-implemented` up to 0.45.0, and they stay free so that existing boards keep their `6-planned`, `8-cancelled` and `9-active` directory names. On a board that still has one of those columns, `uk check` reports it and `uk migrate` merges it into `done`.
 
 | Card type | Column order |
 |---|---|
-| task, bug | `to-do` → `in-progress` → `in-review` → `done`, or `cancelled` |
-| decision | `to-do` → `in-progress` → `decided` → `done`. It moves to `done` when all cards that apply it are `done` or when no code change is needed, or to `cancelled` |
+| task, bug, decision | `to-do` → `in-progress` → `in-review` → `done`, or `cancelled`. The main session reviews a decision in `in-review`, creates the cards that apply it, then moves it to `done`. A card that applies a decision lists it in `depends_on` and can start once the decision is `done` |
 | milestone | `planned` → `active` → `done` |
 
 ## Delegating work to card sessions
@@ -296,7 +294,7 @@ In the skill documents, `uk` stands for `node <skill folder>/bin/uhd-kanban.mjs`
 | `uk show` | Prints one card file as it is. Card sessions read their card file with this command instead of a path |
 | `uk board` | Prints card counts per column, session states, and finished / total per milestone (used by the pane) |
 | `uk flow` | Prints milestone groups, cards, `depends_on`, card sessions and messages between sessions (used by the session flow pane) |
-| `uk migrate` | Converts an older board to format 4. On a format 2 or 3 board it moves `profiles.v2.json` to `profiles.json`. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale`. Delivery files written by 0.39.0 or earlier (`outbox/`, `delivered/` and `turns/` in `.uhd-kanban/`) are removed after their records are moved into `delivered.json`. The `implemented` column of 0.45.0 or earlier is merged into `done`: its cards move to the `done` column, and `implemented` becomes `done` in `status_history` of every card |
+| `uk migrate` | Converts an older board to format 4. On a format 2 or 3 board it moves `profiles.v2.json` to `profiles.json`. For a board up to format 2 it writes the numbers of questions counted as answered into `re` of the comments taken as their answers. For a board made with 0.4.0 or earlier it also changes kinds to English ids and adds `locale`. Delivery files written by 0.39.0 or earlier (`outbox/`, `delivered/` and `turns/` in `.uhd-kanban/`) are removed after their records are moved into `delivered.json`. The `implemented` column of 0.45.0 or earlier and the `decided` column of 0.46.0 or earlier are merged into `done`: their cards move to the `done` column, the status becomes `done` in `status_history` of every card, and `decided` in `run.finish` becomes `in-review` |
 | `uk locale` | Prints the language used in the current directory (used by the pane) |
 | `uk skill` | Installs, updates or removes the `uhd-kanban` skill that Antigravity and Codex both read (`SKILL.md` and the launcher `scripts/uk.mjs`), by default in `~/.agents/skills/uhd-kanban`. It does not overwrite or remove files it did not write |
 
@@ -308,8 +306,7 @@ Example output of `uk board` for the demo board in [How the board is stored](#ho
 1-to-do 7
 2-in-progress 3 (sessions: none 2 · resume 1)
 3-in-review 2
-4-done 9
-5-decided 1
+4-done 10
 8-cancelled 1
 k1 v1.0 release (active) 7/17
 no milestone 4/6
@@ -331,7 +328,7 @@ The pane opens when `uk board --json` finds a board: first the board above the s
 | Collapse symbol | `▾` for a row with its bar expanded, `▸` for a collapsed row |
 | Title | `k<id>` and the milestone title, dimmed for `planned`. Work card titles are not displayed |
 | Number on the right | Finished member cards / all member cards, counting archived cards. Finished means in a column of `dependencies.resolved` or `dependencies.abandoned`. The `~nd` after it is the estimated number of days ([Chart rows](#chart-rows)) |
-| Bar | One cell per member work card, wrapping at the pane width. The cell color is the card's column, ordered from the left: finished columns (`done`, `decided`, `cancelled`), `in-review`, `in-progress`, `to-do`. Inside `in-progress`, cards whose session has ended come first, then cards whose session is live, then the other cards, so the bar runs in order of progress from `to-do` to `done` |
+| Bar | One cell per member work card, wrapping at the pane width. The cell color is the card's column, ordered from the left: finished columns (`done`, `cancelled`), `in-review`, `in-progress`, `to-do`. Inside `in-progress`, cards whose session has ended come first, then cards whose session is live, then the other cards, so the bar runs in order of progress from `to-do` to `done` |
 
 - A card's milestones are its `collection`. A card in several milestones has a cell in each row.
 - A milestone moved to `done` has no row. Its member cards appear in no row and still count in the per-column numbers of the legend.
@@ -364,7 +361,7 @@ Four chart rows sit below the legend and above the rows. A sparkline (a small ch
 
 | Row | One cell | What it counts | Summary on the right |
 |---|---|---|---|
-| `finished` | One day (time zone of this Mac) | Work cards whose `completed_at` is that day. `completed_at` is written only when a card enters a column that is in both `archive.columns` and `dependencies.resolved` (`done`), so cards that end in `decided` or `cancelled` are not counted | Today · sum of the last 7 days |
+| `finished` | One day (time zone of this Mac) | Work cards whose `completed_at` is that day. `completed_at` is written only when a card enters a column that is in both `archive.columns` and `dependencies.resolved` (`done`), so cards that end in `cancelled` are not counted | Today · sum of the last 7 days |
 | `created` | One day | Work cards whose `created_at` is that day | Today · sum of the last 7 days · net (7-day created minus 7-day finished) |
 | `activity` | One hour (last 24 hours) | `progress`, `result` and `done-evidence` comments on work cards in the board columns | Last hour · time since the last activity comment |
 | `in-progress last activity` | One card | For each card in the `run.status` column, the time since the later of its last activity comment and `session_started_at`, oldest first | - |
@@ -584,7 +581,7 @@ You can edit the card body (the part before `## Comments`) and then run `uk chec
 
 ### Why does a card not move to `done` when its session ends?
 
-`done` in the pane legend is a session state, and the `done` column is where a card sits. The tool does not move a card because its session ended. A card session moves the card to its `run.finish` column before it ends (by default `in-review` for task and bug, `decided` for decision). If it ended without moving the card, the main session reads the result comment and decides. If work remains, resume it with `uk recover --force k<id>`. If the work has to wait for another card, add that card with `uk set --add-depends` and move the card back to `to-do`.
+`done` in the pane legend is a session state, and the `done` column is where a card sits. The tool does not move a card because its session ended. A card session moves the card to its `run.finish` column before it ends (by default `in-review` for task, bug and decision). If it ended without moving the card, the main session reads the result comment and decides. If work remains, resume it with `uk recover --force k<id>`. If the work has to wait for another card, add that card with `uk set --add-depends` and move the card back to `to-do`.
 
 ### Where do card session reports go after the main session moves to a new session?
 

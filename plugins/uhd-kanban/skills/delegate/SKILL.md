@@ -53,7 +53,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 4. **만든다.** `uk new --type task --title <제목> --tags model:deep,effort:medium --depends k455 --body-file <경로>` 뒤 `uk check` 가 종료 코드 0 인지 본다. type 은 아래 「열 옮기기」의 첫 표로 고른다.
 5. **맡긴다.** 의존 카드가 모두 끝난 카드부터 `uk run k<id>` 로 띄운다. 나머지는 앞 카드가 끝난 뒤 띄운다. 도는 카드 세션이 `run.max_parallel` 개에 차면 `uk run` 이 종료 코드 1 로 거절하므로, 우선순위가 높은 카드부터 띄우고 남은 카드는 하나가 끝난 뒤 띄운다.
 6. **지켜본다.** 카드 세션의 `progress` · `question` · `result` 코멘트는 `--to` 가 무엇이든(`user` 여도) 이 세션 앞으로 오고, 보드 모니터 mod 가 턴이 끝날 때와 `monitor.interval_seconds` 마다 그 코멘트의 번호와 읽을 명령을 이 세션의 다음 입력으로 넣는다(`../uhd-kanban/SKILL.md` 「지킬 것」 4). 그 명령이나 `uk inbox` 로 읽는다. `user` 앞으로 온 질문을 사용자에게 넘기는 것은 이 세션의 일이다. `question` 은 아래 「결정 모으기」 대로 처리한다. 멈춘 세션은 `uk board` 로 보고 `uk recover` 로 이어 간다. 세션이 끝났는데(state done) 작업이 남은 카드는 `uk recover --force k<id>` 로 이어 간다.
-7. **검토한다.** 카드 세션은 `[result]` 를 남긴 뒤 카드를 `run.finish` 의 열(task · bug 는 `in-review`, decision 은 `decided`)로 옮긴다. `[result]` 코멘트와 `git diff` 를 읽고 끝난 판정을 만족하는지 본다. 판정에 따라 옮기는 열은 아래 「열 옮기기」가 갖는다. 고칠 것이 있으면 그 카드에 `--kind answer` 코멘트로 고칠 것과 끝난 판정을 남기고 `uk recover --force k<id>` 로 이어 가게 하거나(`[result]` 를 남긴 세션은 대개 state done 이라 `--force` 가 없으면 건너뛴다. `recover` 가 카드를 `in-progress` 로 되돌린다) 고칠 일을 새 카드로 만든다. 검토하다 고칠 자리를 찾아도 메인 세션이 고치지 않는다.
+7. **검토한다.** 카드 세션은 `[result]` 를 남긴 뒤 카드를 `run.finish` 의 열(기본값은 task · bug · decision 모두 `in-review`)로 옮긴다. `[result]` 코멘트와 `git diff` 를 읽고 끝난 판정을 만족하는지 본다. 판정에 따라 옮기는 열은 아래 「열 옮기기」가 갖는다. 고칠 것이 있으면 그 카드에 `--kind answer` 코멘트로 고칠 것과 끝난 판정을 남기고 `uk recover --force k<id>` 로 이어 가게 하거나(`[result]` 를 남긴 세션은 대개 state done 이라 `--force` 가 없으면 건너뛴다. `recover` 가 카드를 `in-progress` 로 되돌린다) 고칠 일을 새 카드로 만든다. 검토하다 고칠 자리를 찾아도 메인 세션이 고치지 않는다.
 8. **보고한다.** 사용자에게 카드 id · 판정 · 남은 결정을 알린다.
 
 ## 모델 · effort · `ultracode` 고르기
@@ -101,7 +101,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 1. 옛 세션이 대화에만 있는 지시와 남은 결정을 그 카드에 `uk comment` 로 남긴다. 새 세션은 옛 세션의 대화를 읽지 못한다.
 2. 새 세션을 옛 세션과 다른 이름으로 연다. uk 는 세션 이름으로 그 세션을 찾으므로 같은 이름의 세션이 둘이면 `uk main --set` 이 거절한다.
 3. 새 세션에서 `uk main --set` 을 실행한다. 그 뒤로 `main` 앞으로 온 코멘트는 새 세션이 가져간다. 전달 기록(`.uhd-kanban/delivered.json`)은 받는 이름 `main` 으로 적혀 있으므로, 옛 세션이 이미 받은 코멘트는 새 세션에 다시 오지 않는다.
-4. 새 세션에서 `uk inbox` 로 답하지 않은 질문을 읽고 `uk board` 로 도는 카드와 검토할 카드(`in-review` · `decided` 열)를 본다. 질문이 아닌 보고는 답함이 없으므로 `uk inbox` 에 나오지 않는다. 카드의 열로 남은 일을 본다.
+4. 새 세션에서 `uk inbox` 로 답하지 않은 질문을 읽고 `uk board` 로 도는 카드와 검토할 카드(`in-review` 열)를 본다. 질문이 아닌 보고는 답함이 없으므로 `uk inbox` 에 나오지 않는다. 카드의 열로 남은 일을 본다.
 5. 옛 세션을 `claude stop` 으로 멈춘다.
 
 `uk main` 으로 지금 등록된 세션을 본다. 등록된 세션이 없으면 `uk run` · `uk recover` 가 카드 세션을 띄운 뒤 그 명령을 부른 세션을 등록한다.
@@ -125,8 +125,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 |---|---|
 | task · bug 가 `in-review` 에 왔고 끝난 판정을 만족한다 | `uk merge k<id>` 로 그 worktree 브랜치를 합친 뒤 `uk move k<id> done`. 실행기 카드는 `[result]` 에 적힌 worktree 경로로 `uk merge k<id> --worktree <경로>` 를 한다(worktree 가 여럿이면 하나씩). 합칠 브랜치가 없는 카드(코드를 바꾸지 않은 카드)는 `uk move k<id> done` 만 한다 |
 | `uk merge` 가 「fast-forward 로 합칠 수 없다」로 끝났다 | 그 카드에 `--kind answer` 로 그 worktree 에서 `git rebase <브랜치>` 를 하고 다시 커밋하라고 남기고 `uk recover --force k<id>` 로 이어 가게 한다. 카드가 `in-review` 로 돌아오면 다시 합친다 |
-| decision 이 `decided` 에 왔다 | 그 결정을 반영할 task 카드를 만들고 `--depends` 에 decision 카드를 넣는다. `decided` 는 `dependencies.resolved` 에 있어 바로 띄울 수 있다 |
-| decision 을 반영한 카드가 모두 `done` 이거나, decision 에 반영할 코드가 없다 | `uk move k<decision id> done` |
+| decision 이 `in-review` 에 왔고 `[result]` 의 결정을 받아들인다 | 그 결정을 반영할 task 카드를 만들고 `--depends` 에 decision 카드를 넣은 뒤 `uk move k<decision id> done`. 반영할 코드가 없으면 `uk move k<decision id> done` 만 한다. 반영 카드는 decision 이 `done`(`dependencies.resolved`)이 된 뒤에 띄울 수 있다 |
 | 카드 세션이 `run.finish` 의 열로 옮기지 않고 끝났다(`uk recover` 의 「끝남」) | `[result]` 를 읽고 그 열로 옮긴다 |
 | `uk check` 가 `active` milestone 의 소속 카드가 모두 끝났다고 알렸다 | 그 목표를 마쳤으면 `uk move k<milestone id> done`. 카드를 더 만들 목표면 그대로 둔다. `active → done` 은 도구가 옮기지 않는다 |
 | `uk check` 가 `planned` milestone 에 `in-progress` 소속 카드가 있다고 알렸다 | 진행 중이면 `uk move k<milestone id> active` |

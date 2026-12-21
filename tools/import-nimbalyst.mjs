@@ -4,7 +4,8 @@
 // 대상은 `uhd-kanban init` 만 한 빈 보드다. DB 는 읽기 전용으로 연다.
 // 바꾸는 규칙(2026-10-28 · 29 사용자 결정):
 // - id 는 Nimbalyst 항목을 만든 차례대로 1 부터 매기고, 대응표를 `.uhd-kanban/nimbalyst-ids.tsv` 에 둔다. 열 안의 순서 번호도 만든 차례다.
-// - status 는 같은 이름의 열로 간다. 보관한 항목은 kanban/archived/ 로 가고 파일 이름의 날짜는 done 이면 완료 시각, 아니면 보관 시각이다.
+// - status 는 같은 이름의 열로 간다. 템플릿에서 없앤 열의 status(implemented · decided, lib/project.mjs 의 LEGACY_STATUSES)는 합친 열 done 으로 간다.
+//   보관한 항목은 kanban/archived/ 로 가고 파일 이름의 날짜는 done 이면 완료 시각, 아니면 보관 시각이다.
 // - agentModel 은 MODEL_PROFILES 로 model: 태그, agentEffort 는 effort: 태그, labels 는 태그로 간다.
 // - 코멘트는 머리 줄을 붙인다. 첫 줄에 8자리 16진수가 있으면 from= 에 넣고 없으면 from=unknown, to=unknown 이다.
 //   kind 는 첫 줄에 LEGACY_KINDS(lib/kinds.mjs)의 한국어 낱말이 있으면 그 id 이고 없으면 imported 다. Nimbalyst 코멘트는 한국어로 적혀 있다.
@@ -25,6 +26,7 @@ import { editBoard } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/edit.mjs'
 import { activeName, archiveMonth, archivedName, localDate } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/filename.mjs'
 import { tagProblems } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/profiles.mjs'
 import { LEGACY_KINDS } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/kinds.mjs'
+import { LEGACY_STATUSES } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/project.mjs'
 import { ProjectError } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/errors.mjs'
 import { isoSeconds } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/time.mjs'
 import { configFile } from '../plugins/uhd-kanban/skills/uhd-kanban/lib/root.mjs'
@@ -83,9 +85,17 @@ const sessionLinks = (sessions) => {
   return links
 }
 
-const completedAt = (row) => {
-  const changes = (row.data.activity ?? []).filter((entry) => entry.field == 'status' && entry.newValue == 'done')
-  return changes.length > 0 ? isoSeconds(Math.max(...changes.map((entry) => entry.timestamp))) : null
+// Nimbalyst status → 이 보드의 status. 없앤 열의 status 는 합친 열로 간다.
+const statusOf = (status) => LEGACY_STATUSES[status] ?? status
+
+// 카드가 status 에 마지막으로 들어간 시각. 합친 status 끼리 이어진 변경(decided → implemented → done)은 그 가운데 첫 변경의 시각이다.
+// uk migrate 가 status_history 의 이웃한 같은 항목을 앞 항목으로 합치는 것(history.mjs 의 renameStatuses)과 같은 규칙이다.
+const completedAt = (row, status) => {
+  const changes = (row.data.activity ?? []).filter((entry) => entry.field == 'status').sort((a, b) => a.timestamp - b.timestamp)
+  const end = changes.findLastIndex((entry) => statusOf(entry.newValue) == status)
+  if (end < 0) return null
+  const start = changes.slice(0, end + 1).findLastIndex((entry) => statusOf(entry.newValue) != status) + 1
+  return isoSeconds(changes[start].timestamp)
 }
 
 const convertComments = (row, rewrite, problems, stats) => {
@@ -142,7 +152,7 @@ const run = async ({ positional, flags }) => {
     })
     const cards = rows.map((row) => {
       const id = kOf.get(row.id)
-      const status = row.data.status
+      const status = statusOf(row.data.status)
       const column = project.columnOf(status)
       if (!column) problems.push(`${row.id}: status ${status} 는 columns 에 없다`)
       if (column && !column.types.includes(row.type)) problems.push(`${row.id}: type ${row.type} 는 ${status} 열에 둘 수 없다`)
@@ -167,14 +177,14 @@ const run = async ({ positional, flags }) => {
         collection: collection.length > 0 ? collection : undefined,
         created_at: isoSeconds(row.created),
         updated_at: isoSeconds(row.updated),
-        completed_at: done ? completedAt(row) ?? undefined : undefined,
+        completed_at: done ? completedAt(row, status) ?? undefined : undefined,
         commits: commits.length > 0 ? commits : undefined,
         agent_reason: row.data.agentReason ? rewrite(row.data.agentReason) : undefined,
         decision_id: row.data.decisionId ?? undefined,
         chosen: row.data.chosen ? rewrite(row.data.chosen) : undefined,
         due_date: row.data.dueDate ?? undefined,
         nimbalyst_id: row.id,
-        nimbalyst_status: status,
+        nimbalyst_status: row.data.status,
         nimbalyst_sessions: links.get(row.id),
       }
       if (data.title == '') problems.push(`${row.id}: title 이 비었다`)
