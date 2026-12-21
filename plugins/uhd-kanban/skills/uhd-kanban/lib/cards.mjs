@@ -23,7 +23,8 @@ const KEY_ORDER = [
   'nimbalyst_id', 'nimbalyst_status', 'nimbalyst_sessions',
 ]
 
-const cardText = (data, body) => `${serialize(data, KEY_ORDER)}\n${body.replace(/^\n*/, '\n')}`
+// 카드 파일 글. writeCard 와, 파일을 다 계산한 뒤 쓰는 uk migrate 가 쓴다.
+export const cardText = (data, body) => `${serialize(data, KEY_ORDER)}\n${body.replace(/^\n*/, '\n')}`
 
 // git 이 파일 이름을 어떤 정규형으로 저장하는지 본다. macOS 의 git 은 core.precomposeunicode 기본값이 true 라 색인에 완성형(NFC)을 적는다.
 const precomposed = (root) => {

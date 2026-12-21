@@ -126,8 +126,7 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 | task · bug 가 `in-review` 에 왔고 끝난 판정을 만족한다 | `uk merge k<id>` 로 그 worktree 브랜치를 합친 뒤 `uk move k<id> done`. 실행기 카드는 `[result]` 에 적힌 worktree 경로로 `uk merge k<id> --worktree <경로>` 를 한다(worktree 가 여럿이면 하나씩). 합칠 브랜치가 없는 카드(코드를 바꾸지 않은 카드)는 `uk move k<id> done` 만 한다 |
 | `uk merge` 가 「fast-forward 로 합칠 수 없다」로 끝났다 | 그 카드에 `--kind answer` 로 그 worktree 에서 `git rebase <브랜치>` 를 하고 다시 커밋하라고 남기고 `uk recover --force k<id>` 로 이어 가게 한다. 카드가 `in-review` 로 돌아오면 다시 합친다 |
 | decision 이 `decided` 에 왔다 | 그 결정을 반영할 task 카드를 만들고 `--depends` 에 decision 카드를 넣는다. `decided` 는 `dependencies.resolved` 에 있어 바로 띄울 수 있다 |
-| decision 을 반영한 카드가 모두 `done` 이다 | `uk move k<decision id> implemented` |
-| decision 에 반영할 코드가 없다 | `uk move k<decision id> done` |
+| decision 을 반영한 카드가 모두 `done` 이거나, decision 에 반영할 코드가 없다 | `uk move k<decision id> done` |
 | 카드 세션이 `run.finish` 의 열로 옮기지 않고 끝났다(`uk recover` 의 「끝남」) | `[result]` 를 읽고 그 열로 옮긴다 |
 | `uk check` 가 `active` milestone 의 소속 카드가 모두 끝났다고 알렸다 | 그 목표를 마쳤으면 `uk move k<milestone id> done`. 카드를 더 만들 목표면 그대로 둔다. `active → done` 은 도구가 옮기지 않는다 |
 | `uk check` 가 `planned` milestone 에 `in-progress` 소속 카드가 있다고 알렸다 | 진행 중이면 `uk move k<milestone id> active` |

@@ -321,6 +321,12 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) Format ${from} → ${to}: would move ${profiles} to ${next}`,
   'migrate.profilesBoth': ({ from, to }) => `Both ${from} and ${to} exist, so the profile table cannot be chosen. Nothing was changed. Delete the one not in use and run again`,
   'migrate.profilesMissing': ({ from, to }) => `Neither ${from} nor ${to} exists. Nothing was changed`,
+  'migrate.status': ({ merges, history }) => [...merges.map(({ status, target, dir, targetDir, cards }) => `Removed the ${status} column from config.json and merged it into ${target}. Moved ${count(cards, 'card')} from ${dir}/ to the bottom of ${targetDir}/`), `Renamed the removed status in status_history of ${count(history, 'card')}`].join('. '),
+  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.map(({ status, target, dir, targetDir, cards }) => `Would remove the ${status} column from config.json and merge it into ${target}. Would move ${count(cards, 'card')} from ${dir}/ to the bottom of ${targetDir}/`), `Would rename the removed status in status_history of ${count(history, 'card')}`].join('. ')}`,
+  'migrate.statusTarget': ({ items }) => `The column to merge a removed column into is missing from config.json or does not take the types of the removed column, so nothing was changed. Add that column or add the types to its types, then run again:${list(items.map(({ status, target, types }) => `${status} → ${target} (types: ${types.join(', ')})`))}`,
+  'migrate.statusOverflow': ({ status, target, count: n, step, width }) => `Placing ${count(n, 'card')} of the ${status} column at the bottom of the ${target} column at intervals of ${step} exceeds ${width} digits, so nothing was changed. Run uk renumber ${target}, then run again`,
+  'migrate.statusCard': ({ path, message }) => `Could not move ${path} to the merged column, so nothing was changed: ${message}`,
+  'migrate.statusHistory': 'status_history has a malformed entry',
   'args.badValues': ({ problems }) => `The argument values break the card value rules:${list(problems)}`,
   'note.renumbered': ({ count: n }) => `(column renumbered: ${count(n, 'card')})`,
   'note.forced': ({ ids }) => `(--force: ${ids.join(', ')} not finished)`,
@@ -336,6 +342,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'init.idStart': ({ start }) => `First card id: k${start} (ids.start in config.json)`,
   'check.summary': ({ cards, archived, root }) => `${count(cards, 'card')} · ${archived} archived (${root})`,
   'check.legacyDelivery': ({ root, dirs }) => `.uhd-kanban/ of this board (${root}) still holds delivery files written by uk 0.39.0 or earlier (${dirs.map(({ name, count }) => `${name}/ ${count} files`).join(', ')}). uk migrate moves and removes them`,
+  'check.legacyColumns': ({ root, items }) => `config.json of this board (${root}) still has a column removed in 0.46.0 (${items.map(({ status, target }) => `${status} → ${target}`).join(', ')}). uk migrate merges it into the target column and moves its cards and status_history entries`,
   'check.home': ({ root }) => `This board (${root}) is in the home directory or the filesystem root. uk in every project below it that has no board of its own uses this board`,
   'check.ancestor': ({ root, ancestor }) => `This board (${root}) is inside the board of ${ancestor}. uk called below ${root} does not use the board in ${ancestor}`,
   'check.children': ({ root, children }) => `Directories right below this board (${root}) have other boards: ${children.join(' · ')}. uk called below those directories does not use this board`,
@@ -436,7 +443,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
-  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale; delivery files written by 0.39.0 or earlier (outbox/, delivered/, turns/) are removed after their records are moved into delivered.json
+  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale; delivery files written by 0.39.0 or earlier (outbox/, delivered/, turns/) are removed after their records are moved into delivered.json; the implemented column of 0.45.0 or earlier is merged into done (its cards and status_history entries move with it)
   locale                prints the output language (ko · en) used in this directory
   skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity and Codex read
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)

@@ -17,6 +17,16 @@ export const appendStatus = (data, status, at) => [...(data[HISTORY_KEY] ?? []),
 // 마지막 항목 { at, status }. 항목이 없으면 null. 카드가 지금 열에 들어간 시각과, 아카이브한 카드가 옮겨진 열을 이것으로 안다.
 export const lastEntry = (data) => parseHistory(data).entries.at(-1) ?? null
 
+// 항목의 status 를 rename(status) 로 바꾼 새 목록. uk migrate 가 없앤 열의 status 를 합친 열의 status 로 바꿀 때 쓴다(project.mjs 의 LEGACY_STATUSES).
+// 바꾼 결과 이웃한 두 항목의 status 가 같으면 앞 항목만 남긴다. moveCard 는 같은 열로 옮길 때 항목을 적지 않으므로(cards.mjs 의 entryFields)
+// 합친 열에 들어간 시각은 앞 항목이다. 반환: 새 목록, 또는 바꿀 항목이 없거나 형식이 틀린 항목이 있으면 null(값 규칙 위반은 uk check 가 알린다).
+export const renameStatuses = (data, rename) => {
+  const { entries, problems } = parseHistory(data)
+  if (problems.length > 0 || entries.every((entry) => rename(entry.status) == entry.status)) return null
+  const renamed = entries.map((entry) => ({ ...entry, status: rename(entry.status) }))
+  return renamed.filter((entry, index) => index == 0 || entry.status != renamed[index - 1].status).map((entry) => historyEntry(entry.at, entry.status))
+}
+
 // 반환: { entries: [{ at, status }], problems: [{ index, value }] }. 형식이 틀린 항목은 entries 에서 빼고 problems 에 넣는다.
 export const parseHistory = (data) => {
   const list = data[HISTORY_KEY]
