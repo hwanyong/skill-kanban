@@ -11,7 +11,7 @@ import { assertFields, assertRefs, findCard, moveFile, updateCard } from '../car
 import { assertRepair, editCard } from '../edit.mjs'
 import { activeName, archivedName, titleSlug } from '../filename.mjs'
 import { t } from '../i18n.mjs'
-import { COLLECTION_TYPE } from '../project.mjs'
+import { COLLECTION_TYPE, milestoneStatuses } from '../project.mjs'
 import { choiceRecord, tagRoute } from '../profiles.mjs'
 
 // 목록에서 remove 를 빼고 없는 add 를 뒤에 붙인다.
@@ -38,15 +38,16 @@ export const run = async ({ positional, flags }) => {
   const invalid = [...(title == null ? [] : fieldProblems('title', title)), ...(priority == null ? [] : fieldProblems('priority', priority)), ...fieldProblems('tags', add)]
   if (invalid.length > 0) throw new UsageError(t('args.badValues', { problems: invalid }))
   const lists = {
-    depends_on: { add: idsFrom(flags, 'add-depends'), remove: idsFrom(flags, 'remove-depends'), type: null },
-    collection: { add: idsFrom(flags, 'add-collection'), remove: idsFrom(flags, 'remove-collection'), type: COLLECTION_TYPE },
+    // isOpen: 더할 카드는 열린 milestone 이어야 한다(cards.mjs 의 assertRefs). 빼는 것은 닫은 milestone 에서도 된다.
+    depends_on: { add: idsFrom(flags, 'add-depends'), remove: idsFrom(flags, 'remove-depends'), type: null, isOpen: false },
+    collection: { add: idsFrom(flags, 'add-collection'), remove: idsFrom(flags, 'remove-collection'), type: COLLECTION_TYPE, isOpen: true },
   }
   const listChanged = Object.values(lists).some((list) => list.add.length + list.remove.length > 0)
   if (title == null && priority == null && add.length == 0 && remove.length == 0 && !listChanged) throw new UsageError(t('set.nothing'))
   const tagsChanged = add.length + remove.length > 0
   return editCard(id, async ({ project, board }) => {
     const card = findCard(board, id)
-    Object.entries(lists).forEach(([key, list]) => assertRefs(board, list.add, { key, self: id, type: list.type }))
+    Object.entries(lists).forEach(([key, list]) => assertRefs(board, list.add, { key, self: id, type: list.type, statuses: list.isOpen ? milestoneStatuses(project.config).open : null }))
     // 바꾸라고 준 목록만 고친다. collection 은 비면 키를 지우고, depends_on 은 new 와 같이 빈 목록으로 남긴다.
     const refs = Object.fromEntries(Object.entries(lists)
       .filter(([, list]) => list.add.length + list.remove.length > 0)

@@ -2,6 +2,8 @@
 // A value is a string or a function that takes a parameter object and returns a string.
 
 const list = (items) => `\n- ${items.join('\n- ')}`
+// The progress of a milestone (progress computed by boardLanes in lanes.mjs).
+const PROGRESS = { not_started: 'not started', started: 'in progress', finished: 'all finished' }
 // 수에 맞춰 명사의 단수 · 복수를 고른다. 1 이면 단수다.
 const count = (n, noun) => `${n} ${noun}${n == 1 ? '' : 's'}`
 
@@ -184,11 +186,13 @@ export default {
   'cards.notFound': ({ id }) => `No card k${id}`,
   'cards.selfRef': ({ id, key }) => `k${id} cannot be in its own ${key}`,
   'cards.refType': ({ key, id, type, actual }) => `k${id} in ${key} is not a type ${type} card (type ${actual})`,
+  'cards.refStatus': ({ key, id, status, statuses }) => `k${id} in ${key} is ${status == null ? 'an archived card' : `in the ${status} column`}. ${key} takes only cards in ${statuses.join(', ')}. A card that belongs only to closed milestones is shown in no row of the board monitor`,
   'cards.renumberOverflow': ({ status, count: n, step, width }) => `Numbering ${count(n, 'card')} in the ${status} column at intervals of ${step} exceeds ${width} digits. Increase order.width in config.json`,
   'cards.anchorSelf': ({ id }) => `k${id} cannot be placed before or after itself`,
   'cards.anchorNotIn': ({ id, status }) => `k${id} is not in the ${status} column`,
   'cards.archived': ({ id, path }) => `k${id} is archived: ${path}`,
   'cards.unknownStatus': ({ status }) => `${status} is not a status in columns of config.json`,
+  'cards.milestoneOpen': ({ id, status, members }) => `${count(members.length, 'member card')} of k${id} are not finished, so it was not moved to ${status}. A card that belongs only to closed milestones is shown in no row of the board monitor. Add each to another open milestone (--add-collection k<open milestone>) or remove it from k${id}, then run again:${list(members.map((member) => `k${member.id} (${member.status}): uhd-kanban set k${member.id} --remove-collection k${id}`))}`,
   'cards.blocked': ({ id, blocking }) => `Cards that k${id} waits for are not finished: ${blocking.map((item) => `k${item}`).join(', ')}. Use --force to move it anyway`,
   // sessions.mjs
   'sessions.notArray': 'The stdout of claude agents --json is not an array',
@@ -321,14 +325,15 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) Format ${from} → ${to}: would move ${profiles} to ${next}`,
   'migrate.profilesBoth': ({ from, to }) => `Both ${from} and ${to} exist, so the profile table cannot be chosen. Nothing was changed. Delete the one not in use and run again`,
   'migrate.profilesMissing': ({ from, to }) => `Neither ${from} nor ${to} exists. Nothing was changed`,
-  'migrate.status': ({ merges, history }) => [...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added }) => [
-    `Removed the ${status} column from config.json and merged it into ${target}. Moved ${count(cards, 'card')} from ${dir}/ to the bottom of ${targetDir}/`,
+  'migrate.status': ({ merges, history }) => [...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added, created }) => [
+    `${created ? `Added the ${target} column (${targetDir}/) to config.json. ` : ''}Removed the ${status} column from config.json and merged it into ${target}. Moved ${count(cards, 'card')} from ${dir}/ to the bottom of ${targetDir}/`,
     ...(finish == null ? [] : [`Changed ${status} in run.finish to ${finish}${added.length > 0 ? `. Added ${added.join(', ')} to the types of the ${finish} column` : ''}`]),
   ]), `Renamed the removed status in status_history of ${count(history, 'card')}`].join('. '),
-  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added }) => [
-    `Would remove the ${status} column from config.json and merge it into ${target}. Would move ${count(cards, 'card')} from ${dir}/ to the bottom of ${targetDir}/`,
+  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added, created }) => [
+    `${created ? `Would add the ${target} column (${targetDir}/) to config.json. ` : ''}Would remove the ${status} column from config.json and merge it into ${target}. Would move ${count(cards, 'card')} from ${dir}/ to the bottom of ${targetDir}/`,
     ...(finish == null ? [] : [`Would change ${status} in run.finish to ${finish}${added.length > 0 ? `. Would add ${added.join(', ')} to the types of the ${finish} column` : ''}`]),
   ]), `Would rename the removed status in status_history of ${count(history, 'card')}`].join('. ')}`,
+  'migrate.statusDir': ({ items }) => `Another column in config.json already uses the directory of a column uk migrate would add, so nothing was changed. Change the dir of that column, then run again:${list(items.map(({ status, dir }) => `${status} → ${dir}/`))}`,
   'migrate.statusTarget': ({ items }) => `The column to merge a removed column into is missing from config.json or does not take the types of the removed column, so nothing was changed. Add that column or add the types to its types, then run again:${list(items.map(({ status, target, types }) => `${status} → ${target} (types: ${types.join(', ')})`))}`,
   'migrate.statusOverflow': ({ status, target, count: n, step, width }) => `Placing ${count(n, 'card')} of the ${status} column at the bottom of the ${target} column at intervals of ${step} exceeds ${width} digits, so nothing was changed. Run uk renumber ${target}, then run again`,
   'migrate.statusCard': ({ path, message }) => `Could not move ${path} to the merged column, so nothing was changed: ${message}`,
@@ -336,7 +341,6 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'args.badValues': ({ problems }) => `The argument values break the card value rules:${list(problems)}`,
   'note.renumbered': ({ count: n }) => `(column renumbered: ${count(n, 'card')})`,
   'note.forced': ({ ids }) => `(--force: ${ids.join(', ')} not finished)`,
-  'note.started': ({ ids }) => `(milestone ${ids.join(', ')} moved with it)`,
   'init.locale': ({ value, locales }) => `--locale must be one of ${locales.join(' · ')} (got: ${value})`,
   'init.exists': ({ path }) => `${path} already exists. Nothing was changed`,
   'init.home': ({ path }) => `${path} is the home directory or the filesystem root. A board here would be used by uk in every project below it that has no board of its own. Run init in the project root. Nothing was changed`,
@@ -348,13 +352,13 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'init.idStart': ({ start }) => `First card id: k${start} (ids.start in config.json)`,
   'check.summary': ({ cards, archived, root }) => `${count(cards, 'card')} · ${archived} archived (${root})`,
   'check.legacyDelivery': ({ root, dirs }) => `.uhd-kanban/ of this board (${root}) still holds delivery files written by uk 0.39.0 or earlier (${dirs.map(({ name, count }) => `${name}/ ${count} files`).join(', ')}). uk migrate moves and removes them`,
-  'check.legacyColumns': ({ root, items }) => `config.json of this board (${root}) still has a column removed in 0.46.0 or 0.47.0 (${items.map(({ status, target }) => `${status} → ${target}`).join(', ')}). uk migrate merges it into the target column and moves its cards and status_history entries`,
+  'check.legacyColumns': ({ root, items }) => `config.json of this board (${root}) still has a column removed in 0.46.0, 0.47.0 or 0.48.0 (${items.map(({ status, target }) => `${status} → ${target}`).join(', ')}). uk migrate merges it into the target column and moves its cards and status_history entries`,
   'check.home': ({ root }) => `This board (${root}) is in the home directory or the filesystem root. uk in every project below it that has no board of its own uses this board`,
   'check.ancestor': ({ root, ancestor }) => `This board (${root}) is inside the board of ${ancestor}. uk called below ${root} does not use the board in ${ancestor}`,
   'check.children': ({ root, children }) => `Directories right below this board (${root}) have other boards: ${children.join(' · ')}. uk called below those directories does not use this board`,
   'check.problems': ({ problems }) => `${count(problems.length, 'rule violation')}:${list(problems)}`,
-  'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} is ${status} but has ${runStatus} cards: ${ids.join(', ')}. If it is under way: uhd-kanban move k${id} ${running}`,
-  'check.milestoneFinished': ({ id, status, done, total }) => `k${id} is ${status} but all ${count(total, 'card')} are finished. If it is complete: uhd-kanban move k${id} ${done}`,
+  'check.milestoneFinished': ({ id, done, total }) => `All ${count(total, 'card')} of open milestone k${id} are finished. If its goal is met: uhd-kanban move k${id} ${done}`,
+  'check.milestoneClosedOnly': ({ items }) => `${count(items.length, 'unfinished card')} belong only to closed or archived milestones, so no row of the board monitor shows them. Add each to an open milestone (--add-collection k<open milestone>) or remove it from them:${list(items.map(({ id, status, milestones }) => `k${id} (${status}): uhd-kanban set k${id} --remove-collection ${milestones.map((item) => `k${item}`).join(',')}`))}`,
   'move.usage': 'Usage: move <k id> <status>',
   'move.waiting': ({ id, count: n, status, gate }) => `${count(n, 'card')} wait for k${id}. A ${status} card never finishes, so they cannot move to the ${gate.join(' · ')} columns without --force. Choose one for each card:`,
   'move.waitingItem': ({ dependent, dependentStatus, title, id, status, cancel }) => `- k${dependent}(${dependentStatus}) ${title}: remove the dependency uhd-kanban set k${dependent} --remove-depends k${id}${cancel ? ` · cancel it too uhd-kanban move k${dependent} ${status}` : ''}`,
@@ -373,7 +377,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'archive.summaryDry': ({ count: n, days, columns }) => `Would archive ${count(n, 'card')} · after ${days} days · columns ${columns.join(', ')}`,
   'archive.missing': ({ paths }) => `${count(paths.length, 'card')} not archived because the time it entered the column is unknown (no status_history entry and no completed_at):${list(paths)}`,
   'board.column': ({ dir, count, verdicts }) => `${dir} ${count}${verdicts.length > 0 ? ` (sessions: ${verdicts.join(' · ')})` : ''}`,
-  'board.lane': ({ id, title, status, finished, total }) => `${id == null ? 'no milestone' : `k${id} ${title} (${status})`} ${finished}/${total}`,
+  'board.lane': ({ id, title, progress, finished, total }) => `${id == null ? 'no milestone' : `k${id} ${title} (${PROGRESS[progress]})`} ${finished}/${total}`,
   'guard.usage': 'Usage: guard <path> [--session <session id>]',
   'messageLog.badSession': ({ session }) => `The --session of message-log is not a session id (UUID): ${session}`,
   'messageLog.badInput': 'The stdin of message-log must be JSON { "to": string, "text": string, "agent_id"?: string }',
@@ -449,7 +453,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   flow [--json]         prints, per milestone group, the cards, depends_on, card sessions and the messages between sessions. The session flow view calls it
   guard <path> [--session <id>]   decides whether the main session may edit that project file (1 means it may not)
   message-log [--session <id>]   writes one JSON message from stdin to .uhd-kanban/message-log/. The board monitor mod's session.send hook calls it
-  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale; delivery files written by 0.39.0 or earlier (outbox/, delivered/, turns/) are removed after their records are moved into delivered.json; the implemented column of 0.45.0 or earlier and the decided column of 0.46.0 or earlier are merged into done (their cards and status_history entries move with them, and decided in run.finish becomes in-review)
+  migrate [--dry-run]   converts an old board to the current format (format 4): profiles.v2.json → profiles.json on a format 2 or 3 board and format in config.json; for a board up to format 2, writes the numbers of questions counted as answered into re of the comments taken as their answers; for a board made with 0.4.0 or earlier, also English comment kind ids and locale; delivery files written by 0.39.0 or earlier (outbox/, delivered/, turns/) are removed after their records are moved into delivered.json; the implemented column of 0.45.0 or earlier and the decided column of 0.46.0 or earlier are merged into done, and the milestone columns planned and active of 0.47.0 or earlier into a new open column (6-open) (their cards and status_history entries move with them, and decided in run.finish becomes in-review)
   locale                prints the output language (ko · en) used in this directory
   skill [--scope global|project] [--dir <path>] [--locale ko|en] [--remove]   install, update, or remove the uhd-kanban skill that Antigravity and Codex read
   position: --top · --bottom · --before <k id> · --after <k id> (default --bottom)

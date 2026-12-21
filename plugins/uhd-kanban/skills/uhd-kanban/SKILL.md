@@ -31,7 +31,7 @@ description: 프로젝트의 칸반 보드(`kanban/` 의 카드 `.md` 파일)를
 
 열 디렉터리는 카드가 처음 들어갈 때 생기고, 마지막 카드가 나가면 지워진다. 숨김 파일(`.DS_Store` 등)이 남은 디렉터리는 지우지 않는다.
 
-기본 열 일곱 개(`templates/config.json`). 디렉터리 번호 5 와 7 은 비어 있다. 0.46.0 까지 있던 `5-decided` 와 0.45.0 까지 있던 `7-implemented` 의 번호이고, 기존 보드의 `6-planned` · `8-cancelled` · `9-active` 디렉터리 이름을 바꾸지 않으려고 비워 둔다:
+기본 열 여섯 개(`templates/config.json`). 디렉터리 번호 5 · 7 · 9 는 비어 있다. 0.46.0 까지 있던 `5-decided`, 0.45.0 까지 있던 `7-implemented`, 0.47.0 까지 있던 `9-active` 의 번호이고, 기존 보드의 `8-cancelled` 디렉터리 이름을 바꾸지 않으려고 비워 둔다. `6-open` 은 0.47.0 까지 있던 `6-planned` 의 번호를 쓴다:
 
 | 디렉터리 | status | 둘 수 있는 type | 뜻 |
 |---|---|---|---|
@@ -39,16 +39,23 @@ description: 프로젝트의 칸반 보드(`kanban/` 의 카드 `.md` 파일)를
 | `2-in-progress` | `in-progress` | task · bug · decision | 세션이 진행 중인 일 |
 | `3-in-review` | `in-review` | task · bug · decision | 카드 세션이 `[result]` 를 남기고 메인 세션의 검토를 기다리는 일 |
 | `4-done` | `done` | task · bug · decision · milestone | 끝난 일 |
-| `6-planned` | `planned` | milestone | 계획만 있는 milestone |
+| `6-open` | `open` | milestone | 열린 milestone. 진행 정도는 열이 아니라 소속 카드의 열에서 계산한다 |
 | `8-cancelled` | `cancelled` | task · bug · decision | 하지 않기로 한 일 |
-| `9-active` | `active` | milestone | 진행 중인 milestone |
 
 type 마다 카드가 지나는 열과 옮기는 쪽은 다음과 같다. 메인 세션의 판정 기준은 `../delegate/SKILL.md` 「열 옮기기」가 갖는다.
 
 | type | 열의 차례 | 옮기는 쪽 |
 |---|---|---|
 | task · bug · decision | `to-do` → `in-progress` → `in-review` → `done`. 그만두면 `cancelled`(정하지 않기로 한 결정 포함). decision 은 메인 세션이 `in-review` 에서 결정을 검토하고 반영 카드를 만든 뒤 `done` 으로 옮긴다. 반영했는지는 반영 카드의 `depends_on` 과 그 카드의 열이 갖는다 | `in-progress` 는 `uk run`, `in-review` 는 카드 세션이 `[result]` 뒤에(`run.finish`), `done` · `cancelled` 는 메인 세션 |
-| milestone | `planned` → `active` → `done` | `active` 는 소속 작업 카드가 `run.status` 의 열로 옮겨질 때 `uk move` · `uk run` · `uk recover` 가 함께 옮긴다. `done` 은 메인 세션(소속 카드가 모두 끝나면 `uk check` 가 알린다). `uk run` 은 milestone 을 띄우지 않는다(`in-progress` 가 받지 않는다) |
+| milestone | `open` → `done` | `done` 은 메인 세션(소속 카드가 모두 끝나면 `uk check` 가 알린다). 끝나지 않은 소속 작업 카드가 있으면 `uk move` 가 `--force` 로도 옮기지 않고, 카드마다 소속에서 빼는 `uk set` 명령을 낸다. `uk run` 은 milestone 을 띄우지 않는다(`in-progress` 가 받지 않는다) |
+
+milestone 의 진행 정도는 열로 저장하지 않고 `uk board` · `uk flow` 가 소속 작업 카드(아카이브 포함)의 열에서 계산한다(`lib/lanes.mjs` 의 `boardLanes`). 0.47.0 까지는 `planned` · `active` 열로 저장했고, 소속 카드의 열과 어긋날 수 있었다.
+
+| 진행 정도 | 조건 | `uk board` 의 표시 |
+|---|---|---|
+| `not_started` | 소속 작업 카드가 모두 활성이고 그 type 의 `initial` 열에 있다. 소속 카드가 없는 milestone 도 여기다 | `시작 전` |
+| `started` | 나머지 | `진행 중` |
+| `finished` | 소속 작업 카드가 하나 이상이고 모두 끝났다(`dependencies.resolved` · `abandoned` 의 열) | `모두 끝남` |
 
 카드의 type 은 frontmatter 의 `type` 이고 열을 옮겨도 바뀌지 않는다. `cancelled` 열의 decision 카드는 `type: decision` 으로 남으므로 따로 이력을 적지 않는다.
 
@@ -58,7 +65,7 @@ type 마다 카드가 지나는 열과 옮기는 쪽은 다음과 같다. 메인
 |---|---|
 | `run.finish` | type → status. 카드 세션이 `[result]` 를 남긴 뒤 `uk move` 로 카드를 그 열로 옮기라는 줄을 `run` 프롬프트에 붙인다. 없는 type 은 메인 세션이 옮긴다(`{"task":"in-review","bug":"in-review","decision":"in-review"}`) |
 | `dependencies.abandoned` | 다시 끝나지 않는 status. `resolved` 와 겹칠 수 없다. 이 열로 옮기면 `move` 가 그 카드를 기다리는 카드와 고칠 명령을 낸다(`["cancelled"]`) |
-| `initial` | type → status. `uk new` 가 `--status` 없이 카드를 둘 열이다. 없는 type 은 `--status` 로 준다(`{"task":"to-do","bug":"to-do","decision":"to-do","milestone":"planned"}`). `columns` 의 차례로 정하지 않는다. `done` 이 milestone 을 받으므로 차례로 정하면 `planned` 보다 `done` 이 먼저다 |
+| `initial` | type → status. `uk new` 가 `--status` 없이 카드를 둘 열이다. 없는 type 은 `--status` 로 준다(`{"task":"to-do","bug":"to-do","decision":"to-do","milestone":"open"}`). `columns` 의 차례로 정하지 않는다. `done` 이 milestone 을 받으므로 차례로 정하면 `open` 보다 `done` 이 먼저다 |
 
 ## 카드
 
@@ -106,11 +113,11 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | 명령 | 하는 일 |
 |---|---|
 | `uk init [--dir <경로>] [--locale ko\|en] [--id-start <k id>]` | `.uhd-kanban/`(config.json · profiles.json)과 `kanban/` 을 만든다. config.json 에 `"format": 4` 를 적는다. `--id-start` 는 첫 카드 번호이고 config.json 의 `ids.start` 에 적는다(없으면 1. 옛 보드의 카드 번호가 문서에 남아 있는 새 보드에서 그 번호와 겹치지 않게 쓴다). `--locale` 이 없으면 그때의 환경 변수(`LC_ALL` → `LC_MESSAGES` → `LANG` 중 처음 비지 않은 값. `ko` 로 시작하면 `ko`, 아니면 `en`)로 정해 config.json 에 적는다. 이미 있거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있거나(그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다), 홈 디렉터리이거나, git worktree 안이고 주 worktree 에 보드가 있으면 바꾸지 않고 종료 코드 1 |
-| `uk migrate [--dry-run]` | 옛 보드를 지금 형식(형식 4)으로 바꾼다. 0.4.0 까지 만든 보드의 코멘트 kind 를 영어 id 로 바꾸고 config.json 에 `"locale": "ko"` 를 넣는다. 형식 2 · 3 보드는 `.uhd-kanban/profiles.v2.json` 을 `.uhd-kanban/profiles.json` 으로 옮긴다. 프로필 표에 `services` 가 없으면 `templates/profiles.json` 의 `services` 를 더한다. 형식 2 까지의 보드는 0.41.0 까지의 `uk inbox` 가 답함으로 센 `question` 마다 답으로 본 뒤 코멘트의 머리 줄 `re` 에 그 번호를 적는다. 0.39.0 까지 쓰던 전달 파일(`.uhd-kanban/` 의 `outbox/` · `delivered/` · `turns/`)이 있으면 그 기록을 `.uhd-kanban/delivered.json` 에 옮기고 세 디렉터리를 지운다. `outbox/` 의 알림은 전달하지 않는다. config.json 에 0.45.0 까지의 열 `implemented` 나 0.46.0 까지의 열 `decided` 가 있으면 그 열을 빼고 `dependencies` · `archive.columns` · `initial` · `run.status` 에 적힌 그 status 를 `done` 으로 바꾼다. `run.finish` 의 `decided` 는 `in-review` 로 바꾸고 `in-review` 열의 types 에 `decision` 을 더한다. 그 열의 카드는 `done` 열 맨 아래로 옮기고, 모든 카드(아카이브 포함)의 `status_history` 에서 그 status 를 `done` 으로 바꾼다. 바꾼 결과 이웃한 두 항목이 모두 `done` 이면 앞 항목만 남기고, 마지막 항목이 `done` 이면 `completed_at` 을 그 항목의 시각으로 적는다. `status_history` 가 없는 카드는 옮긴 시각의 `done` 항목을 적는다. config.json 에 `"format": 4` 를 적는다. 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다 |
+| `uk migrate [--dry-run]` | 옛 보드를 지금 형식(형식 4)으로 바꾼다. 0.4.0 까지 만든 보드의 코멘트 kind 를 영어 id 로 바꾸고 config.json 에 `"locale": "ko"` 를 넣는다. 형식 2 · 3 보드는 `.uhd-kanban/profiles.v2.json` 을 `.uhd-kanban/profiles.json` 으로 옮긴다. 프로필 표에 `services` 가 없으면 `templates/profiles.json` 의 `services` 를 더한다. 형식 2 까지의 보드는 0.41.0 까지의 `uk inbox` 가 답함으로 센 `question` 마다 답으로 본 뒤 코멘트의 머리 줄 `re` 에 그 번호를 적는다. 0.39.0 까지 쓰던 전달 파일(`.uhd-kanban/` 의 `outbox/` · `delivered/` · `turns/`)이 있으면 그 기록을 `.uhd-kanban/delivered.json` 에 옮기고 세 디렉터리를 지운다. `outbox/` 의 알림은 전달하지 않는다. config.json 에 템플릿에서 없앤 열(0.45.0 까지의 `implemented`, 0.46.0 까지의 `decided`, 0.47.0 까지의 milestone 열 `planned` · `active`)이 있으면 그 열을 빼고 합칠 열에 합친다. `implemented` · `decided` 는 `done` 에, `planned` · `active` 는 `open` 에 합치고, `open` 열이 없으면 `6-open` 디렉터리로 만든다(다른 열이 `6-open` 을 쓰고 있으면 아무것도 바꾸지 않고 종료 코드 1). `dependencies` · `archive.columns` · `initial` · `run.status` 에 적힌 그 status 는 합칠 열의 status 로 바꾼다. `run.finish` 의 `decided` 는 `in-review` 로 바꾸고 `in-review` 열의 types 에 `decision` 을 더한다. 그 열의 카드는 합칠 열 맨 아래로 옮기고(`open` 에는 0.47.0 까지 pane 의 행 차례대로 `active` 카드를 먼저 옮긴다), 모든 카드(아카이브 포함)의 `status_history` 에서 그 status 를 합칠 열의 status 로 바꾼다. 바꾼 결과 이웃한 두 항목이 같은 status 면 앞 항목만 남기고, 마지막 항목이 `done` 이면 `completed_at` 을 그 항목의 시각으로 적는다. `status_history` 가 없는 카드는 옮긴 시각의 항목을 적는다. config.json 에 `"format": 4` 를 적는다. 다시 실행해도 바꿀 것이 없으면 아무것도 쓰지 않는다 |
 | `uk locale` | 이 디렉터리에서 쓸 출력 언어(`ko` · `en`)를 낸다 |
-| `uk check` | config.json · 프로필 표(profiles.json, 형식 2 · 3 은 profiles.v2.json)와 모든 카드를 검증한다. 파일은 바꾸지 않는다. `planned` 인데 `run.status` 열의 소속 카드가 있는 milestone 과, `active` 인데 소속 카드가 모두 끝난 milestone 을 stderr 로 알린다. 이 보드가 홈 디렉터리이거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있으면(`lib/root.mjs` 의 `overlappingBoards`. 그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다) 그것도 stderr 로 알린다. 0.39.0 까지 쓰던 전달 파일(`outbox/` · `delivered/` · `turns/`)이나 0.45.0 까지의 열 `implemented` · 0.46.0 까지의 열 `decided` 가 남아 있으면 `uk migrate` 를 실행하라고 stderr 로 알린다. 이 알림은 모두 종료 코드를 바꾸지 않는다 |
-| `uk new --type <type> --title <제목> [--status <status>] [--priority medium] [--tags a,b] [--depends k1,k2] [--collection k1] [--body-file <경로>] [자리]` | 카드를 만든다. `--status` 가 없으면 `initial` 의 열에 둔다 |
-| `uk move <k id> <status> [자리] [--force]` | 다른 열로 옮긴다. `dependencies.abandoned` 의 열로 옮기면 그 카드를 기다리는 카드마다 `set --remove-depends` 명령과(그 열이 그 type 을 받으면) 함께 그만두는 `move` 명령을 낸다. `run.status` 의 열로 옮기면 그 카드가 속한 `planned` milestone 을 `active` 로 함께 옮긴다(`uk run` · `uk recover` 도 카드를 그 열로 옮길 때 같다) |
+| `uk check` | config.json · 프로필 표(profiles.json, 형식 2 · 3 은 profiles.v2.json)와 모든 카드를 검증한다. 파일은 바꾸지 않는다. 열린 milestone 인데 소속 카드가 모두 끝난 milestone 과, 끝나지 않은 작업 카드 가운데 `collection` 의 milestone 이 모두 닫혔거나 아카이브된 카드(보드 모니터의 어느 행에도 나오지 않는다)를 stderr 로 알린다. 이 보드가 홈 디렉터리이거나, 다른 보드 안이거나, 바로 아래 디렉터리에 보드가 있으면(`lib/root.mjs` 의 `overlappingBoards`. 그 디렉터리가 이 저장소의 linked worktree 면 세지 않는다) 그것도 stderr 로 알린다. 0.39.0 까지 쓰던 전달 파일(`outbox/` · `delivered/` · `turns/`)이나 템플릿에서 없앤 열(`implemented` · `decided` · `planned` · `active`)이 남아 있으면 `uk migrate` 를 실행하라고 stderr 로 알린다. 이 알림은 모두 종료 코드를 바꾸지 않는다 |
+| `uk new --type <type> --title <제목> [--status <status>] [--priority medium] [--tags a,b] [--depends k1,k2] [--collection k1] [--body-file <경로>] [자리]` | 카드를 만든다. `--status` 가 없으면 `initial` 의 열에 둔다. `--collection` 에는 열린 milestone(`open` 열)만 적는다 |
+| `uk move <k id> <status> [자리] [--force]` | 다른 열로 옮긴다. `dependencies.abandoned` 의 열로 옮기면 그 카드를 기다리는 카드마다 `set --remove-depends` 명령과(그 열이 그 type 을 받으면) 함께 그만두는 `move` 명령을 낸다. milestone 을 `done` 으로 옮길 때 끝나지 않은 소속 작업 카드가 있으면 `--force` 로도 옮기지 않고 카드마다 `set --remove-collection` 명령을 낸다 |
 | `uk order <k id> <자리>` | 같은 열 안에서 자리를 바꾼다. 카드 내용은 바뀌지 않는다 |
 | `uk renumber <status>` | 그 열의 순서 번호를 지금 차례대로 `order.step` 간격으로 다시 매긴다 |
 | `uk set <k id> [--title] [--priority] [--add-tag a,b] [--remove-tag a,b] [--add-depends k1] [--remove-depends k1] [--add-collection k1] [--remove-collection k1]` | 제목 · 우선순위 · 태그 · `depends_on` · `collection` 을 바꾼다. 준 목록만 고친다. 제목이 바뀌면 파일 이름도 바뀐다. 보드의 위반이 모두 그 카드의 것이면, 쓴 뒤 그 카드의 위반이 줄고 새 위반이 없을 때만 쓴다(다른 쓰는 명령은 위반이 있으면 거절한다) |
@@ -126,7 +133,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `uk recover [<k id>…] [--dry-run] [--force]` | 멈춘 세션을 그 카드를 띄운 실행기로 이어 간다(`claude --bg --resume` · `claude-peer card --resume` · `pbridge card launch --resume`). `run.max_parallel` 을 넘는 카드는 띄우지 않는다. `--force` 는 끝난(state done) 세션도 이어 간다. 다른 열(`in-review` 등)의 카드를 id 로 주면 이어 갈 때 `run.status` 열로 옮긴다. 실행기 카드를 이어 가는 프롬프트에는 첫 `[progress]` 코멘트에 적은 worktree 안에서만 고치라는 줄이 붙는다(프로젝트 루트가 git 저장소일 때). 그 카드 세션의 전달 기록에 없는 코멘트가 있으면 프롬프트 끝에 그 번호와 읽을 명령을 붙이고 띄운 뒤 기록에 더한다 |
 | `uk guard <경로> [--session <session id>]` | 그 세션이 그 파일을 고쳐도 되는지 판정한다. 0: 카드 세션(이름 `k<id>`) · 프로젝트 밖 · `kanban/` · `.uhd-kanban/` 안. 1: 메인 세션이 프로젝트 파일을 고치려 한다(이유는 stderr). `--session` 이 없으면 `CLAUDE_CODE_SESSION_ID` 를 쓴다. 세션을 찾지 못하면 메인 세션으로 보고 1 을 낸다. 규칙은 `../delegate/SKILL.md` |
 | `uk show <k id>` | 카드 파일 하나를 그대로 낸다(frontmatter · 본문 · `## Comments`). 아카이브한 카드도 id 로 찾는다. 카드 세션의 프롬프트는 카드 파일을 경로 대신 이 명령으로 읽게 한다. 카드를 옮기면 경로가 바뀌고, SMB 공유 위에서는 셸 글로브가 펼친 한글 파일 이름을 `ls` · `grep` 이 「No such file or directory」 로 찾지 못하기 때문이다(`lib/commands/show.mjs`) |
-| `uk board [--json]` | 열마다 카드 수, `run.status` 열 카드의 세션 판정, 끝나지 않은 milestone 과 소속 없는 카드의 끝난 수 / 전체 수를 낸다. `--json` 에는 pane 그래프의 값(`metrics`: 날짜별 끝난 수 · 만든 수, 시간별 활동 코멘트 수, `run.status` 카드의 마지막 활동 시각)과 행마다 최근 7일에 끝난 수(`recent_finished`)가 더 들어간다. 세는 규칙은 `lib/metrics.mjs` 가 갖는다. 소속을 읽으려고 아카이브까지 모든 카드 파일을 연다. milestone 은 열 수에 세지 않는다. 규칙 검사는 하지 않는다 |
+| `uk board [--json]` | 열마다 카드 수, `run.status` 열 카드의 세션 판정, 열린 milestone 마다 진행 정도(`--json` 의 `progress`)와 끝난 수 / 전체 수, 소속 없는 카드의 끝난 수 / 전체 수를 낸다. `--json` 에는 pane 그래프의 값(`metrics`: 날짜별 끝난 수 · 만든 수, 시간별 활동 코멘트 수, `run.status` 카드의 마지막 활동 시각)과 행마다 최근 7일에 끝난 수(`recent_finished`)가 더 들어간다. 세는 규칙은 `lib/metrics.mjs` 가 갖는다. 소속을 읽으려고 아카이브까지 모든 카드 파일을 연다. milestone 은 열 수에 세지 않는다. 규칙 검사는 하지 않는다 |
 | `uk flow [--json]` | milestone 묶음마다 카드 · `depends_on` · 뒤 카드 · `run.status` 열 카드의 세션 판정 · 마지막 `result` · `progress` 코멘트(1000자에서 자른다) · 대화 기록 경로와, 카드 코멘트와 message-log 를 시각 차례로 합친 최근 메시지 200개(본문 200자에서 자른다)를 낸다. 세션 흐름 pane 이 부른다. `--json` 이 없으면 묶음마다 `board` 와 같은 한 줄을 낸다 |
 | `uk skill [--scope global\|project] [--dir <경로>] [--locale ko\|en] [--remove]` | Claude Code 가 아닌 에이전트가 읽는 `uhd-kanban` 스킬(`SKILL.md` + `scripts/uk.mjs`)을 설치 · 갱신 · 제거한다. 기본 설치 경로는 `~/.agents/skills/uhd-kanban`(`--scope project` 는 프로젝트의 `.agents/skills/uhd-kanban`)이고, Antigravity · Codex 가 둘 다 이 폴더를 읽는다. `--from` 이름은 설치할 때 정하지 않고 그 스킬의 표대로 에이전트가 고른다(`antigravity` · `codex`, 카드 세션은 `k<id>`) |
 
@@ -236,12 +243,12 @@ Mac 을 재부팅하면 카드 세션이 `pid` 없이 `state failed` 로 남는�
 
 ## 보드 모니터
 
-이 스킬이 든 플러그인 `uhd-kanban` 의 hooks 모듈(`hooks/register.tsx`)이 `uk board --json` 으로 보드를 찾으면 pane 을 열고(찾는 차례는 `lib/root.mjs` 의 `findCallerRootOrNull` 이다. 세션 디렉터리 위의 보드, 이 세션을 메인 세션으로 등록한 보드, 이 세션을 띄운 디렉터리 위의 보드 차례다), 끝나지 않은 milestone 마다 행 하나(swimlane: 소속으로 묶은 가로 행)를 그린다. `collection` 이 빈 카드는 마지막 「소속 없음」 행에 든다. 머리 줄은 milestone 의 기호 · 접기 기호 · id · 제목 · 끝난 수 / 전체 수이고, 그 아래 막대에서 소속 작업 카드 하나가 한 칸이다. 칸의 색은 카드의 열이고, `run.status` 열의 칸은 세션 판정(`recover` 와 같은 판정)으로 글자와 색이 바뀐다. milestone 카드는 칸으로 그리지 않는다. 끝난 milestone 은 행을 그리지 않고, 그 소속 카드는 어느 행에도 들지 않으며 열별 카드 수에는 남는다.
+이 스킬이 든 플러그인 `uhd-kanban` 의 hooks 모듈(`hooks/register.tsx`)이 `uk board --json` 으로 보드를 찾으면 pane 을 열고(찾는 차례는 `lib/root.mjs` 의 `findCallerRootOrNull` 이다. 세션 디렉터리 위의 보드, 이 세션을 메인 세션으로 등록한 보드, 이 세션을 띄운 디렉터리 위의 보드 차례다), 열린 milestone 마다 행 하나(swimlane: 소속으로 묶은 가로 행)를 그린다. `collection` 이 빈 카드는 마지막 「소속 없음」 행에 든다. 머리 줄은 milestone 의 기호 · 접기 기호 · id · 제목 · 끝난 수 / 전체 수이고, 그 아래 막대에서 소속 작업 카드 하나가 한 칸이다. 칸의 색은 카드의 열이고, `run.status` 열의 칸은 세션 판정(`recover` 와 같은 판정)으로 글자와 색이 바뀐다. milestone 카드는 칸으로 그리지 않는다. 닫은 milestone(`done`)은 행을 그리지 않고, 그 milestone 에만 속한 카드는 어느 행에도 들지 않으며 열별 카드 수에는 남는다. 그래서 끝나지 않은 소속 카드가 있는 milestone 은 `uk move` 가 닫지 않는다.
 
 - 머리 줄의 `▾ k<id>` 는 Button 이다. 누르면 그 행의 막대를 접고 기호가 `▸` 로 바뀌며, 머리 줄 기호의 애니메이션과 끝난 수 / 전체 수는 그대로다. 접은 행의 목록은 `$.store` 에 세션 디렉터리마다 저장한다.
 - 갱신 주기는 `config.json` 의 `monitor.interval_seconds` 다(10 이상의 정수, 기본 60). 값을 바꾸면 다음 갱신부터 그 주기로 다시 읽는다.
-- 막대는 pane 폭에서 줄을 바꾼다. 칸의 차례는 끝난 열 → 나머지 열의 역순이고(`lib/lanes.mjs` 의 `finishOrder`), 행의 차례는 `active` milestone → `planned` milestone → 소속 없음이다. 머리 줄의 기호는 `active` 면 `●`, `planned` 면 `○` 이고, 소속 카드의 세션 판정이 `restart` · `unknown` · `pending` · `live` · `resume` 중 하나이면 이 차례로 앞선 판정의 기호로 바뀐다. `planned` 행의 제목은 흐리게 그린다. 격자를 계산하는 규칙은 `hooks/frames.ts` 의 `laneFrames` 가 갖는다.
-- 터미널에서는 `live` · `pending` · `restart` 칸을 250 ms 간격으로 다시 그리고, 카드가 생성 · 삭제 · 이동되면 재배치를 100 ms 간격으로 재생한다. milestone 이 끝나지 않은 열 사이에서 옮겨지면 머리 줄을 8프레임 반전한다(끝난 열로 옮기면 그 행은 칸이 사라진 뒤 없어진다). 재배치 계획은 `hooks/frames.ts` 의 `planTransition`, 재생 차례는 `hooks/register.tsx` 의 `advance` 가 갖는다. 터미널 밖의 surface, 폭이 512칸을 넘는 pane, 256행이 넘는 막대는 `Text` 로 고정한다(`hooks/register.tsx` 의 `MAX_RASTER_COLUMNS` · `MAX_RASTER_ROWS`).
+- 막대는 pane 폭에서 줄을 바꾼다. 칸의 차례는 끝난 열 → 나머지 열의 역순이고(`lib/lanes.mjs` 의 `finishOrder`), 행의 차례는 시작한 milestone(`started` · `finished`) → 시작 전 milestone(`not_started`) → 소속 없음이고, 같은 진행 정도 안에서는 `open` 열 안의 차례다. 머리 줄의 기호는 `started` 면 `●`, `not_started` 면 `○`, `finished` 면 `✓` 이고, 소속 카드의 세션 판정이 `restart` · `unknown` · `pending` · `live` · `resume` 중 하나이면 이 차례로 앞선 판정의 기호로 바뀐다. 시작 전 행과 소속 없음 행의 제목은 흐리게 그린다. 격자를 계산하는 규칙은 `hooks/frames.ts` 의 `laneFrames` 가 갖는다.
+- 터미널에서는 `live` · `pending` · `restart` 칸을 250 ms 간격으로 다시 그리고, 카드가 생성 · 삭제 · 이동되면 재배치를 100 ms 간격으로 재생한다. milestone 의 진행 정도가 바뀌면 머리 줄을 8프레임 반전한다(`done` 으로 옮기면 그 행은 칸이 사라진 뒤 없어진다). 재배치 계획은 `hooks/frames.ts` 의 `planTransition`, 재생 차례는 `hooks/register.tsx` 의 `advance` 가 갖는다. 터미널 밖의 surface, 폭이 512칸을 넘는 pane, 256행이 넘는 막대는 `Text` 로 고정한다(`hooks/register.tsx` 의 `MAX_RASTER_COLUMNS` · `MAX_RASTER_ROWS`).
 - 같은 모듈이 Edit · Write · NotebookEdit 앞에서 `uk guard` 를 실행하고, 종료 코드 1 이면 사용자에게 확인 창을 띄운다(`../delegate/SKILL.md`).
 - 범례 아래 그래프 4줄: 날짜별 끝난 작업 카드 수(`completed_at`, 그래서 `done` 만 센다) · 날짜별 만든 작업 카드 수(`created_at`) · 최근 24시간의 시간별 활동 코멘트(`progress` · `result` · `done-evidence`) 수 · `run.status` 카드마다 마지막 활동 뒤로 지난 시간(오래된 카드부터). 머리 줄 오른쪽의 `약 n일` 은 남은 소속 카드 수를 최근 7일 처리 속도로 나눈 값이다. 글자로 바꾸는 규칙은 `hooks/charts.ts` 가 갖는다.
 - pane 은 `uk board --json` 의 stdout 을 그리기만 한다. 보드가 없는 디렉터리(종료 코드 3)에서는 열지 않는다. 닫힌 pane 은 `/kanban-board` 로 다시 연다. `/kanban-board k785` 나 머리 줄 아래의 카드 번호 입력 칸(`k785` · `785`)은 그 카드를 고른다. 고른 카드는 막대의 칸이 `◆` 로 바뀌고(접은 행이면 머리 줄 끝에 `◆ k<id>`) 상세가 열린다. 찾는 범위는 `uk flow --json` 의 작업 카드와 막대 머리 줄의 milestone 이다. 막대 머리 줄의 milestone 번호는 고르지 않고 「milestone 이다」를 알리고, 아카이브한 카드는 상세를 열고 「막대에 없다」를 알린다. 범위 밖의 번호(끝난 milestone 포함)는 「찾지 못했다」와 찾는 범위를 알린다. 입력 칸의 autoFocus 는 자기 pane 에서만 준다(grid 칸에서는 grid hotkey 가 검색 글자가 되지 않게).

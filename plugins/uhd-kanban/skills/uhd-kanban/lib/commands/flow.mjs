@@ -13,7 +13,7 @@ import { boardLanes, isWork } from '../lanes.mjs'
 import { readMain } from '../main.mjs'
 import { readMessages } from '../message-log.mjs'
 import { lastActivityAt } from '../metrics.mjs'
-import { COLLECTION_TYPE, loadProject, maxParallel, milestoneStatuses } from '../project.mjs'
+import { COLLECTION_TYPE, loadProject, maxParallel } from '../project.mjs'
 import { CALLER_EXECUTOR, sessionLists } from '../executors/index.mjs'
 import { RUNNING_VERDICTS, cardSession, cardTranscript, sessionName } from '../sessions.mjs'
 import { timeOf } from '../time.mjs'
@@ -101,7 +101,6 @@ export const run = async ({ flags }) => {
   const fromComments = members.flatMap((card) => card.comments.map((comment) => ({ at: comment.at, from: comment.from, to: comment.to.join(','), kind: comment.kind, card: card.id, text: clip(comment.text, MESSAGE_CHARS) })))
   const fromLogs = logs.map((entry) => ({ at: text(entry.at), from: text(names.get(entry.from_session) ?? entry.from_session), to: text(recipient(typeof entry.to == 'string' ? entry.to : '', pidNames)), kind: null, card: null, text: body(entry.text, MESSAGE_CHARS) }))
   const messages = [...fromComments, ...fromLogs].filter((message) => timeOf(message.at) != null).toSorted((a, b) => timeOf(a.at) - timeOf(b.at)).slice(-MESSAGES)
-  const { running: runningMilestone } = milestoneStatuses(config)
   const result = {
     root: project.root,
     interval_seconds: config.monitor.interval_seconds,
@@ -110,12 +109,11 @@ export const run = async ({ flags }) => {
     main: main?.name ?? null,
     working: [...verdicts.values()].filter((verdict) => RUNNING_VERDICTS.includes(verdict.verdict)).length,
     columns: config.columns.flatMap((column, index) => (column.types.some((type) => type != COLLECTION_TYPE) ? [{ status: column.status, index }] : [])),
-    groups: lanes.map(({ milestone, members: inGroup, finished, total }) => ({
+    groups: lanes.map(({ milestone, members: inGroup, finished, total, progress }) => ({
       key: milestone ? `k${milestone.id}` : 'none',
       id: milestone?.id ?? null,
       title: milestone?.data.title ?? null,
-      status: milestone?.status ?? null,
-      is_running: milestone != null && milestone.status == runningMilestone,
+      progress: milestone == null ? null : progress,
       finished,
       total,
       started_at: earliest(inGroup.map((card) => card.data.session_started_at).filter((value) => value != null)),

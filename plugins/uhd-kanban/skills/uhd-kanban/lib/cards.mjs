@@ -3,14 +3,14 @@
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, posix, relative, sep } from 'node:path'
-import { readBoard } from './board.mjs'
 import { checkFields } from './card-fields.mjs'
 import { serialize } from './frontmatter.mjs'
 import { activeName } from './filename.mjs'
 import { git, gitRelative } from './git.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
-import { COLLECTION_TYPE, completedStatuses, idStart, milestoneStatuses } from './project.mjs'
+import { COLLECTION_TYPE, completedStatuses, endedStatuses, idStart, milestoneStatuses } from './project.mjs'
+import { isWork } from './lanes.mjs'
 import { parseComments } from './comments.mjs'
 import { HISTORY_KEY, appendStatus, lastEntry } from './history.mjs'
 import { tagProblems } from './profiles.mjs'
@@ -121,10 +121,13 @@ export const findCard = (board, id) => {
 }
 
 // depends_on · collection 에 적을 id 를 본다. 카드가 있어야 하고 자기 자신이 아니어야 하며, type 을 주면 그 type 의 카드여야 한다.
-export const assertRefs = (board, ids, { key, self = null, type = null }) => ids.forEach((id) => {
+// statuses 를 주면 그 열에 있는 카드여야 한다. collection 은 열린 milestone(milestoneStatuses 의 open)만 받는다. 닫힌 milestone 에만 속한 카드는
+// 보드 모니터의 어느 행에도 들지 않기 때문이다(lanes.mjs 의 boardLanes).
+export const assertRefs = (board, ids, { key, self = null, type = null, statuses = null }) => ids.forEach((id) => {
   if (id == self) throw new ProjectError(t('cards.selfRef', { id, key }))
   const card = findCard(board, id)
   if (type != null && card.data.type != type) throw new ProjectError(t('cards.refType', { key, id, type, actual: card.data.type }))
+  if (statuses != null && !(card.kind == 'active' && statuses.includes(card.status))) throw new ProjectError(t('cards.refStatus', { key, id, status: card.kind == 'active' ? card.status : null, statuses }))
 })
 
 // depends_on 에 id 를 둔 열 안의 카드. 아카이브한 카드는 다시 옮기지 않으므로 뺀다.
@@ -238,10 +241,21 @@ export const assertActive = (card) => {
   if (card.kind != 'active') throw new ProjectError(t('cards.archived', { id: card.id, path: card.relPath }))
 }
 
-// 파일을 바꾸지 않고 옮길 수 있는지만 본다. 반환: force 로 건너뛸 카드 id.
+// milestone 을 닫는 열(milestoneStatuses 의 finished)로 옮길 때 끝나지 않은 소속 작업 카드. 닫힌 milestone 에만 속한 카드는 보드 모니터의 어느 행에도
+// 들지 않으므로(lanes.mjs 의 boardLanes) 그 카드를 다른 milestone 으로 옮기거나 소속에서 뺀 뒤에 닫는다(2026-12-21 사용자 결정 「거절하고 옮길 명령 안내」).
+// 아카이브한 카드는 archive.columns 의 열에서 옮겨졌으므로 보드 모니터에 다시 나오지 않아 세지 않는다.
+const openMembers = (project, board, card, status) => {
+  if (card.data.type != COLLECTION_TYPE || status != milestoneStatuses(project.config).finished) return []
+  const ended = endedStatuses(project.config)
+  return board.cards.filter((item) => isWork(item) && (item.data.collection ?? []).includes(card.id) && !ended.includes(item.status))
+}
+
+// 파일을 바꾸지 않고 옮길 수 있는지만 본다. 반환: force 로 건너뛸 카드 id. 끝나지 않은 소속 카드가 있는 milestone 은 force 로도 닫지 않는다.
 export const checkMove = (project, board, card, status, { position = { bottom: true }, force = false } = {}) => {
   assertActive(card)
   columnAccepting(project, status, card.data.type)
+  const members = openMembers(project, board, card, status)
+  if (members.length > 0) throw new ProjectError(t('cards.milestoneOpen', { id: card.id, status, members: members.map((item) => ({ id: item.id, status: item.status })) }))
   const blocking = project.config.dependencies.gate.includes(status) ? unresolved(project, board, card) : []
   if (blocking.length > 0 && !force) throw new ProjectError(t('cards.blocked', { id: card.id, blocking }))
   checkPosition(board, status, position, card.id)
@@ -268,8 +282,7 @@ export const updateCard = (card, changes, body) => writeCard(card.path, { ...car
 // card 를 status 열로 옮긴다. move · run · recover 가 함께 쓴다. changes 는 함께 바꿀 frontmatter 값이다.
 // dependencies.gate 의 열로 옮길 때 depends_on 카드가 모두 끝나야 한다. force 는 이 검사를 건너뛴다.
 // completed_at 과 status_history 는 entryFields 의 규칙으로 바꾼다. updated_at 과 같은 at 을 쓴다.
-// run.status 로 옮기면 waiting 열에 있는 소속 milestone 을 running 열로 함께 옮긴다. 작업 카드가 이미 옮겨졌으므로 의존 검사로 막지 않는다.
-// 반환: { path, renumbered, blocking, started }. blocking 은 force 로 건너뛴 카드 id, started 는 함께 옮긴 milestone id 다.
+// 반환: { path, renumbered, blocking }. blocking 은 force 로 건너뛴 카드 id 다.
 export const moveCard = (project, board, card, status, { position = { bottom: true }, force = false, changes = {} } = {}) => {
   const blocking = checkMove(project, board, card, status, { position, force })
   const at = now()
@@ -278,18 +291,5 @@ export const moveCard = (project, board, card, status, { position = { bottom: tr
   // 실패할 수 있는 이동을 먼저 하고 내용은 옮긴 뒤 쓴다. place 가 실패하면 파일은 옛 열에 옛 내용 그대로 남는다(status_history 의 historyLast 위반을 남기지 않는다).
   const placed = place(project, board, { ...card, data }, status, position)
   writeCard(placed.path, data, card.body)
-  return { ...placed, blocking, started: startMilestones(project, board, data, status) }
-}
-
-// milestone 을 옮길 때마다 보드를 다시 읽는다. 앞 milestone 의 새 순서 번호가 board 에 없으면 다음 milestone 이 같은 번호를 받는다.
-const startMilestones = (project, board, data, status) => {
-  const { waiting, running } = milestoneStatuses(project.config)
-  if (status != project.config.run.status || running == null) return []
-  const isWaiting = (card) => (data.collection ?? []).includes(card.id) && card.data.type == COLLECTION_TYPE && card.status == waiting
-  const started = board.cards.filter(isWaiting).map((card) => card.id)
-  for (const id of started) {
-    const current = readBoard(project)
-    moveCard(project, current, findCard(current, id), running, { force: true })
-  }
-  return started
+  return { ...placed, blocking }
 }

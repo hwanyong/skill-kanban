@@ -16,7 +16,7 @@ import { checkMove, findCard } from '../cards.mjs'
 import { USER } from '../comments.mjs'
 import { addressed, deliver, turnCommand } from '../delivery.mjs'
 import { editBoard } from '../edit.mjs'
-import { forceNote, startedNote, t, translator } from '../i18n.mjs'
+import { forceNote, t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
 import { CALLER_EXECUTOR, executorFor, sessionLists } from '../executors/index.mjs'
 import { runSpec } from '../profiles.mjs'
@@ -66,7 +66,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const text = translator(project.locale)('run.assigned', { launch: executor.cli.launch, session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}${chosen == null ? '' : ` route=@${chosen.route}: ${routeLines.join('; ')}`}` })
     const moved = assignCard(project, board, card, status, { executor, service: spec.service, choice: chosen?.candidate ?? null, from, text, session, force })
     const path = moved?.path ?? card.path
-    console.log(`k${id} ${shortId} ${session.sessionId} ${relative(project.root, path)}${forceNote(blocking)}${startedNote(moved?.started ?? [])}`)
+    console.log(`k${id} ${shortId} ${session.sessionId} ${relative(project.root, path)}${forceNote(blocking)}`)
     return 0
   })
 }

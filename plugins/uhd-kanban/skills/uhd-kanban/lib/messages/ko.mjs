@@ -2,6 +2,8 @@
 // 값은 문자열이거나 인자 객체를 받아 문자열을 내는 함수다.
 
 const list = (items) => `\n- ${items.join('\n- ')}`
+// milestone 의 진행 정도(lanes.mjs 의 boardLanes 가 계산한 progress).
+const PROGRESS = { not_started: '시작 전', started: '진행 중', finished: '모두 끝남' }
 
 export default {
   // project.mjs
@@ -182,11 +184,13 @@ export default {
   'cards.notFound': ({ id }) => `k${id} 카드가 없다`,
   'cards.selfRef': ({ id, key }) => `k${id} 를 자기 ${key} 에 넣을 수 없다`,
   'cards.refType': ({ key, id, type, actual }) => `${key} 의 k${id} 는 type ${type} 카드가 아니다(type ${actual})`,
+  'cards.refStatus': ({ key, id, status, statuses }) => `${key} 의 k${id} 는 ${status == null ? '아카이브한 카드' : `${status} 열의 카드`}다. ${key} 에는 ${statuses.join(' · ')} 열의 카드만 적는다. 닫은 milestone 에만 속한 카드는 보드 모니터의 어느 행에도 나오지 않는다`,
   'cards.renumberOverflow': ({ status, count, step, width }) => `${status} 열의 카드 ${count}개를 ${step} 간격으로 매기면 ${width}자리를 넘는다. config.json 의 order.width 를 늘린다`,
   'cards.anchorSelf': ({ id }) => `k${id} 를 자기 자신 앞뒤에 둘 수 없다`,
   'cards.anchorNotIn': ({ id, status }) => `k${id} 는 ${status} 열에 없다`,
   'cards.archived': ({ id, path }) => `k${id} 는 아카이브에 있다: ${path}`,
   'cards.unknownStatus': ({ status }) => `${status} 는 config.json 의 columns 에 없는 status 다`,
+  'cards.milestoneOpen': ({ id, status, members }) => `k${id} 의 소속 카드 ${members.length}개가 끝나지 않아 ${status} 열로 옮기지 않았다. 닫은 milestone 에만 속한 카드는 보드 모니터의 어느 행에도 나오지 않는다. 카드마다 다른 열린 milestone 에 넣거나(--add-collection k<열린 milestone>) 소속에서 뺀 뒤 다시 실행한다:${list(members.map((member) => `k${member.id}(${member.status}): uhd-kanban set k${member.id} --remove-collection k${id}`))}`,
   'cards.blocked': ({ id, blocking }) => `k${id} 가 기다리는 카드가 끝나지 않았다: ${blocking.map((item) => `k${item}`).join(', ')}. 그래도 옮기려면 --force`,
   // sessions.mjs
   'sessions.notArray': 'claude agents --json 의 stdout 이 배열이 아니다',
@@ -320,14 +324,15 @@ export default {
   'migrate.formatDry': ({ from, to, profiles, next }) => `(dry-run) 형식 ${from} → ${to}: ${profiles} 를 ${next} 로 옮긴다`,
   'migrate.profilesBoth': ({ from, to }) => `${from} 와 ${to} 가 둘 다 있어 어느 것이 프로필 표인지 정할 수 없다. 아무것도 바꾸지 않았다. 쓰지 않는 쪽을 지운 뒤 다시 실행한다`,
   'migrate.profilesMissing': ({ from, to }) => `${from} 도 ${to} 도 없다. 아무것도 바꾸지 않았다`,
-  'migrate.status': ({ merges, history }) => [...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added }) => [
-    `config.json 에서 ${status} 열을 빼고 ${target} 열에 합쳤다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮겼다`,
+  'migrate.status': ({ merges, history }) => [...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added, created }) => [
+    `${created ? `config.json 에 ${target} 열(${targetDir}/)을 만들었다. ` : ''}config.json 에서 ${status} 열을 빼고 ${target} 열에 합쳤다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮겼다`,
     ...(finish == null ? [] : [`run.finish 의 ${status} 값을 ${finish} 열로 바꿨다${added.length > 0 ? `. ${finish} 열의 types 에 더한 type: ${added.join(', ')}` : ''}`]),
   ]), `status_history 에서 없앤 열의 status 를 바꾼 카드 ${history}개`].join('. '),
-  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added }) => [
-    `config.json 에서 ${status} 열을 빼고 ${target} 열에 합친다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮긴다`,
+  'migrate.statusDry': ({ merges, history }) => `(dry-run) ${[...merges.flatMap(({ status, target, dir, targetDir, cards, finish, added, created }) => [
+    `${created ? `config.json 에 ${target} 열(${targetDir}/)을 만든다. ` : ''}config.json 에서 ${status} 열을 빼고 ${target} 열에 합친다. ${dir}/ 의 카드 ${cards}개를 ${targetDir}/ 맨 아래로 옮긴다`,
     ...(finish == null ? [] : [`run.finish 의 ${status} 값을 ${finish} 열로 바꾼다${added.length > 0 ? `. ${finish} 열의 types 에 더할 type: ${added.join(', ')}` : ''}`]),
   ]), `status_history 에서 없앤 열의 status 를 바꿀 카드 ${history}개`].join('. ')}`,
+  'migrate.statusDir': ({ items }) => `uk migrate 가 만들 열의 디렉터리를 config.json 의 다른 열이 이미 써서 아무것도 바꾸지 않았다. 그 열의 dir 을 바꾼 뒤 다시 실행한다:${list(items.map(({ status, dir }) => `${status} → ${dir}/`))}`,
   'migrate.statusTarget': ({ items }) => `없앤 열을 합칠 열이 config.json 에 없거나 그 열이 없앤 열의 type 을 받지 않아 아무것도 바꾸지 않았다. 합칠 열을 만들거나 그 열의 types 에 type 을 더한 뒤 다시 실행한다:${list(items.map(({ status, target, types }) => `${status} → ${target} (types: ${types.join(', ')})`))}`,
   'migrate.statusOverflow': ({ status, target, count, step, width }) => `${status} 열의 카드 ${count}개를 ${target} 열 맨 아래에 ${step} 간격으로 놓으면 순서 번호가 ${width}자리를 넘어 아무것도 바꾸지 않았다. uk renumber ${target} 뒤 다시 실행한다`,
   'migrate.statusCard': ({ path, message }) => `${path} 를 합칠 열로 옮기지 못해 아무것도 바꾸지 않았다: ${message}`,
@@ -335,7 +340,6 @@ export default {
   'args.badValues': ({ problems }) => `인자 값이 카드 값 규칙에 맞지 않는다:${list(problems)}`,
   'note.renumbered': ({ count }) => `(열을 다시 매김: ${count}개)`,
   'note.forced': ({ ids }) => `(--force: ${ids.join(', ')} 미완료)`,
-  'note.started': ({ ids }) => `(milestone ${ids.join(', ')} 도 함께 옮김)`,
   'init.locale': ({ value, locales }) => `--locale 은 ${locales.join(' · ')} 중 하나다(받은 값: ${value})`,
   'init.exists': ({ path }) => `${path} 가 이미 있다. 바꾸지 않았다`,
   'init.home': ({ path }) => `${path} 는 홈 디렉터리이거나 파일 시스템의 루트다. 여기 보드를 만들면 그 아래에서 보드 없는 프로젝트의 uk 가 모두 이 보드를 쓴다. 프로젝트 루트에서 init 한다. 바꾸지 않았다`,
@@ -347,13 +351,13 @@ export default {
   'init.idStart': ({ start }) => `첫 카드 번호: k${start}(config.json 의 ids.start)`,
   'check.summary': ({ cards, archived, root }) => `카드 ${cards}개 · 아카이브 ${archived}개 (${root})`,
   'check.legacyDelivery': ({ root, dirs }) => `이 보드(${root})의 .uhd-kanban/ 에 0.39.0 까지 쓰던 전달 파일이 남아 있다(${dirs.map(({ name, count }) => `${name}/ 파일 ${count}개`).join(' · ')}). uk migrate 가 옮기고 지운다`,
-  'check.legacyColumns': ({ root, items }) => `이 보드(${root})의 config.json 에 0.46.0 · 0.47.0 에서 없앤 열이 남아 있다(${items.map(({ status, target }) => `${status} → ${target}`).join(' · ')}). uk migrate 가 그 열을 합칠 열에 합치고 그 열의 카드와 status_history 항목을 옮긴다`,
+  'check.legacyColumns': ({ root, items }) => `이 보드(${root})의 config.json 에 0.46.0 · 0.47.0 · 0.48.0 에서 없앤 열이 남아 있다(${items.map(({ status, target }) => `${status} → ${target}`).join(' · ')}). uk migrate 가 그 열을 합칠 열에 합치고 그 열의 카드와 status_history 항목을 옮긴다`,
   'check.home': ({ root }) => `이 보드(${root})는 홈 디렉터리이거나 파일 시스템의 루트에 있다. 그 아래에서 보드 없는 프로젝트의 uk 가 모두 이 보드를 쓴다`,
   'check.ancestor': ({ root, ancestor }) => `이 보드(${root})는 ${ancestor} 의 보드 안에 있다. ${root} 아래에서 부른 uk 는 ${ancestor} 의 보드를 쓰지 않는다`,
   'check.children': ({ root, children }) => `이 보드(${root}) 바로 아래 디렉터리에 다른 보드가 있다: ${children.join(' · ')}. 그 디렉터리 아래에서 부른 uk 는 이 보드를 쓰지 않는다`,
   'check.problems': ({ problems }) => `규칙 위반 ${problems.length}건:${list(problems)}`,
-  'check.milestoneWaiting': ({ id, status, running, runStatus, ids }) => `k${id} 는 ${status} 인데 ${runStatus} 소속 카드가 있다: ${ids.join(', ')}. 진행 중이면 uhd-kanban move k${id} ${running}`,
-  'check.milestoneFinished': ({ id, status, done, total }) => `k${id} 는 ${status} 인데 소속 카드 ${total}개가 모두 끝났다. 마쳤으면 uhd-kanban move k${id} ${done}`,
+  'check.milestoneFinished': ({ id, done, total }) => `열린 milestone k${id} 의 소속 카드 ${total}개가 모두 끝났다. 목표를 마쳤으면 uhd-kanban move k${id} ${done}`,
+  'check.milestoneClosedOnly': ({ items }) => `끝나지 않은 카드 ${items.length}개가 닫았거나 아카이브한 milestone 에만 속해 보드 모니터의 어느 행에도 나오지 않는다. 카드마다 열린 milestone 에 넣거나(--add-collection k<열린 milestone>) 소속에서 뺀다:${list(items.map(({ id, status, milestones }) => `k${id}(${status}): uhd-kanban set k${id} --remove-collection ${milestones.map((item) => `k${item}`).join(',')}`))}`,
   'move.usage': 'move <k id> <status> 형식이다',
   'move.waiting': ({ id, count, status, gate }) => `k${id} 를 기다리는 카드 ${count}개는 ${status} 카드가 끝나지 않으므로 --force 없이 ${gate.join(' · ')} 열로 옮길 수 없다. 카드마다 하나를 고른다:`,
   'move.waitingItem': ({ dependent, dependentStatus, title, id, status, cancel }) => `- k${dependent}(${dependentStatus}) ${title}: 의존을 지운다 uhd-kanban set k${dependent} --remove-depends k${id}${cancel ? ` · 함께 그만둔다 uhd-kanban move k${dependent} ${status}` : ''}`,
@@ -372,7 +376,7 @@ export default {
   'archive.summaryDry': ({ count, days, columns }) => `옮길 카드 ${count}개 · 기준 ${days}일 · 대상 열 ${columns.join(', ')}`,
   'archive.missing': ({ paths }) => `열에 들어간 시각을 몰라(status_history 항목도 completed_at 도 없다) 옮기지 않은 카드 ${paths.length}개:${list(paths)}`,
   'board.column': ({ dir, count, verdicts }) => `${dir} ${count}개${verdicts.length > 0 ? ` (세션: ${verdicts.join(' · ')})` : ''}`,
-  'board.lane': ({ id, title, status, finished, total }) => `${id == null ? '소속 없음' : `k${id} ${title} (${status})`} ${finished}/${total}`,
+  'board.lane': ({ id, title, progress, finished, total }) => `${id == null ? '소속 없음' : `k${id} ${title} (${PROGRESS[progress]})`} ${finished}/${total}`,
   'guard.usage': 'guard <경로> [--session <session id>] 형식이다',
   'guard.unknownSession': ({ session, path }) => `세션 ${session} 을 claude agents --json 에서 찾지 못해 메인 세션으로 보고 묻는다. 프로젝트 파일 ${path} 를 고치려 한다. 카드 세션이면 허용해도 된다`,
   'guard.denied': ({ name, path }) => `메인 세션${name ? ` ${name}` : ''} 이 프로젝트 파일 ${path} 를 고치려 한다. 작업은 카드로 나눠 uhd-kanban run 으로 맡긴다(delegate 스킬). 사용자가 이 작업을 직접 하라고 했을 때만 허용한다`,
@@ -448,7 +452,7 @@ export default {
   flow [--json]         milestone 묶음마다 카드 · depends_on · 카드 세션 · 세션 사이 메시지를 낸다. 세션 흐름 view 가 부른다
   guard <경로> [--session <id>]   메인 세션이 그 프로젝트 파일을 고쳐도 되는지 판정한다(1 이면 안 된다)
   message-log [--session <id>]   stdin 의 JSON 메시지 하나를 .uhd-kanban/message-log/ 에 적는다. 보드 모니터 mod 의 session.send 훅이 부른다
-  migrate [--dry-run]   옛 보드를 지금 형식(형식 4)으로 바꾼다. 형식 2 · 3 보드의 profiles.v2.json → profiles.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale, 0.39.0 까지 쓰던 전달 파일(outbox/ · delivered/ · turns/)은 기록을 delivered.json 에 옮기고 지운다. 0.45.0 까지의 열 implemented 와 0.46.0 까지의 열 decided 는 done 에 합친다(그 열의 카드와 status_history 항목을 옮기고, run.finish 의 decided 는 in-review 로 바꾼다)
+  migrate [--dry-run]   옛 보드를 지금 형식(형식 4)으로 바꾼다. 형식 2 · 3 보드의 profiles.v2.json → profiles.json 과 config.json 의 format, 형식 2 까지의 보드는 답함으로 센 question 의 번호를 답으로 추정한 코멘트의 re 에 적고, 0.4.0 까지 만든 보드는 코멘트 kind 의 영어 id 와 locale, 0.39.0 까지 쓰던 전달 파일(outbox/ · delivered/ · turns/)은 기록을 delivered.json 에 옮기고 지운다. 0.45.0 까지의 열 implemented 와 0.46.0 까지의 열 decided 는 done 에, 0.47.0 까지의 milestone 열 planned · active 는 새로 만드는 open(6-open)에 합친다(그 열의 카드와 status_history 항목을 옮기고, run.finish 의 decided 는 in-review 로 바꾼다)
   locale                이 디렉터리에서 쓸 출력 언어(ko · en)를 낸다
   skill [--scope global|project] [--dir <경로>] [--locale ko|en] [--remove]   Antigravity · Codex 가 함께 읽는 uhd-kanban 스킬을 설치 · 갱신 · 제거한다
   자리: --top · --bottom · --before <k id> · --after <k id> (기본 --bottom)

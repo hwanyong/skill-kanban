@@ -37,7 +37,7 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 // initial · run.finish · dependencies.abandoned 가 없을 때의 값. 이 키보다 먼저 만든 보드에는 키가 없다.
 // columns 를 바꾼 보드에서 없는 status 를 가리키지 않도록, 쓰기 전에 그 보드의 columns 에 맞는 것만 남긴다.
-const DEFAULT_INITIAL = { task: 'to-do', bug: 'to-do', decision: 'to-do', milestone: 'planned' }
+const DEFAULT_INITIAL = { task: 'to-do', bug: 'to-do', decision: 'to-do', milestone: 'open' }
 const DEFAULT_FINISH = { task: 'in-review', bug: 'in-review', decision: 'in-review' }
 const DEFAULT_ABANDONED = ['cancelled']
 
@@ -48,21 +48,34 @@ const DEFAULT_ABANDONED = ['cancelled']
 // - decided(0.46.0 까지): decision 만 task · bug 와 다른 열을 지났다. 0.47.0 부터 decision 도 [result] 뒤 in-review 로 가고, 메인 세션이 검토해
 //   반영 카드를 만든 뒤 done 으로 옮긴다(2026-12-21 사용자 결정). decided 는 dependencies.resolved 에 있어 기다리는 카드를 막지 않았으므로
 //   그 열의 카드는 같은 뜻인 done 에 합친다.
-export const LEGACY_STATUSES = { implemented: 'done', decided: 'done' }
+// - planned · active(0.47.0 까지): milestone 이 소속 카드의 진행을 열로 따로 저장했다(소속 카드가 run.status 로 가면 uk 가 active 로 옮겼다).
+//   0.48.0 부터 milestone 의 열은 열림(open)과 닫힘(done) 두 가지이고, 진행 정도는 소속 카드의 열에서 계산한다(lanes.mjs 의 boardLanes,
+//   2026-12-21 사용자 결정 「B 열림 · 닫힘 + 진행 계산」 · 「open 새 이름」).
+export const LEGACY_STATUSES = { implemented: 'done', decided: 'done', planned: 'open', active: 'open' }
+
+// 합칠 열이 config.json 에 없을 때 uk migrate 가 만들 열의 status → 디렉터리. 만든 열은 그 열로 합치는 없앤 열 가운데 columns 의 첫 열 자리에
+// 놓이고, 합치는 열들이 받던 type 을 받는다. 템플릿의 6-planned 자리에 6-open 이 놓여 그 뒤 열(8-cancelled)의 columns 차례(pane 의 열 색)가 그대로다.
+export const LEGACY_NEW_COLUMNS = { open: '6-open' }
 
 // 없앤 열 가운데 run.finish 가 가리키던 열 → 그 열이 받던 type 이 [result] 뒤에 갈 열. 카드와 status_history 는 LEGACY_STATUSES 대로 옮기고,
 // run.finish 의 값만 이 열로 바꾼다. uk migrate 는 이 열의 types 에 없앤 열이 받던 type 을 더한다(템플릿의 in-review 는 task · bug · decision 을 받는다).
 export const LEGACY_FINISH = { decided: 'in-review' }
 
 // config.json 에 남은, 없앤 열. 반환: [{ column, target, finish }]. target 은 합칠 열, finish 는 run.finish 를 바꿀 열이고 config 에 없으면 null 이다.
-// LEGACY_FINISH 에 없는 열의 finish 는 target 이다.
-export const legacyColumns = (config) => config.columns
-  .filter((column) => Object.hasOwn(LEGACY_STATUSES, column.status))
-  .map((column) => ({
+// LEGACY_FINISH 에 없는 열의 finish 는 target 이다. config 에 없는 합칠 열이 LEGACY_NEW_COLUMNS 에 있으면 target 은 uk migrate 가 만들 열({ dir, status, types })이고
+// created 가 true 다.
+export const legacyColumns = (config) => {
+  const legacy = config.columns.filter((column) => Object.hasOwn(LEGACY_STATUSES, column.status))
+  const created = (status) => (Object.hasOwn(LEGACY_NEW_COLUMNS, status)
+    ? { dir: LEGACY_NEW_COLUMNS[status], status, types: [...new Set(legacy.filter((column) => LEGACY_STATUSES[column.status] == status).flatMap((column) => column.types))], created: true }
+    : null)
+  const columnOf = (status) => config.columns.find((item) => item.status == status) ?? created(status)
+  return legacy.map((column) => ({
     column,
-    target: config.columns.find((item) => item.status == LEGACY_STATUSES[column.status]) ?? null,
-    finish: config.columns.find((item) => item.status == (LEGACY_FINISH[column.status] ?? LEGACY_STATUSES[column.status])) ?? null,
+    target: columnOf(LEGACY_STATUSES[column.status]),
+    finish: columnOf(LEGACY_FINISH[column.status] ?? LEGACY_STATUSES[column.status]),
   }))
+}
 
 const allows = (config, status, type) => config.columns.some((column) => column.status == status && column.types.includes(type))
 
@@ -88,7 +101,7 @@ export const endedStatuses = (config) => [...config.dependencies.resolved, ...ab
 export const completedStatuses = (config) => config.archive.columns.filter((status) => config.dependencies.resolved.includes(status))
 
 // uk new 가 --status 없이 type 의 카드를 둘 status. 없는 type 은 --status 로 준다.
-// columns 의 차례로 정하지 않는다. done 이 milestone 을 받으면 planned 보다 앞에 있다.
+// columns 의 차례로 정하지 않는다. done 이 milestone 을 받으면 open 보다 앞에 있다.
 export const initialStatus = (config, type) => {
   const initial = config.initial ?? validDefaults(config, DEFAULT_INITIAL)
   return Object.hasOwn(initial, type) ? initial[type] : null
@@ -97,14 +110,12 @@ export const initialStatus = (config, type) => {
 // collection 은 카드가 속한 milestone 카드의 id 목록이다(Nimbalyst 의 items 를 옮긴 키).
 export const COLLECTION_TYPE = 'milestone'
 
-// milestone 을 받는 열. open: 끝나지 않은 열(columns 차례). waiting: 새 milestone 이 놓이는 열(initial).
-// running: open 중 waiting 이 아닌 마지막 열. finished: milestone 을 받는 dependencies.resolved 의 열. 템플릿에서는 차례대로 planned · active · done 이다.
+// milestone 을 받는 열. open: 끝나지 않은 열(columns 차례, 열린 milestone). finished: milestone 을 받는 dependencies.resolved 의 열(닫은 milestone).
+// 템플릿에서는 open 과 done 이다. 진행 정도는 열이 아니라 소속 카드의 열에서 계산한다(lanes.mjs 의 boardLanes).
 export const milestoneStatuses = (config) => {
   const statuses = config.columns.filter((column) => column.types.includes(COLLECTION_TYPE)).map((column) => column.status)
   const ended = endedStatuses(config)
-  const open = statuses.filter((status) => !ended.includes(status))
-  const waiting = initialStatus(config, COLLECTION_TYPE)
-  return { open, waiting, running: open.findLast((status) => status != waiting) ?? null, finished: statuses.find((status) => config.dependencies.resolved.includes(status)) ?? null }
+  return { open: statuses.filter((status) => !ended.includes(status)), finished: statuses.find((status) => config.dependencies.resolved.includes(status)) ?? null }
 }
 
 // cwd 에서 보드를 찾지 못했다는 오류. 종료 코드 3 이다(bin/uhd-kanban.mjs).

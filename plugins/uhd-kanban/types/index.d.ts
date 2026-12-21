@@ -2,10 +2,12 @@
 export type BoardCard = { id: number; status: string; session?: 'live' | 'pending' | 'restart' | 'resume' | 'done' | 'unknown' | 'none' }
 // 작업 카드를 받는 열. index: config.json 의 columns 안의 차례. count 는 milestone 을 세지 않는다.
 export type BoardColumn = { status: string; dir: string; index: number; count: number }
-// 끝나지 않은 milestone 하나, 또는 collection 이 빈 카드(key 'none', id · title · status 는 null). finished · total 은 아카이브한 소속 카드를 포함해 센다.
+// milestone 의 진행 정도. 열이 아니라 소속 카드의 열에서 계산한다(skills/uhd-kanban/lib/lanes.mjs 의 boardLanes). finished 는 소속 카드가 하나 이상이고 모두 끝났다.
+export type MilestoneProgress = 'not_started' | 'started' | 'finished'
+// 열린 milestone 하나, 또는 collection 이 빈 카드(key 'none', id · title · progress 는 null). finished · total 은 아카이브한 소속 카드를 포함해 센다.
 // milestone 의 title 이 값 규칙(skills/uhd-kanban/lib/card-fields.mjs)에 걸렸으면 readBoard 가 그 값을 빼므로 title 이 null 이다.
 // recent_finished: metrics.window_days 일 안에 completed_at 이 적힌 소속 작업 카드 수(아카이브 포함).
-export type BoardLane = { key: string; id: number | null; title: string | null; status: string | null; is_running: boolean; finished: number; total: number; recent_finished: number; cards: BoardCard[] }
+export type BoardLane = { key: string; id: number | null; title: string | null; progress: MilestoneProgress | null; finished: number; total: number; recent_finished: number; cards: BoardCard[] }
 // 그래프의 값. 세는 규칙은 skills/uhd-kanban/lib/metrics.mjs 가 갖는다. days · hours 는 오래된 것부터이고 날짜는 보드를 읽은 Mac 의 시간대다.
 // finished: completed_at 이 그 날짜인 작업 카드 수. created: created_at 이 그 날짜인 작업 카드 수. hours: 1시간마다의 활동 코멘트(progress · result · done-evidence) 수.
 // running: run.status 열의 작업 카드. last_activity_at 은 활동 코멘트와 session_started_at 중 늦은 시각이고, 둘 다 없으면 null 이다.
@@ -30,7 +32,7 @@ export type BoardView =
 
 // `uhd-kanban flow --json` 의 stdout 과 같은 모양이다. 그 명령(skills/uhd-kanban/lib/commands/flow.mjs)이 이 값의 원본이다.
 // FlowGroup: board 의 swimlane 과 같은 묶음. started_at: 소속 카드의 session_started_at 중 가장 이른 값. cards: 소속 카드 id(보드 차례, 아카이브 포함).
-export type FlowGroup = { key: string; id: number | null; title: string | null; status: string | null; is_running: boolean; finished: number; total: number; started_at: string | null; cards: number[] }
+export type FlowGroup = { key: string; id: number | null; title: string | null; progress: MilestoneProgress | null; finished: number; total: number; started_at: string | null; cards: number[] }
 // verdict 는 run.status 열 카드에만 있다. column_index: config.json 의 columns 안의 차례. dependents: 이 카드를 depends_on 에 적은 작업 카드.
 // progress · result: 마지막 그 종류 코멘트의 본문(1000자에서 자른다). transcript: 대화 기록 파일 경로. path: 카드 파일의 절대 경로.
 // status: 카드의 열. 아카이브한 카드는 열이 없어 null 이다(lib/board.mjs 의 readBoard 가 아카이브 카드를 열 없이 읽는다).

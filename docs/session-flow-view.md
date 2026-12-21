@@ -50,7 +50,7 @@ member id 는 pane-grid 0.6.0(origin/main 036e392)이 받는다. 그 판의 `ski
 |---|---|---|
 | `root` · `interval_seconds` · `run_status` · `max_parallel` · `main` · `working` | 보드 root, 갱신 주기, `run.status`, `run.max_parallel`, 메인 세션 이름, 도는 세션 수 | `loadProject` · `maxParallel` · `readMain` · `RUNNING_VERDICTS` |
 | `columns[]` | 작업 카드를 받는 열마다 `{ status, index }`. 노드 테두리 색을 고른다 | `config.columns` |
-| `groups[]` | milestone 마다 `{ key, id, title, status, is_running, finished, total, started_at, cards[] }`. 차례는 `boardLanes` 와 같다 | `boardLanes` |
+| `groups[]` | milestone 마다 `{ key, id, title, progress, finished, total, started_at, cards[] }`. `progress` 는 소속 카드의 열에서 계산한 진행 정도(`not_started` · `started` · `finished`, 소속 없음 묶음은 `null`)다. 차례는 `boardLanes` 와 같다 | `boardLanes` |
 | `cards[]` | `{ id, title, status, column_index, depends_on, dependents, verdict, session, started_at, completed_at, last_activity_at, commits, progress, result, transcript }` | `cardSession` · `parseComments` · `dependentsOf` · `lastActivityAt` |
 | `messages[]` | `{ at, from, to, kind, card, text }`. 3.2 의 기록과 카드 코멘트를 시각 차례로 합친 최근 200개. 기록에서 온 것은 `kind` · `card` 가 `null` 이다 | `lib/message-log.mjs` 의 `readMessages`. 파일 이름은 i18n 문구 디렉터리 `lib/messages/` 와 겹치지 않게 정했다 |
 

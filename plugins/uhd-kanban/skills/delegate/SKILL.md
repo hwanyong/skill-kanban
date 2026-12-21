@@ -115,11 +115,11 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 | 코드 · 문서를 고치는 일, 조사 | `task` | `to-do` |
 | 잘못된 동작을 고치는 일 | `bug` | `to-do` |
 | 고를 것이 있고 그 답이 다른 카드의 작업을 정하는 일 | `decision` | `to-do`. 카드 세션이 선택지를 조사해 `[question]` 으로 올리고, 답을 받아 `[result]` 에 정한 것을 적는다 |
-| 여러 카드를 한 목표로 묶는 것 | `milestone` | `planned`(`uk new` 의 기본). 묶일 카드는 `--collection k<milestone id>` 로 만든다 |
+| 여러 카드를 한 목표로 묶는 것 | `milestone` | `open`(`uk new` 의 기본). 묶일 카드는 `--collection k<milestone id>` 로 만든다 |
 
-작업 카드를 만들 때 `uk board` 가 낸 milestone 줄에 `(active)` 가 있으면 카드가 그 목표에 속하는지 판단한다. 속하면 `--collection k<milestone id>` 를 적고, 속하는 milestone 이 없으면 적지 않는다. 소속이 없는 카드는 보드 모니터 pane 의 「소속 없음」 행에 든다.
+작업 카드를 만들 때 `uk board` 가 낸 milestone 줄(열린 milestone)마다 카드가 그 목표에 속하는지 판단한다. 속하면 `--collection k<milestone id>` 를 적고, 속하는 milestone 이 없으면 적지 않는다. 소속이 없는 카드는 보드 모니터 pane 의 「소속 없음」 행에 든다. `--collection` 에는 열린 milestone 만 적을 수 있다.
 
-`uk move` · `uk run` · `uk recover` 가 작업 카드를 `run.status` 의 열로 옮기면 그 카드가 속한 `planned` milestone 을 `active` 로 함께 옮긴다. 메인 세션이 따로 옮기지 않는다.
+milestone 의 진행 정도(`시작 전` · `진행 중` · `모두 끝남`)는 `uk board` 가 소속 카드의 열에서 계산하므로 메인 세션이 옮기지 않는다. 메인 세션이 옮기는 것은 목표를 마친 milestone 을 `done` 으로 닫는 것 하나다.
 
 | 그때 | 하는 일 |
 |---|---|
@@ -127,8 +127,9 @@ description: 칸반 보드가 있는 프로젝트(루트에 `.uhd-kanban/`)의 �
 | `uk merge` 가 「fast-forward 로 합칠 수 없다」로 끝났다 | 그 카드에 `--kind answer` 로 그 worktree 에서 `git rebase <브랜치>` 를 하고 다시 커밋하라고 남기고 `uk recover --force k<id>` 로 이어 가게 한다. 카드가 `in-review` 로 돌아오면 다시 합친다 |
 | decision 이 `in-review` 에 왔고 `[result]` 의 결정을 받아들인다 | 그 결정을 반영할 task 카드를 만들고 `--depends` 에 decision 카드를 넣은 뒤 `uk move k<decision id> done`. 반영할 코드가 없으면 `uk move k<decision id> done` 만 한다. 반영 카드는 decision 이 `done`(`dependencies.resolved`)이 된 뒤에 띄울 수 있다 |
 | 카드 세션이 `run.finish` 의 열로 옮기지 않고 끝났다(`uk recover` 의 「끝남」) | `[result]` 를 읽고 그 열로 옮긴다 |
-| `uk check` 가 `active` milestone 의 소속 카드가 모두 끝났다고 알렸다 | 그 목표를 마쳤으면 `uk move k<milestone id> done`. 카드를 더 만들 목표면 그대로 둔다. `active → done` 은 도구가 옮기지 않는다 |
-| `uk check` 가 `planned` milestone 에 `in-progress` 소속 카드가 있다고 알렸다 | 진행 중이면 `uk move k<milestone id> active` |
+| `uk check` 가 열린 milestone 의 소속 카드가 모두 끝났다고 알렸다 | 그 목표를 마쳤으면 `uk move k<milestone id> done`. 카드를 더 만들 목표면 그대로 둔다. 도구는 milestone 을 닫지 않는다 |
+| 목표를 바꿔 끝나지 않은 소속 카드가 남은 milestone 을 닫는다 | `uk move k<milestone id> done` 이 거절하며 낸 카드마다, 다른 열린 milestone 에 속할 카드는 `uk set k<id> --add-collection k<열린 milestone>` 뒤 `--remove-collection k<milestone id>`, 아니면 `--remove-collection` 만 한다. 그 뒤 다시 `uk move k<milestone id> done` |
+| `uk check` 가 닫은 milestone 에만 속한 끝나지 않은 카드를 알렸다 | 위와 같이 카드마다 열린 milestone 에 넣거나 소속에서 뺀다. 그 카드는 보드 모니터의 어느 행에도 나오지 않는다 |
 | task · bug · decision 을 하지 않기로 했다 | `uk board` 로 세션이 도는지 보고, 돌면 `claude stop <session>` 뒤 `uk move k<id> cancelled` |
 | `cancelled` 로 옮긴 `move` 가 기다리는 카드를 냈다 | 카드마다 고른다. 그만둔 카드의 결과가 없어도 할 수 있는 일이면 낸 `uk set … --remove-depends` 를, 아니면 함께 그만두는 `uk move … cancelled` 를 실행한다. 이 둘로 정할 수 없으면 「결정 모으기」로 사용자에게 묻는다 |
 

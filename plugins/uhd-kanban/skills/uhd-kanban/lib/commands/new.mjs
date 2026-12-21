@@ -1,5 +1,5 @@
 // 카드를 새로 만든다. id 는 보드에서 가장 큰 id + 1 이다.
-// 기본 status 는 config.json 의 initial 이 type 마다 정한다(기본 보드에서 milestone 은 planned, 나머지는 to-do).
+// 기본 status 는 config.json 의 initial 이 type 마다 정한다(기본 보드에서 milestone 은 open, 나머지는 to-do).
 // uhd-kanban new --type <type> --title <제목> [--status <status>] [--priority medium] [--tags a,b] [--depends k1,k2] [--collection k1] [--body-file <경로>] [--top|--bottom|--before k|--after k]
 
 import { rmSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { now } from '../time.mjs'
 import { editBoard } from '../edit.mjs'
 import { renumberNote, t } from '../i18n.mjs'
 import { ProjectError } from '../errors.mjs'
-import { COLLECTION_TYPE, initialStatus } from '../project.mjs'
+import { COLLECTION_TYPE, initialStatus, milestoneStatuses } from '../project.mjs'
 
 // 임시 파일로 쓴 카드를 열 자리에 옮긴다. place 가 실패하면 임시 파일과 이 명령이 처음 만든 빈 열 디렉터리를 지우고 같은 오류를 다시 던진다.
 // 임시 파일이 남으면 readBoard 가 badName 위반으로 보고 그 뒤의 쓰기 명령이 모두 거절된다. 재번호의 staging 이 이미 임시 파일을 옮겼을 수 있어 force 로 지운다.
@@ -49,7 +49,7 @@ export const run = async ({ flags }) => {
     if (status == null) throw new ProjectError(t('new.noInitial', { type }))
     const column = columnAccepting(project, status, type)
     assertRefs(board, dependsOn, { key: 'depends_on' })
-    assertRefs(board, collection, { key: 'collection', type: COLLECTION_TYPE })
+    assertRefs(board, collection, { key: 'collection', type: COLLECTION_TYPE, statuses: milestoneStatuses(project.config).open })
     checkPosition(board, status, position, null)
     const id = nextId(project, board)
     const at = now()

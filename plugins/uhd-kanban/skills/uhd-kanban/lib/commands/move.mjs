@@ -7,7 +7,7 @@ import { POSITION_FLAGS, SWITCH, UsageError, cardId, positionFrom } from '../arg
 import { dependentsOf, findCard, moveCard } from '../cards.mjs'
 import { editBoard } from '../edit.mjs'
 import { abandonedStatuses } from '../project.mjs'
-import { forceNote, renumberNote, startedNote, t } from '../i18n.mjs'
+import { forceNote, renumberNote, t } from '../i18n.mjs'
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
 export const ARGS = { flags: { force: SWITCH, ...POSITION_FLAGS }, positional: 2 }
@@ -19,8 +19,8 @@ export const run = async ({ positional, flags }) => {
   const position = positionFrom(flags)
   return editBoard(async ({ project, board }) => {
     const card = findCard(board, id)
-    const { path, renumbered, blocking, started } = moveCard(project, board, card, status, { position, force: flags.force == true })
-    console.log(`k${id} ${card.status} → ${status}: ${relative(project.root, path)}${renumberNote(renumbered)}${forceNote(blocking)}${startedNote(started)}`)
+    const { path, renumbered, blocking } = moveCard(project, board, card, status, { position, force: flags.force == true })
+    console.log(`k${id} ${card.status} → ${status}: ${relative(project.root, path)}${renumberNote(renumbered)}${forceNote(blocking)}`)
     if (!abandonedStatuses(project.config).includes(status)) return 0
     const waiting = dependentsOf(board, id)
     if (waiting.length == 0) return 0

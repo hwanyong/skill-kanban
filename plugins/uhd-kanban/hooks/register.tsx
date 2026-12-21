@@ -697,6 +697,8 @@ const laneBlock = ($: EngineInterface, { Box, Button, Text }: Ui, board: Board, 
   const { lane, head, rows, isFlashing } = item
   const collapsedCard = motion.collapsed.includes(lane.key) ? lane.cards.find((card) => card.id == motion.selected) : undefined
   const mark = collapsedCard ? selectedCell(board, collapsedCard) : null
+  // 소속 카드 가운데 처음 열을 떠난 카드가 있는 milestone. 시작 전 milestone 과 소속 없음 묶음은 흐리게 그린다.
+  const isUnderWay = lane.progress == 'started' || lane.progress == 'finished'
   const laneEta = () => {
     if (lane.total - lane.finished <= 0) return ''
     const days = etaDays(lane, windowDays)
@@ -709,11 +711,11 @@ const laneBlock = ($: EngineInterface, { Box, Button, Text }: Ui, board: Board, 
         {Raster && motion.layout != null ? <Raster key={headKey(item)} columns={1} rows={1} cells={packCells([[head]])} /> : <Text {...cellProps(head)}>{head.glyph}</Text>}
         <Text> </Text>
         {/* width 0: 제목 길이가 flexbox 의 축소 비율에 들어가면 끝낸 수/전체 수의 폭이 소수점 아래로 줄어 그 글이 다음 줄로 넘어간다. */}
-        <Button key={`toggle:${lane.key}`} plain dimColor={!lane.is_running} onPress={() => void toggleLane($, lane.key)}>
+        <Button key={`toggle:${lane.key}`} plain dimColor={!isUnderWay} onPress={() => void toggleLane($, lane.key)}>
           <Text inverse={isFlashing}>{motion.collapsed.includes(lane.key) ? COLLAPSED_GLYPH : EXPANDED_GLYPH} {lane.id == null ? text.noMilestone : `k${lane.id}`}</Text>
         </Button>
         <Box width={0} flexGrow={1}>
-          <Text wrap="truncate-end" inverse={isFlashing} dimColor={!lane.is_running}>{lane.id == null ? '' : ` ${lane.title ?? ''}`}</Text>
+          <Text wrap="truncate-end" inverse={isFlashing} dimColor={!isUnderWay}>{lane.id == null ? '' : ` ${lane.title ?? ''}`}</Text>
         </Box>
         {mark ? [<Text> </Text>, <Text {...cellProps(mark)}>{mark.glyph}</Text>, <Text> k{collapsedCard?.id}</Text>] : null}
         <Text dimColor> {lane.finished}/{lane.total}{laneEta()}</Text>

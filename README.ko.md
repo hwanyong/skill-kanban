@@ -111,14 +111,14 @@ uk migrate             # comments.kinds 를 바꾸고 "locale": "ko" 를 넣고,
 
 ```sh
 uk migrate --dry-run   # 바꿀 것을 출력한다
-uk migrate             # 형식 2 · 3 은 profiles.v2.json 을 profiles.json 으로 옮긴다. 프로필 표에 services 표가 없으면 더한다. 형식 2 까지는 답함으로 센 question 의 번호를 re 에 적는다. implemented · decided 열을 done 에 합친다. config.json 에 "format": 4 를 적는다
+uk migrate             # 형식 2 · 3 은 profiles.v2.json 을 profiles.json 으로 옮긴다. 프로필 표에 services 표가 없으면 더한다. 형식 2 까지는 답함으로 센 question 의 번호를 re 에 적는다. implemented · decided 열을 done 에, planned · active 열을 open 에 합친다. config.json 에 "format": 4 를 적는다
 ```
 
 `uk migrate` 는 카드 → 프로필 표 → `config.json` 차례로 바꾸므로 중간에 멈춰도 다시 실행하면 이어서 끝난다. 끝난 보드에서 다시 실행하면 아무것도 바꾸지 않는다. 형식 2 까지의 보드를 바꿀 때는 0.41.0 까지의 `uk inbox` 가 답함으로 센 `question` 마다, 답으로 본 뒤 코멘트의 `re` 에 그 번호를 적는다. 그래서 바꾼 뒤에도 답하지 않은 질문 목록이 같다. 2026-12-17 보드 사본 여섯 개에서, 바꾸기 전 0.41.0 과 바꾼 뒤 0.42.0 의 `uk inbox <이름> --kind question` 이 받는 이름 18개 모두에서 같은 항목을 냈다. 0.43.0 의 `uk migrate` 로 형식 4 로 바꾼 보드 사본 아홉 개(형식 1 · 2 · 3 각 세 개)에서도 같았다. 2026-12-21 보드 사본 여섯 개(카드 2,328개)에서 0.46.0 의 `uk migrate` 는 `implemented` 열의 카드 16개를 `done` 열로 옮기고 카드 12개의 `status_history` 에서 `implemented` 를 바꿨으며, 바꾼 뒤 `uk check` 의 위반은 0개였다. 같은 날 같은 사본 여섯 개에서 0.47.0 의 `uk migrate` 는 `decided` 열의 카드 34개를 `done` 열로 옮기고 카드 19개의 `status_history` 에서 `decided` 를 바꿨으며, 바꾼 뒤 `uk check` 의 위반은 0개였다. 0.46.0 의 migrate 를 하지 않은 사본에서는 두 열을 한 번에 합쳤고 `done` 열의 순서 번호가 겹치지 않았다. 두 이름의 프로필 표(`profiles.json` · `profiles.v2.json`)가 함께 있으면 uk 의 명령이 그 형식이 쓰지 않는 쪽을 지우라고 출력하고 종료 코드 1 로 끝난다. 어느 것이 표인지 정할 수 없고, 형식 2 · 3 보드에 `profiles.json` 이 있으면 0.23.1 까지의 uk 가 그 보드를 읽어 `service:` 태그를 무시하고 `claude --bg` 로 띄우기 때문이다.
 
 ## 보드 파일 배치
 
-![uhd-kanban 이 보드를 저장하는 방식을 카드 24장인 데모 보드의 파일로 그린 그림. 왼쪽: sample-app 의 파일 트리. .uhd-kanban/config.json 은 locale · 열 7개 · run · archive · monitor 설정을, .uhd-kanban/profiles.json 은 model: 태그를 claude --model 값으로 바꾸는 표를 갖는다. kanban/ 아래 열 디렉터리는 1-to-do(카드 7장) · 2-in-progress(3장) · 3-in-review(2장) · 4-done(10장) · 8-cancelled(1장) · 9-active(1장)다. 6-planned/ 는 없다. 열 디렉터리는 카드가 있는 동안만 있다. 오른쪽 위: 경로 kanban/2-in-progress/0030-k2-Add-login-form-validation.md 를 열 디렉터리 2-in-progress(status in-progress) · 열 안의 순서 0030 · 카드 id k2 · 제목 Add-login-form-validation 으로 나눴다. 오른쪽 아래: 그 파일 29줄. 1~13줄은 YAML frontmatter(id · type · title · priority · tags · depends_on · collection · created_at · updated_at · session · session_started_at)이고 uk 명령만 .uhd-kanban/lock/ 디렉터리를 잡은 채 파일 이름 · 디렉터리와 함께 바꾼다. collection 은 카드가 속한 milestone 의 id 목록이다. 15줄은 본문이고 uk run 이 카드 세션의 프롬프트에 넣는다. 17~29줄은 ## Comments 이고 블록 세 개가 있다. c1 [assign] 은 uk run 이 남긴 기록, c2 [question] 은 카드 세션의 질문, c3 [answer] 는 사용자의 답이다.](docs/images/board-storage.png)
+![uhd-kanban 이 보드를 저장하는 방식을 카드 24장인 데모 보드의 파일로 그린 그림. 왼쪽: sample-app 의 파일 트리. .uhd-kanban/config.json 은 locale · 열 6개 · run · archive · monitor 설정을, .uhd-kanban/profiles.json 은 model: 태그를 claude --model 값으로 바꾸는 표를 갖는다. kanban/ 아래 열 디렉터리는 1-to-do(카드 7장) · 2-in-progress(3장) · 3-in-review(2장) · 4-done(10장) · 6-open(1장) · 8-cancelled(1장)다. 열 디렉터리는 카드가 있는 동안만 있다. 오른쪽 위: 경로 kanban/2-in-progress/0030-k2-Add-login-form-validation.md 를 열 디렉터리 2-in-progress(status in-progress) · 열 안의 순서 0030 · 카드 id k2 · 제목 Add-login-form-validation 으로 나눴다. 오른쪽 아래: 그 파일 29줄. 1~13줄은 YAML frontmatter(id · type · title · priority · tags · depends_on · collection · created_at · updated_at · session · session_started_at)이고 uk 명령만 .uhd-kanban/lock/ 디렉터리를 잡은 채 파일 이름 · 디렉터리와 함께 바꾼다. collection 은 카드가 속한 milestone 의 id 목록이다. 15줄은 본문이고 uk run 이 카드 세션의 프롬프트에 넣는다. 17~29줄은 ## Comments 이고 블록 세 개가 있다. c1 [assign] 은 uk run 이 남긴 기록, c2 [question] 은 카드 세션의 질문, c3 [answer] 는 사용자의 답이다.](docs/images/board-storage.png)
 
 *`uk` 명령으로 만든 데모 보드의 파일로 그린 그림. 트리와 파일 내용은 디스크의 파일 그대로이고, 보기 폭보다 긴 줄은 … 로 끝냈다. 카드 세션은 띄우지 않았다. `uk run` 은 세션 목록만 파일에 적는 `claude` 스텁(stub: 실제 프로그램 대신 정해진 값만 내는 스크립트)으로 실행했고, c2 · c3 은 `uk comment` 로 적었다. 그림은 0.23.1 까지의 형식 1 보드라 프로필 표가 `profiles.json` 이다.*
 
@@ -181,16 +181,17 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `2-in-progress` | `in-progress` | task · bug · decision | 카드 세션이 진행 중인 일 |
 | `3-in-review` | `in-review` | task · bug · decision | 카드 세션이 결과를 남기고 메인 세션의 검토를 기다리는 일 |
 | `4-done` | `done` | task · bug · decision · milestone | 끝난 일 |
-| `6-planned` | `planned` | milestone | 계획만 있는 milestone |
+| `6-open` | `open` | milestone | 열린 milestone. 진행 정도는 소속 카드의 열에서 계산한다 |
 | `8-cancelled` | `cancelled` | task · bug · decision | 하지 않기로 한 일 |
-| `9-active` | `active` | milestone | 진행 중인 milestone |
 
-디렉터리 번호 5 와 7 은 비어 있다. 0.46.0 까지 있던 `5-decided` 와 0.45.0 까지 있던 `7-implemented` 의 번호이고, 기존 보드의 `6-planned` · `8-cancelled` · `9-active` 디렉터리 이름을 바꾸지 않으려고 비워 둔다. 그 열이 남은 보드는 `uk check` 가 알리고 `uk migrate` 가 `done` 에 합친다.
+디렉터리 번호 5 · 7 · 9 는 비어 있다. 0.46.0 까지 있던 `5-decided`, 0.45.0 까지 있던 `7-implemented`, 0.47.0 까지 있던 `9-active` 의 번호이고, 기존 보드의 `8-cancelled` 디렉터리 이름을 바꾸지 않으려고 비워 둔다. `6-open` 은 0.47.0 까지 있던 `6-planned` 의 번호를 쓴다. 그 열이 남은 보드는 `uk check` 가 알리고 `uk migrate` 가 합친다(`implemented` · `decided` 는 `done` 에, `planned` · `active` 는 새로 만드는 `6-open` 에).
 
 | type | 열의 차례 |
 |---|---|
 | task · bug · decision | `to-do` → `in-progress` → `in-review` → `done`. 그만두면 `cancelled`. decision 은 메인 세션이 `in-review` 에서 결정을 검토하고 반영 카드를 만든 뒤 `done` 으로 옮긴다. 반영 카드는 `depends_on` 에 그 decision 을 적고, decision 이 `done` 이 된 뒤에 띄울 수 있다 |
-| milestone | `planned` → `active` → `done` |
+| milestone | `open` → `done`. 메인 세션이 목표를 마친 milestone 을 `done` 으로 닫는다. 끝나지 않은 소속 작업 카드가 있으면 `uk move` 가 `--force` 로도 닫지 않고 카드마다 소속에서 빼는 `uk set` 명령을 낸다 |
+
+milestone 의 진행 정도는 열로 저장하지 않는다. `uk board` 가 소속 작업 카드(아카이브 포함)의 열에서 `시작 전`(모두 처음 열에 있다) · `진행 중` · `모두 끝남` 을 계산한다. 0.47.0 까지는 `planned` · `active` 열로 저장했고, 소속 카드의 열과 어긋날 수 있었다.
 
 ## 카드 세션에 작업 맡기기
 
@@ -291,7 +292,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | `uk show` | 카드 파일 하나를 그대로 출력한다. 카드 세션은 카드 파일을 경로 대신 이 명령으로 읽는다 |
 | `uk board` | 열마다 카드 수, 세션 상태, milestone 마다 끝난 수 / 전체 수를 출력한다(pane 이 쓴다) |
 | `uk flow` | milestone 묶음 · 카드 · `depends_on` · 카드 세션 · 세션 사이 메시지를 출력한다(세션 흐름 pane 이 쓴다) |
-| `uk migrate` | 옛 보드를 형식 4 로 바꾼다. 형식 2 · 3 보드는 `profiles.v2.json` 을 `profiles.json` 으로 옮긴다. 형식 2 까지의 보드는 답함으로 센 `question` 의 번호를 답으로 본 코멘트의 `re` 에 적는다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다. 0.39.0 까지 쓰던 전달 파일(`.uhd-kanban/` 의 `outbox/` · `delivered/` · `turns/`)은 기록을 `delivered.json` 에 옮기고 지운다. 0.45.0 까지의 열 `implemented` 와 0.46.0 까지의 열 `decided` 는 `done` 에 합친다. 그 열의 카드를 `done` 열로 옮기고 모든 카드의 `status_history` 에서 그 status 를 `done` 으로 바꾼다. `run.finish` 의 `decided` 는 `in-review` 로 바꾼다 |
+| `uk migrate` | 옛 보드를 형식 4 로 바꾼다. 형식 2 · 3 보드는 `profiles.v2.json` 을 `profiles.json` 으로 옮긴다. 형식 2 까지의 보드는 답함으로 센 `question` 의 번호를 답으로 본 코멘트의 `re` 에 적는다. 0.4.0 까지 만든 보드는 kind 를 영어 id 로 바꾸고 `locale` 을 넣는다. 0.39.0 까지 쓰던 전달 파일(`.uhd-kanban/` 의 `outbox/` · `delivered/` · `turns/`)은 기록을 `delivered.json` 에 옮기고 지운다. 0.45.0 까지의 열 `implemented` 와 0.46.0 까지의 열 `decided` 는 `done` 에, 0.47.0 까지의 milestone 열 `planned` · `active` 는 새로 만드는 `open`(`6-open`)에 합친다. 그 열의 카드를 합칠 열로 옮기고 모든 카드의 `status_history` 에서 그 status 를 합칠 열의 status 로 바꾼다. `run.finish` 의 `decided` 는 `in-review` 로 바꾼다 |
 | `uk locale` | 지금 디렉터리에서 쓸 언어를 출력한다(pane 이 쓴다) |
 | `uk skill` | Antigravity · Codex 가 함께 읽는 `uhd-kanban` 스킬(`SKILL.md` 와 실행 스크립트 `scripts/uk.mjs`)을 설치 · 갱신 · 제거한다. 기본 경로는 `~/.agents/skills/uhd-kanban` 이다. 이 명령이 쓰지 않은 파일은 덮어쓰거나 지우지 않는다 |
 
@@ -305,11 +306,11 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 3-in-review 2개
 4-done 10개
 8-cancelled 1개
-k1 v1.0 release (active) 7/17
+k1 v1.0 release (진행 중) 7/17
 소속 없음 4/6
 ```
 
-수는 작업 카드만 센다. `6-planned` · `9-active` 는 milestone 만 받는 열이라 나오지 않는다. 이 보드의 k2 는 세션을 실제로 띄우지 않았으므로 판정이 `resume` 이다.
+수는 작업 카드만 센다. `6-open` 은 milestone 만 받는 열이라 나오지 않는다. milestone 줄의 괄호는 소속 카드의 열에서 계산한 진행 정도다. 이 보드의 k2 는 세션을 실제로 띄우지 않았으므로 판정이 `resume` 이다.
 
 ## 보드 모니터 pane
 
@@ -317,22 +318,22 @@ k1 v1.0 release (active) 7/17
 
 *가상의 작업 카드 24장으로 만든 시험용 `board` 출력을 캡처했다. 세션 상태를 여러 가지 보이려고 만든 출력이고, [보드 파일 배치](#보드-파일-배치) 의 데모 보드와는 다른 보드다.*
 
-pane 은 `uk board --json` 이 보드를 찾으면 열린다. 세션 디렉터리 위의 보드가 먼저이고, 없으면 이 세션을 메인 세션으로 등록한 보드, 그다음 이 세션을 띄운 디렉터리 위의 보드다(「하위 디렉터리나 프로젝트 밖에서 부르면 어느 보드를 쓰는가?」, `plugins/uhd-kanban/skills/uhd-kanban/lib/root.mjs` 의 `findCallerRootOrNull`). 닫힌 pane 은 `/kanban-board` 로 다시 연다. `/kanban-board k785` 처럼 카드 번호를 주면 pane 을 연 뒤 그 카드를 고른다. 맨 위 줄은 시각 · 작업 카드 수 · 끝나지 않은 milestone 수 · 갱신 주기이고, 그 아래는 카드 번호 입력 칸, 그 아래는 열의 색과 세션 상태의 범례다. 입력 칸에 `k785` · `785` 를 넣으면 그 카드를 고른다(pane 에 키보드를 옮기는 키는 ctrl+x tab). 고른 카드는 막대의 그 칸이 `◆` 로 바뀌고(접은 행이면 머리 줄 끝에 `◆ k<id>`) 아래에 상세가 열린다. 번호 형식이 아닌 글, 막대 머리 줄의 milestone 번호(고르지 않는다), 찾는 범위(작업 카드와 막대 머리 줄의 milestone) 밖의 번호, 막대에 칸이 없는 아카이브 카드는 입력 칸 아래 한 줄에 알리고, 빈 글은 선택을 지운다. 그 아래에 끝나지 않은 milestone 마다 행 하나(swimlane: 소속으로 묶은 가로 행)가 있고, `collection` 이 빈 카드는 마지막 `소속 없음` 행에 든다. 행의 차례는 `active` milestone → `planned` milestone → `소속 없음` 이다.
+pane 은 `uk board --json` 이 보드를 찾으면 열린다. 세션 디렉터리 위의 보드가 먼저이고, 없으면 이 세션을 메인 세션으로 등록한 보드, 그다음 이 세션을 띄운 디렉터리 위의 보드다(「하위 디렉터리나 프로젝트 밖에서 부르면 어느 보드를 쓰는가?」, `plugins/uhd-kanban/skills/uhd-kanban/lib/root.mjs` 의 `findCallerRootOrNull`). 닫힌 pane 은 `/kanban-board` 로 다시 연다. `/kanban-board k785` 처럼 카드 번호를 주면 pane 을 연 뒤 그 카드를 고른다. 맨 위 줄은 시각 · 작업 카드 수 · 열린 milestone 수 · 갱신 주기이고, 그 아래는 카드 번호 입력 칸, 그 아래는 열의 색과 세션 상태의 범례다. 입력 칸에 `k785` · `785` 를 넣으면 그 카드를 고른다(pane 에 키보드를 옮기는 키는 ctrl+x tab). 고른 카드는 막대의 그 칸이 `◆` 로 바뀌고(접은 행이면 머리 줄 끝에 `◆ k<id>`) 아래에 상세가 열린다. 번호 형식이 아닌 글, 막대 머리 줄의 milestone 번호(고르지 않는다), 찾는 범위(작업 카드와 막대 머리 줄의 milestone) 밖의 번호, 막대에 칸이 없는 아카이브 카드는 입력 칸 아래 한 줄에 알리고, 빈 글은 선택을 지운다. 그 아래에 열린 milestone 마다 행 하나(swimlane: 소속으로 묶은 가로 행)가 있고, `collection` 이 빈 카드는 마지막 `소속 없음` 행에 든다. 행의 차례는 시작한 milestone(`진행 중` · `모두 끝남`) → `시작 전` milestone → `소속 없음` 이고, 같은 진행 정도 안에서는 `6-open` 안의 차례다.
 
 | 행의 부분 | 보이는 것 |
 |---|---|
-| 머리 줄 기호 | `active` 는 `●`, `planned` 는 `○`. 소속 카드의 세션 상태가 `restart` · `unknown` · `pending` · `live` · `resume` 중 하나이면 이 차례로 앞선 상태의 글자로 바뀐다 |
+| 머리 줄 기호 | `진행 중` 은 `●`, `시작 전` 은 `○`, `모두 끝남` 은 `✓`. 소속 카드의 세션 상태가 `restart` · `unknown` · `pending` · `live` · `resume` 중 하나이면 이 차례로 앞선 상태의 글자로 바뀐다 |
 | 접기 기호 | `▾` 는 막대를 펼친 행, `▸` 는 접은 행이다 |
-| 제목 | `k<id>` 와 milestone 제목. `planned` 는 흐리게 그린다. 작업 카드의 제목은 보이지 않는다 |
+| 제목 | `k<id>` 와 milestone 제목. `시작 전` 행과 `소속 없음` 행은 흐리게 그린다. 작업 카드의 제목은 보이지 않는다 |
 | 오른쪽 수 | 끝난 카드 수 / 소속 카드 수. 아카이브한 카드를 포함해 센다. 끝난 카드는 `dependencies.resolved` 와 `dependencies.abandoned` 의 열에 있는 카드다. 그 뒤의 `약 n일` 은 예상 일수다([그래프 줄](#그래프-줄)) |
 | 막대 | 소속 작업 카드 하나가 한 칸이고 pane 폭에서 줄을 바꾼다. 칸의 색은 카드의 열이고, 왼쪽부터 끝난 열(`done` · `cancelled`) → `in-review` → `in-progress` → `to-do` 차례다. `in-progress` 안에서는 세션이 끝난 카드 → 세션이 live 인 카드 → 나머지 카드 차례라서, 막대가 `to-do` 에서 `done` 까지 진행 차례로 이어진다 |
 
 - milestone 의 소속은 작업 카드의 `collection` 이다. 여러 milestone 에 속한 카드는 행마다 칸이 있다.
-- `done` 으로 옮긴 milestone 은 행을 그리지 않는다. 그 소속 카드는 어느 행에도 들지 않고 맨 위 범례의 열별 카드 수에는 남는다.
+- `done` 으로 옮긴 milestone 은 행을 그리지 않는다. 그 milestone 에만 속한 카드는 어느 행에도 들지 않고 맨 위 범례의 열별 카드 수에는 남는다. 그래서 끝나지 않은 소속 카드가 있는 milestone 은 `uk move` 가 닫지 않고, `uk new --collection` · `uk set --add-collection` 은 열린 milestone 만 받는다. 0.47.0 까지 닫은 milestone 에만 속한 끝나지 않은 카드는 `uk check` 가 알린다.
 - 머리 줄의 `▾ k<id>` 를 클릭하면 그 행의 막대를 접고, 다시 클릭하면 편다. 키보드로는 `ctrl+x tab` 으로 pane 에 포커스를 옮긴 뒤 `Tab` 으로 고르고 `Enter` 로 누른다. 접어도 머리 줄 기호의 애니메이션과 오른쪽 수는 그대로다. 접은 행의 목록은 세션 디렉터리마다 저장되어 세션을 다시 시작해도 유지된다.
 - 막대 칸에 포인터를 올리면 그 카드의 hover 툴팁(제목 전문 · 마지막 `progress` 첫 줄 · 시각)이 나온다. 포인터를 툴팁으로 옮겨 `상세` 를 누르면 pane 맨 아래에 그 카드의 상세가 나오고, 다시 누르면 닫힌다. 상세는 [세션 흐름 pane](#세션-흐름-pane) 의 노드 상세와 같다. 툴팁 · 상세의 값은 `uk flow --json` 이 내므로, 보드 모니터가 열려 있으면 그 명령도 같은 주기로 실행한다(2026-11-27 poieve 보드에서 4.9초 · 2.0 MB).
 - 칸을 바로 누르게 하지 않은 이유: `Raster` 는 칸마다 누르는 것을 받지 않으므로 막대를 칸마다 `Button` 으로 그려야 한다. 그렇게 그린 판은 `live` · `pending` · `restart` 카드가 움직이는 동안 250 ms 마다 pane 전체를 다시 그렸고, 같은 세션에서 번갈아 잰 `claude` 프로세스 CPU 가 7.55–9.85% 로 지금 방식(2.70–3.35%)의 2.3–3.6배였다(2026-11-27, Claude Code 2.1.332, tmux 120×60, 카드 30장, 20초씩 3회).
-- 작업 카드가 `run.status` 의 열로 옮겨지면 `uk move` · `uk run` · `uk recover` 가 그 카드가 속한 `planned` milestone 을 `active` 로 함께 옮긴다. 그 밖의 어긋남(`planned` 인데 `in-progress` 소속 카드가 있다, `active` 인데 소속 카드가 모두 끝났다)은 `uk check` 가 stderr 로 알리고 옮기지 않는다.
+- 열린 milestone 의 소속 카드가 모두 끝나면 `uk check` 가 stderr 로 알리고 옮기지 않는다. 목표를 마쳤는지는 메인 세션이 정한다.
 
 | in-progress 칸 | 범례 | 세션 상태 | 다시 그리는 간격 |
 |---|---|---|---|
@@ -348,9 +349,9 @@ pane 은 `uk board --json` 이 보드를 찾으면 열린다. 세션 디렉터�
 
 pane 높이에 들어가지 않는 행은 스크롤한다. `uk board` 는 소속을 읽으려고 아카이브까지 모든 카드 파일을 연다. 카드 파일 1,372개인 보드에서 `uk board --json` 은 5회 실행에 회당 1.00–1.46초 걸렸다(0.10.0, SMB 공유 위의 저장소).
 
-![Claude Code 안의 uhd-kanban 보드 모니터 pane. 머리 줄에 카드 383개 · milestone 10개 · 60초마다가 있고, 그 아래 범례가 있다. 범례 아래 그래프 4줄이 있다. 처리량 줄은 sparkline 뒤에 오늘 36 · 7일 154, 유입 줄은 오늘 46 · 7일 181 · 순증 +27, 활동 줄은 1시간 25 · 마지막 6분 전이다. 넷째 줄은 in-progress 마지막 활동: k677 20일 · k1147 11일 · k1117 7일 이고 그 뒤가 말줄임표로 잘렸다. 행은 차례대로 548/694 · 약 8일, 222/233, 9/10, 12/13, 2/3, 122/154 · 약 18일, 0/2, 126/184, 0/2, 3/43 이고 약 n일 이 없는 행에는 7일 처리 0 이 붙어 있다. 마지막 행은 소속 없음 19/41 · 약 10일 이다. 첫 행의 막대는 세 줄이고 그 가운데 in-progress 칸 5개가 세션 없음 음영이다. 소속 없음 행의 막대에는 초록 칸 4개가 있고 음영이 프레임마다 바뀐다. 그 행의 머리 줄 기호는 초록 음영 글자다.](docs/images/board-monitor-383-cards.png)
+![Claude Code 안의 uhd-kanban 보드 모니터 pane. 머리 줄에 카드 552개 · milestone 6개 · 60초마다가 있고, 그 아래 카드 번호 입력 칸과 범례가 있다. 범례의 열별 카드 수는 to-do 211 · in-progress 2 · in-review 0 · done 291 · cancelled 48 이다. 범례 아래 그래프 4줄이 있다. 처리량 줄은 sparkline 뒤에 오늘 29 · 7일 43, 유입 줄은 오늘 0 · 7일 0 · 순증 -43, 활동 줄은 1시간 0 · 마지막 22일 전, 넷째 줄은 in-progress 마지막 활동: k844 23일 · k1538 22일 이다. 행은 차례대로 k594 목표 1 782/796 · 약 7일, k1278 목표 2 141/168 · 약 38일, k1279 목표 3 29/140 · 7일 처리 0, k7 목표 4 130/186 · 약 40일, k8 목표 5 1/2 · 7일 처리 0, k6 목표 6 2/3 · 7일 처리 0, 소속 없음 1/1 이다. milestone 행 6개는 모두 진행 중이라 머리 줄 기호가 ● 이고, k594 만 소속 카드의 세션 상태가 이어 가기 대기라 빨간 빗금 글자다. k594 의 막대는 다섯 줄이고 왼쪽부터 done 칸 · cancelled 칸 · in-progress 칸 2개(회색 체크 표시, 빨간 빗금) · to-do 칸 차례다. 소속 없음 행은 소속 카드가 아카이브한 카드 하나뿐이라 막대가 없다.](docs/images/board-monitor-real-board.png)
 
-*실제 프로젝트 보드(작업 카드 383장, 소속 카드는 아카이브 포함 수)의 `uk board --json` 출력을 캡처했다. milestone 제목은 가상의 값으로 바꿨다.*
+*실제 프로젝트 보드(작업 카드 552장, 소속 카드는 아카이브 포함 수)의 사본을 0.48.0 의 `uk migrate` 로 바꾼 뒤, tmux 안에서 띄운 Claude Code 의 pane 을 캡처했다(2026-12-21). milestone 제목은 가상의 값으로 바꿨다.*
 
 ### 그래프 줄
 
@@ -454,7 +455,7 @@ k1 의 `to-do` 카드 200장 중 3번째를 삭제했다. 카드 197장을 8프�
 
 #### milestone 시작
 
-k2 의 첫 카드를 `in-progress` 로 옮겼고 `uk move` 가 k2 를 `active` 로 함께 옮긴 상태다. `live` 세션이 있다.
+k2 의 첫 카드를 `in-progress` 로 옮겨 k2 의 진행 정도가 `시작 전` 에서 `진행 중` 으로 바뀐 상태다. `live` 세션이 있다.
 
 <img src="docs/images/animation-start.png" width="500" alt="k2 머리 줄이 8프레임 반전되고 흐리던 제목이 밝아지며, 기호가 빈 원에서 초록 음영 글자로 바뀐다. k2 막대의 첫 to-do 칸이 사라지고 칸이 옮겨진 뒤 in-progress 칸으로 나타난다.">
 
@@ -500,7 +501,7 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 
 | 줄 | 그리는 것 |
 |---|---|
-| 머리 줄 | 갱신 시각 · 메인 세션 이름 · 도는 카드 세션 수 / `run.max_parallel`, 고른 묶음의 첫 세션 시작부터 지난 날수 · 끝난 수 / 전체 수. `depends_on` 에 순환이 있으면 `순환 k1 → k6 → k1` 줄이 더 나온다 |
+| 머리 줄 | 갱신 시각 · 메인 세션 이름 · 도는 카드 세션 수 / `run.max_parallel`, 고른 묶음의 진행 정도 · 첫 세션 시작부터 지난 날수 · 끝난 수 / 전체 수. 묶음을 고르지 않았으면 처음 `진행 중` 묶음을 고른다. `depends_on` 에 순환이 있으면 `순환 k1 → k6 → k1` 줄이 더 나온다 |
 | 조작 줄 | `‹` · `›` 묶음 고르기, `↓` · `→` 세로 · 가로 배치, `−` · `+` 1줄 노드 · 3줄 노드. 고른 Button 은 반전한다 |
 | 노드와 선 | 카드 하나가 노드 하나다. 테두리 색은 열의 색이고 상태 기호는 보드 모니터와 같다. 3줄 노드가 pane 폭을 넘으면 1줄 노드로, 1줄 노드로도 넘는 묶음은 `k1 → k2, k3` 꼴의 목록 줄로 그린다 |
 | 노드 상세 | 노드를 누르면 나온다. 열 · 세션 판정 · 커밋 수, 시작 · 마지막 활동 시각, 앞 카드(`depends_on`) · 뒤 카드, 마지막 `result`(없으면 `progress`) 코멘트의 모든 줄, 대화 기록 경로. 줄을 자르지 않고 pane 폭에서 줄을 바꾼다. 코멘트 본문은 `uk flow` 가 1000자에서 자른 값이다. `열기` 는 카드 파일을 운영체제의 기본 앱으로, `위치 보기` 는 파일 관리자에서 그 파일을 고른 채 연다. macOS 는 `open` · `open -R`, Windows 는 `explorer.exe <경로>` · `explorer.exe /select,<경로>`(셸을 거치지 않는다), WSL 은 `wslpath -w` 로 바꾼 경로에 `explorer.exe`, Linux 는 `xdg-open` 과 freedesktop `FileManager1.ShowItems`(받지 않는 파일 관리자면 `xdg-open` 으로 폴더만 연다)다. 실패하면 그 명령의 stderr 가 상세 아래에 나온다. hosted 서버에서 도는 세션에서는 열지 않는다. 2026-11-27 macOS 만 확인했고 Windows · WSL · Linux 는 실행해 보지 않았다 세션 판정이 `resume` · `restart` 이면 `uk recover k<id>` Button 이 있고, 누르면 그 명령의 종료 코드와 출력 마지막 줄이 아래에 나온다 |

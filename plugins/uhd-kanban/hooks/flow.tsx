@@ -29,6 +29,7 @@ const FLOW_TEXT = {
     failedAt: (clock: string) => `flow 명령이 실패했다 (${clock})`,
     header: (clock: string, main: string | null, working: number, max: number, seconds: number) => `${clock} · 메인 ${main ?? '-'} · 도는 세션 ${working}/${max} · ${seconds}초마다`,
     noMilestone: '소속 없음',
+    groupProgress: { not_started: '시작 전', started: '진행 중', finished: '모두 끝남' },
     noGroups: '그릴 묶음이 없다',
     elapsed: (age: string) => `${age}째`,
     compactFallback: ' 폭이 좁아 1줄 노드',
@@ -56,6 +57,7 @@ const FLOW_TEXT = {
     failedAt: (clock: string) => `The flow command failed (${clock})`,
     header: (clock: string, main: string | null, working: number, max: number, seconds: number) => `${clock} · main ${main ?? '-'} · ${working}/${max} sessions working · every ${seconds}s`,
     noMilestone: 'no milestone',
+    groupProgress: { not_started: 'not started', started: 'in progress', finished: 'all finished' },
     noGroups: 'No group to draw',
     elapsed: (age: string) => `${age} so far`,
     compactFallback: ' one-row nodes: too narrow',
@@ -137,8 +139,8 @@ const clockText = (ms: number) => {
 
 const ageText = (text: FlowText, now: number, at: string | null) => (at == null || Number.isNaN(Date.parse(at)) ? null : text.age(ageOf(now - Date.parse(at))))
 
-// 고른 묶음이 없거나 사라졌으면 run 중인 milestone, 그것도 없으면 첫 묶음이다.
-const currentGroup = (flow: Flow, settings: FlowSettings) => flow.groups.find((group) => group.key == settings.group) ?? flow.groups.find((group) => group.is_running) ?? flow.groups[0]
+// 고른 묶음이 없거나 사라졌으면 진행 중인 milestone, 그것도 없으면 첫 묶음이다.
+const currentGroup = (flow: Flow, settings: FlowSettings) => flow.groups.find((group) => group.key == settings.group) ?? flow.groups.find((group) => group.progress == 'started') ?? flow.groups[0]
 
 const cardColor = (card: FlowCard) => columnColor(card.column_index ?? 0)
 
@@ -180,10 +182,10 @@ function controlsRow($: EngineInterface, { Box, Button, Text }: Ui, flow: Flow, 
 
 const groupSummary = ({ Text }: Ui, flow: Flow, group: FlowGroup, now: number, text: FlowText) => {
   const elapsed = ageText(text, now, group.started_at)
-  const parts = [group.status, elapsed == null ? null : text.elapsed(elapsed), `${group.finished}/${group.total}`].filter((part) => part != null)
+  const parts = [group.progress == null ? null : text.groupProgress[group.progress], elapsed == null ? null : text.elapsed(elapsed), `${group.finished}/${group.total}`].filter((part) => part != null)
   return (
     <Text wrap="truncate-end">
-      <Text bold={group.is_running}>{group.id == null ? text.noMilestone : `k${group.id} ${group.title ?? ''}`}</Text>
+      <Text bold={group.progress == 'started' || group.progress == 'finished'}>{group.id == null ? text.noMilestone : `k${group.id} ${group.title ?? ''}`}</Text>
       <Text dimColor> · {parts.join(' · ')}</Text>
     </Text>
   )

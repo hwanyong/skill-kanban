@@ -9,7 +9,7 @@ import { viewBoard } from '../edit.mjs'
 import { t } from '../i18n.mjs'
 import { boardLanes, isWork } from '../lanes.mjs'
 import { boardMetrics, recentFinished } from '../metrics.mjs'
-import { COLLECTION_TYPE, loadProject, milestoneStatuses } from '../project.mjs'
+import { COLLECTION_TYPE, loadProject } from '../project.mjs'
 import { sessionLists } from '../executors/index.mjs'
 import { cardSession } from '../sessions.mjs'
 import { SWITCH } from '../args.mjs'
@@ -27,7 +27,6 @@ export const run = async ({ flags }) => {
   const verdicts = new Map(running.map((card) => [card.id, cardSession(card, lists).verdict]))
   const cardView = ({ id, status }) => (verdicts.has(id) ? { id, status, session: verdicts.get(id) } : { id, status })
   const nowMs = Date.now()
-  const { running: runningMilestone } = milestoneStatuses(config)
   const result = {
     root: project.root,
     interval_seconds: config.monitor.interval_seconds,
@@ -37,13 +36,13 @@ export const run = async ({ flags }) => {
       ? [{ status: column.status, dir: column.dir, index, count: board.cards.filter((card) => card.status == column.status && isWork(card)).length }]
       : [])),
     metrics: boardMetrics(project, board, nowMs),
-    lanes: boardLanes(project, board, verdicts).map(({ milestone, cards, members, finished, total }) => ({
+    lanes: boardLanes(project, board, verdicts).map(({ milestone, cards, members, finished, total, progress }) => ({
       key: milestone ? `k${milestone.id}` : 'none',
       id: milestone?.id ?? null,
       // card.data.title 은 readBoard 가 값 규칙(제어 문자 없음)으로 거른 값이다(docs/card-values.md 불변식 3).
       title: milestone?.data.title ?? null,
-      status: milestone?.status ?? null,
-      is_running: milestone != null && milestone.status == runningMilestone,
+      // 소속 카드의 열에서 계산한 진행 정도(lanes.mjs 의 boardLanes). 소속 없음 묶음은 null 이다.
+      progress: milestone == null ? null : progress,
       finished,
       total,
       recent_finished: recentFinished(members, nowMs),

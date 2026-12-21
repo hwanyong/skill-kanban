@@ -15,7 +15,7 @@ import { checkMove, findCard } from '../cards.mjs'
 import { readBoard } from '../board.mjs'
 import { USER } from '../comments.mjs'
 import { editBoard } from '../edit.mjs'
-import { startedNote, t, translator } from '../i18n.mjs'
+import { t, translator } from '../i18n.mjs'
 import { reportName } from '../main.mjs'
 import { CALLER_EXECUTOR, executorFor, sessionLists } from '../executors/index.mjs'
 import { candidateProblems, candidateSpec, choiceOf, profilesName, routeOf, runSpec, serviceOf } from '../profiles.mjs'
@@ -161,7 +161,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
       const { shortId, session: resumed } = launched
       const text = tr('recover.assigned', { why, resume: executor.cli.resume, sessionId, resumed: resumed?.sessionId ?? `${shortId}(${tr('recover.notFound', { list: executor.cli.list })})` })
       const moved = assignCard(project, current, card, status, { executor, service: spec.service, choice, from, text, session: resumed })
-      console.log(`k${card.id} ${t('recover.resumed', { why })}: ${shortId} ${resumed?.sessionId ?? ''}${moved ? ` ${card.status} → ${status}: ${relative(project.root, moved.path)}${startedNote(moved.started)}` : ''}`)
+      console.log(`k${card.id} ${t('recover.resumed', { why })}: ${shortId} ${resumed?.sessionId ?? ''}${moved ? ` ${card.status} → ${status}: ${relative(project.root, moved.path)}` : ''}`)
     }
     console.log(t(dryRun ? 'recover.summaryDry' : 'recover.summary', { total: targets.length, ...counts }))
     return counts.failed + counts.waiting + counts.unknown > 0 ? 1 : 0

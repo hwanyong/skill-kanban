@@ -4,7 +4,7 @@
 // 대상은 `uhd-kanban init` 만 한 빈 보드다. DB 는 읽기 전용으로 연다.
 // 바꾸는 규칙(2026-10-28 · 29 사용자 결정):
 // - id 는 Nimbalyst 항목을 만든 차례대로 1 부터 매기고, 대응표를 `.uhd-kanban/nimbalyst-ids.tsv` 에 둔다. 열 안의 순서 번호도 만든 차례다.
-// - status 는 같은 이름의 열로 간다. 템플릿에서 없앤 열의 status(implemented · decided, lib/project.mjs 의 LEGACY_STATUSES)는 합친 열 done 으로 간다.
+// - status 는 같은 이름의 열로 간다. 템플릿에서 없앤 열의 status(lib/project.mjs 의 LEGACY_STATUSES)는 합친 열로 간다: implemented · decided 는 done, milestone 의 planned · active 는 open.
 //   보관한 항목은 kanban/archived/ 로 가고 파일 이름의 날짜는 done 이면 완료 시각, 아니면 보관 시각이다.
 // - agentModel 은 MODEL_PROFILES 로 model: 태그, agentEffort 는 effort: 태그, labels 는 태그로 간다.
 // - 코멘트는 머리 줄을 붙인다. 첫 줄에 8자리 16진수가 있으면 from= 에 넣고 없으면 from=unknown, to=unknown 이다.

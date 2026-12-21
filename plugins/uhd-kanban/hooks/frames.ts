@@ -1,4 +1,4 @@
-import type { Board, BoardCard, BoardLane } from '../types'
+import type { Board, BoardCard, BoardLane, MilestoneProgress } from '../types'
 
 // swimlane 마다 머리 줄의 기호와 막대를 칸(글자 · 글자색 · 배경색)의 격자로 계산한다. 엔진(`$`)을 부르지 않는다. 그리기와 타이머는 register.tsx 가 갖는다.
 // 카드 한 장이 막대의 한 칸이고, 막대는 pane 폭에서 줄을 바꾼다.
@@ -35,11 +35,11 @@ const FADE = ['▓', '▒', '░', '⠿', '⠶', '⠒', '⠂']
 const MOVING_VERDICTS: Verdict[] = ['live', 'pending', 'restart']
 // 머리 줄의 기호가 보이는 판정. 소속 카드의 판정이 여럿이면 앞의 것이다.
 const HEAD_VERDICTS: Verdict[] = ['restart', 'unknown', 'pending', 'live', 'resume']
-const HEAD_RUNNING = '●'
-const HEAD_WAITING = '○'
+// 판정이 보이지 않을 때 milestone 머리 줄의 기호. 진행 정도마다 하나다.
+const HEAD_GLYPHS: Record<MilestoneProgress, string> = { not_started: '○', started: '●', finished: '✓' }
 // 카드가 밀리는 데 쓰는 프레임의 최대값. 움직이는 카드가 이보다 적으면 그 수만큼 쓴다.
 const MOVE_STEPS = 8
-// milestone 의 열이 바뀌었을 때 머리 줄을 반전하는 프레임 수.
+// milestone 의 진행 정도가 바뀌었을 때 머리 줄을 반전하는 프레임 수.
 const FLASH_STEPS = 8
 
 const mix = (from: number, to: number, amount: number) => [16, 8, 0].reduce((sum, shift) => {
@@ -99,7 +99,7 @@ const fadedCell = (base: Cell, stage: number): Cell => ({ glyph: glyphAt(FADE, s
 const headCell = (lane: BoardLane, frame: number): Cell => {
   const verdict = HEAD_VERDICTS.find((item) => lane.cards.some((card) => card.session == item))
   if (verdict) return sessionCell(verdict, frame, 0, DONE)
-  return { glyph: lane.id == null ? ' ' : lane.is_running ? HEAD_RUNNING : HEAD_WAITING, color: DEFAULT_COLOR, background: DEFAULT_COLOR }
+  return { glyph: lane.progress == null ? ' ' : HEAD_GLYPHS[lane.progress], color: DEFAULT_COLOR, background: DEFAULT_COLOR }
 }
 
 // 표를 Raster 로 그렸고, 가려지지 않았고, 재배치 중이 아닐 때 STATUS_FRAME_MS 타이머는 이 값이 참인 동안만 돈다.
@@ -148,7 +148,7 @@ type Kept = { card: BoardCard; before: number; after: number; rank: number }
 type Gone = { before: number; card: BoardCard; base: Cell }
 type Come = { after: number; card: BoardCard; base: Cell }
 // lane: 이 프레임들에 그릴 swimlane. 새 판에 없으면 옛 판의 것이다.
-type LanePlan = { lane: BoardLane; removed: Gone[]; kept: Kept[]; added: Come[]; moving: number; reserve: number; isStatusChanged: boolean }
+type LanePlan = { lane: BoardLane; removed: Gone[]; kept: Kept[]; added: Come[]; moving: number; reserve: number; isProgressChanged: boolean }
 export type Transition = { lanes: LanePlan[]; fade: number; shift: number; appear: number; total: number }
 
 // 앞 판의 차례를 유지하는 가장 긴 카드 모음(longest increasing subsequence). 여기 든 카드만 밀리고 나머지는 같은 열 안에서도 사라졌다 나타난다.
@@ -183,22 +183,22 @@ const planLane = (from: Board, to: Board, before: BoardLane | undefined, after: 
     added: newCards.flatMap((card, at) => (stable.has(card.id) ? [] : [{ after: at, card, base: cardCell(to, card, 0, at) }])),
     moving: movers.length,
     reserve: Math.max(oldCards.length, newCards.length),
-    isStatusChanged: before != null && after != null && before.status != after.status,
+    isProgressChanged: before != null && after != null && before.progress != after.progress,
   }
 }
 
-// 카드의 구성 · 차례와 milestone 의 열이 그대로면 null 이다. 세션 판정만 바뀐 카드는 재배치가 아니다.
-// 새 판에 없는 swimlane 은 옛 판의 자리에 끼워 두고 칸이 사라진 뒤 없앤다. 열이 바뀐 swimlane 의 자리는 새 판의 자리다.
+// 카드의 구성 · 차례와 milestone 의 진행 정도가 그대로면 null 이다. 세션 판정만 바뀐 카드는 재배치가 아니다.
+// 새 판에 없는 swimlane 은 옛 판의 자리에 끼워 두고 칸이 사라진 뒤 없앤다. 차례가 바뀐 swimlane 의 자리는 새 판의 자리다.
 export const planTransition = (from: Board, to: Board): Transition | null => {
   const oldLanes = new Map(from.lanes.map((lane) => [lane.key, lane]))
   const newLanes = new Map(to.lanes.map((lane) => [lane.key, lane]))
   const order = from.lanes.reduce((list, lane, at) => (newLanes.has(lane.key) ? list : list.toSpliced(at, 0, lane)), to.lanes)
   const lanes = order.map((lane) => planLane(from, to, oldLanes.get(lane.key), newLanes.get(lane.key), lane))
-  if (lanes.every((plan) => plan.removed.length == 0 && plan.added.length == 0 && !plan.isStatusChanged)) return null
+  if (lanes.every((plan) => plan.removed.length == 0 && plan.added.length == 0 && !plan.isProgressChanged)) return null
   const fade = lanes.some((plan) => plan.removed.length > 0) ? FADE.length + 1 : 0
   const shift = Math.min(MOVE_STEPS, Math.max(...lanes.map((plan) => plan.moving)))
   const appear = lanes.some((plan) => plan.added.length > 0) ? FADE.length : 0
-  const total = Math.max(fade + shift + appear, lanes.some((plan) => plan.isStatusChanged) ? FLASH_STEPS : 0)
+  const total = Math.max(fade + shift + appear, lanes.some((plan) => plan.isProgressChanged) ? FLASH_STEPS : 0)
   return { lanes, fade, shift, appear, total }
 }
 
@@ -228,6 +228,6 @@ export const laneFrames = (board: Board, transition: Transition | null, step: nu
     lane: plan.lane,
     head: headCell(plan.lane, frame),
     rows: laneRows(board, transitionSlots(plan, transition, step), columns, plan.reserve, frame),
-    isFlashing: plan.isStatusChanged && step < FLASH_STEPS,
+    isFlashing: plan.isProgressChanged && step < FLASH_STEPS,
   }))
 }
