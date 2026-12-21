@@ -175,6 +175,10 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 
 ### 기본 열
 
+카드가 지나는 열과, 카드를 다음 열로 옮기는 쪽 · 조건을 그린 그림이다. 상자의 세 줄은 `status` · 뜻 · 디렉터리이고, 왼쪽 띠는 보드 모니터 pane 의 열 색이다. 그림은 `node tools/card-flow-image.mjs` 가 `plugins/uhd-kanban/skills/uhd-kanban/templates/config.json` 의 열과 `plugins/uhd-kanban/hooks/frames.ts` 의 열 색으로 만든다.
+
+<img src="docs/images/card-flow.png" width="800" alt="uhd-kanban 의 기본 열과 카드 이동을 그린 흐름도. 위는 task · bug · decision, 아래는 milestone 이다. 상자마다 status, 뜻, 디렉터리 세 줄이 있다. task · bug · decision: uk new 가 to-do(시작하지 않은 일, 1-to-do)에 만든다. uk run 이 depends_on 을 확인한 뒤 in-progress(카드 세션이 작업 중, 2-in-progress)로 옮긴다. 카드 세션이 [result] 를 남긴 뒤 in-review(메인 세션의 검토 대기, 3-in-review)로 옮긴다. 메인 세션이 검토한 뒤 done(끝난 일, 4-done)으로 옮긴다. 점선 상자: task · bug 는 uk merge 로 브랜치를 합친 뒤, decision 은 반영 task 카드를 만든 뒤(그 카드의 depends_on 에 이 decision)다. uk archive 가 7일 지난 카드를 archived(아카이브한 카드, kanban/archived)로 옮긴다. in-review 에서 in-progress 로 돌아가는 화살표는 uk recover --force(고칠 것이 있을 때)다. to-do · in-progress · in-review 에서 메인 세션이 하지 않기로 하면 cancelled(하지 않기로 한 일, 8-cancelled)로 옮긴다. milestone: uk new 가 open(열린 milestone, 6-open)에 만든다. 점선 상자: 진행은 소속 카드의 열로 계산한다. 시작 전은 소속 카드가 0장이거나 모두 to-do, 진행 중은 시작 전도 모두 끝남도 아닌 때, 모두 끝남은 소속 카드가 모두 done · cancelled 인 때다. 메인 세션이 목표를 마친 뒤 done(닫은 milestone, 4-done)으로 옮긴다. 점선 상자: 끝나지 않은 소속 카드가 있으면 uk move 가 옮기지 않고(--force 도) 카드마다 uk set 명령을 낸다. uk archive 가 7일 지난 milestone 을 archived 로 옮긴다. 상자 왼쪽 띠의 색은 to-do 파랑, in-progress 노랑, in-review 보라, done 청록, open 분홍, cancelled 초록이고 archived 는 띠가 없다.">
+
 | 디렉터리 | `status` | 둘 수 있는 type | 뜻 |
 |---|---|---|---|
 | `1-to-do` | `to-do` | task · bug · decision | 아직 시작하지 않은 일 |
@@ -192,6 +196,49 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | milestone | `open` → `done`. 메인 세션이 목표를 마친 milestone 을 `done` 으로 닫는다. 끝나지 않은 소속 작업 카드가 있으면 `uk move` 가 `--force` 로도 닫지 않고 카드마다 소속에서 빼는 `uk set` 명령을 낸다 |
 
 milestone 의 진행 정도는 열로 저장하지 않는다. `uk board` 가 소속 작업 카드(아카이브 포함)의 열에서 `시작 전`(모두 처음 열에 있다) · `진행 중` · `모두 끝남` 을 계산한다. 0.47.0 까지는 `planned` · `active` 열로 저장했고, 소속 카드의 열과 어긋날 수 있었다.
+
+### 열 · type 추가하기
+
+`.uhd-kanban/config.json` 의 `columns` 에 줄을 더하면 기본 열 사이에 새 열을 넣거나, 새 type 과 그 type 만 지나는 열을 만들 수 있다. 열을 더하는 `uk` 명령은 없으므로 `config.json` 을 고친 뒤 `uk check` 로 검사한다. 열 차례(`uk board` 출력과 보드 모니터 pane 의 열 색)는 `columns` 의 차례다. 디렉터리 앞 번호는 차례를 정하지 않고 파일 목록의 정렬에만 쓰인다.
+
+예: `in-review` 와 `done` 사이에 `qa` 열을 넣는다.
+
+```json
+    { "dir": "3-in-review", "status": "in-review", "types": ["task", "bug", "decision"] },
+    { "dir": "35-qa", "status": "qa", "types": ["task", "bug"] },
+    { "dir": "4-done", "status": "done", "types": ["task", "bug", "decision", "milestone"] },
+```
+
+`uk` 가 카드를 옮기는 때는 두 가지다. `uk run` 이 `run.status` 열(기본 `in-progress`)로 옮기고, 카드 세션이 `[result]` 를 남긴 뒤 `run.finish` 에 적힌 그 type 의 열(기본 `in-review`)로 옮긴다. 나머지 이동은 메인 세션이나 사용자가 `uk move` 로 한다. `uk move` 는 열 차례를 검사하지 않으므로(`to-do` 에서 `done` 으로 바로 옮길 수 있다) 새 열을 언제 지나는지는 아래 표대로 정한다.
+
+| 정할 것 | 적는 곳 |
+|---|---|
+| 카드 세션이 `[result]` 뒤 새 열로 옮긴다 | `run.finish` 의 그 type 값을 새 열의 `status` 로 바꾼다(예: `"task": "qa"`) |
+| 메인 세션이 새 열에서 할 일과 다음 열로 옮길 때 | 프로젝트의 `CLAUDE.md`. 메인 세션의 이동 규칙(`plugins/uhd-kanban/skills/delegate/SKILL.md` 의 「열 옮기기」 절)은 기본 열과 기본 type 만 다룬다 |
+| `depends_on` 의 카드가 끝나기 전에는 새 열에 넣지 않는다 | `dependencies.gate` 에 새 열의 `status` 를 더한다 |
+| 새 열을 끝난 열로 센다(이 열의 카드를 `depends_on` 에 둔 카드가 `dependencies.gate` 열로 갈 수 있고, milestone 진행의 「모두 끝남」에 든다) | `dependencies.resolved` 에 더한다. 아카이브하려면 `archive.columns` 에도 더한다 |
+
+새 type 은 그 type 이 지날 열마다 `types` 에 이름을 더하고 `initial` 에 처음 열을 적는다. `initial` 에 없는 type 은 `uk new` 에 `--status` 를 줘야 한다. `uk run` 으로 띄우려면 `run.status` 열이 그 type 을 받아야 하고, `run.finish` 에 그 type 이 없으면 카드 세션은 `[result]` 뒤 카드를 옮기지 않는다.
+
+예: 기본 열과 따로 `draft` → `published` 만 지나는 `doc` type. `columns` 에 두 줄을 더하고 `initial` · `dependencies` 를 고친다.
+
+```json
+    { "dir": "5-draft", "status": "draft", "types": ["doc"] },
+    { "dir": "7-published", "status": "published", "types": ["doc"] }
+```
+
+```json
+  "initial": { "task": "to-do", "bug": "to-do", "decision": "to-do", "milestone": "open", "doc": "draft" },
+  "dependencies": { "gate": ["in-progress", "in-review", "done"], "resolved": ["done", "published"], "abandoned": ["cancelled"] },
+```
+
+`doc` 카드는 `in-progress` 열에 들어갈 수 없으므로 `uk run` 이 띄우지 않는다. 다른 작업 카드처럼 milestone 에 속할 수 있고 보드 모니터 pane 의 막대에 칸으로 나온다.
+
+| 할 수 없는 것 | 이유 |
+|---|---|
+| `status` 이름 `implemented` · `decided` · `planned` · `active` | 0.46.0 ~ 0.48.0 에서 없앤 열의 이름이다. 이 이름의 열은 `uk check` 가 알리고 `uk migrate` 가 `done` · `open` 에 합친다 |
+| 카드를 묶는 새 type | `--collection` 으로 카드를 묶는 type 은 `milestone` 하나다(`plugins/uhd-kanban/skills/uhd-kanban/lib/project.mjs` 의 `COLLECTION_TYPE`) |
+| 열 10개 이상에 서로 다른 색 | 보드 모니터 pane 의 열 색은 9가지(`plugins/uhd-kanban/hooks/frames.ts` 의 `COLUMN_COLORS`)이고, 열 10번째부터 처음 색을 다시 쓴다 |
 
 ## 카드 세션에 작업 맡기기
 
@@ -572,6 +619,10 @@ k2 의 소속 카드 5장이 끝났고 k2 를 `done` 으로 옮겼다. k2 행이
 ### 카드를 직접 고쳐도 되는가?
 
 카드 본문(`## Comments` 앞)은 직접 고치고 `uk check` 를 실행한다. frontmatter · 파일 이름 · 열은 `uk new` · `uk set` · `uk move` · `uk order` 로 바꾸고, 코멘트는 `uk comment` 로 남긴다.
+
+### 열이나 type 을 더할 수 있는가?
+
+있다. `.uhd-kanban/config.json` 의 `columns` 에 줄을 더해 기본 열 사이에 열을 넣거나, 새 type 과 그 type 만 지나는 열을 만든다. 방법과 할 수 없는 것은 [열 · type 추가하기](#열--type-추가하기) 에 있다.
 
 ### 카드 세션이 멈추면 어떻게 되는가?
 

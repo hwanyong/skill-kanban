@@ -178,6 +178,10 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 
 ### Default columns
 
+The figure shows the columns a card passes and who moves it to the next column, and when. The three lines in a box are the `status`, its meaning and the directory, and the stripe on the left is the column color of the board monitor pane. `node tools/card-flow-image.mjs` draws it from the columns in `plugins/uhd-kanban/skills/uhd-kanban/templates/config.json` and the column colors in `plugins/uhd-kanban/hooks/frames.ts`.
+
+<img src="docs/images/card-flow.en.png" width="800" alt="Flowchart of the default uhd-kanban columns and card moves. The top half is task, bug and decision, the bottom half is milestone. Each box has three lines: status, meaning and directory. task, bug, decision: uk new creates the card in to-do (not started, 1-to-do). uk run checks depends_on and moves it to in-progress (card session working, 2-in-progress). The card session leaves [result] and moves it to in-review (awaiting review, 3-in-review). The main session reviews it and moves it to done (finished, 4-done). Dashed box: for task and bug after uk merge merges the branch, for decision after creating the task that applies it (its depends_on lists the decision). uk archive moves cards older than 7 days to archived (archived card, kanban/archived). The arrow from in-review back to in-progress is uk recover --force, when changes are needed. From to-do, in-progress and in-review the main session moves a card it will not do to cancelled (will not be done, 8-cancelled). milestone: uk new creates it in open (open milestone, 6-open). Dashed box: progress is computed from member cards; not started means no members or all in to-do, in progress means neither of the others, all finished means all members are done or cancelled. The main session moves it to done (closed milestone, 4-done) when the goal is met. Dashed box: while a member card is unfinished, uk move does not close it, even with --force, and prints a uk set command per card. uk archive moves milestones older than 7 days to archived. The stripe on the left of each box is blue for to-do, yellow for in-progress, purple for in-review, cyan for done, pink for open and green for cancelled; archived has no stripe.">
+
 | Directory | `status` | Card types it accepts | Meaning |
 |---|---|---|---|
 | `1-to-do` | `to-do` | task, bug, decision | Not started |
@@ -195,6 +199,49 @@ Directory numbers 5, 7 and 9 are unused. They were the numbers of `5-decided` up
 | milestone | `open` → `done`. The main session closes a milestone whose goal is met by moving it to `done`. If a member work card is unfinished, `uk move` refuses even with `--force` and prints a `uk set` command per card that removes it from the milestone |
 
 The progress of a milestone is not stored as a column. `uk board` computes `not started` (every member is in its first column), `in progress` or `all finished` from the columns of its member work cards, archived ones included. Up to 0.47.0 it was stored in the `planned` and `active` columns and could disagree with the member cards.
+
+### Adding columns and types
+
+Adding lines to `columns` in `.uhd-kanban/config.json` puts a new column between the default ones, or creates a new type with columns that only it passes. No `uk` command adds a column, so edit `config.json` and check it with `uk check`. The column order (the `uk board` output and the column colors of the board monitor pane) is the order of `columns`. The number in front of a directory name does not set the order; it only sorts the file list.
+
+Example: a `qa` column between `in-review` and `done`.
+
+```json
+    { "dir": "3-in-review", "status": "in-review", "types": ["task", "bug", "decision"] },
+    { "dir": "35-qa", "status": "qa", "types": ["task", "bug"] },
+    { "dir": "4-done", "status": "done", "types": ["task", "bug", "decision", "milestone"] },
+```
+
+`uk` moves a card at two points: `uk run` moves it to the `run.status` column (default `in-progress`), and the card session moves it after `[result]` to the column `run.finish` names for its type (default `in-review`). The main session or the user makes every other move with `uk move`. `uk move` does not check the column order (a card can go from `to-do` straight to `done`), so decide when a card passes the new column with the table below.
+
+| What to decide | Where to write it |
+|---|---|
+| The card session moves the card to the new column after `[result]` | Set the value for that type in `run.finish` to the new `status` (for example `"task": "qa"`) |
+| What the main session does in the new column, and when it moves the card on | The project's `CLAUDE.md`. The move rules of the main session (the `## 열 옮기기` section of `plugins/uhd-kanban/skills/delegate/SKILL.md`, written in Korean) cover only the default columns and types |
+| A card does not enter the new column before its `depends_on` cards finish | Add the new `status` to `dependencies.gate` |
+| The new column counts as finished (cards that list its cards in `depends_on` can enter the `dependencies.gate` columns, and it counts toward "all finished" in milestone progress) | Add it to `dependencies.resolved`. To archive its cards, also add it to `archive.columns` |
+
+For a new type, add its name to `types` of every column it passes and write its first column in `initial`. A type without an `initial` entry needs `--status` in `uk new`. To start it with `uk run`, the `run.status` column must accept the type, and if `run.finish` has no entry for the type, the card session does not move the card after `[result]`.
+
+Example: a `doc` type that passes only `draft` → `published`, apart from the default columns. Add two lines to `columns` and change `initial` and `dependencies`.
+
+```json
+    { "dir": "5-draft", "status": "draft", "types": ["doc"] },
+    { "dir": "7-published", "status": "published", "types": ["doc"] }
+```
+
+```json
+  "initial": { "task": "to-do", "bug": "to-do", "decision": "to-do", "milestone": "open", "doc": "draft" },
+  "dependencies": { "gate": ["in-progress", "in-review", "done"], "resolved": ["done", "published"], "abandoned": ["cancelled"] },
+```
+
+A `doc` card cannot enter the `in-progress` column, so `uk run` does not start it. Like other work cards it can belong to a milestone and shows up as a cell in the bars of the board monitor pane.
+
+| What you cannot do | Why |
+|---|---|
+| Use the `status` names `implemented`, `decided`, `planned` or `active` | They are the names of columns removed in 0.46.0 to 0.48.0. `uk check` reports a column with one of these names and `uk migrate` merges it into `done` or `open` |
+| Add another type that groups cards | `milestone` is the only type that groups cards through `--collection` (`COLLECTION_TYPE` in `plugins/uhd-kanban/skills/uhd-kanban/lib/project.mjs`) |
+| Give 10 or more columns different colors | The board monitor pane has 9 column colors (`COLUMN_COLORS` in `plugins/uhd-kanban/hooks/frames.ts`) and starts over from the 10th column |
 
 ## Delegating work to card sessions
 
@@ -575,6 +622,10 @@ Put the path of the Claude Code settings file the main session was started with 
 ### Can I edit cards by hand?
 
 You can edit the card body (the part before `## Comments`) and then run `uk check`. Change frontmatter, file names and columns with `uk new`, `uk set`, `uk move` and `uk order`, and add comments with `uk comment`.
+
+### Can I add columns or card types?
+
+Yes. Add lines to `columns` in `.uhd-kanban/config.json` to put a column between the default ones, or to create a new type with columns that only it passes. [Adding columns and types](#adding-columns-and-types) has the steps and the limits.
 
 ### What happens when a card session stops?
 
