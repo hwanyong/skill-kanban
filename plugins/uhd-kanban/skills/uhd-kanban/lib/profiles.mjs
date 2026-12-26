@@ -15,7 +15,7 @@ import { hasTriggerLine, bareBodyKeywordLines } from './ultracode.mjs'
 import { ProjectError } from './errors.mjs'
 import { hasServices } from './format.mjs'
 import { ID } from './ids.mjs'
-import { DOCTOR_RUNTIMES, MODEL_OPTION_SERVICES, RETIRED_SERVICES, ROUTE_MARK, SERVICE_EXECUTORS, SERVICE_TAG, serviceTagProblem } from './services.mjs'
+import { COMPUTER_NAME, DOCTOR_RUNTIMES, MODEL_OPTION_SERVICES, ON_TAG, REMOTE_SERVICES, RETIRED_SERVICES, ROUTE_MARK, SERVICE_EXECUTORS, SERVICE_TAG, serviceTagProblem } from './services.mjs'
 
 const MODEL_TAG = 'model:'
 const EFFORT_TAG = 'effort:'
@@ -143,7 +143,19 @@ const tagTable = (data, project) => {
   return { table: serviceTable(project.profiles, service), problems }
 }
 
-// 카드 하나의 service · model · effort · ultracode 태그를 검사한다. main 은 `## Comments` 앞의 본문이다.
+// on: 태그의 위반. REMOTE_SERVICES 의 service: 태그가 있는 카드에만 단다. route 카드에는 달지 않는다. 후보를 고르는 pbridge doctor 가 이 컴퓨터의 CLI 만 보기 때문이다(lib/routes.mjs).
+const onTagProblems = (tags) => {
+  const names = tagValues(tags, ON_TAG)
+  if (names.length == 0) return []
+  const [service = null] = tagValues(tags, SERVICE_TAG)
+  return [
+    ...(names.length > 1 ? [t('tags.onCount', { count: names.length })] : []),
+    ...names.filter((name) => !COMPUTER_NAME.test(name)).map((name) => t('tags.onName', { name })),
+    ...(REMOTE_SERVICES.includes(service) ? [] : [t('tags.onService', { name: names[0], services: REMOTE_SERVICES })]),
+  ]
+}
+
+// 카드 하나의 service · on · model · effort · ultracode 태그를 검사한다. main 은 `## Comments` 앞의 본문이다.
 export const tagProblems = (data, main, project) => {
   const file = profilesName(project)
   const { table, problems } = tagTable(data, project)
@@ -152,6 +164,7 @@ export const tagProblems = (data, main, project) => {
   if (models.length > 1) problems.push(t('tags.modelCount', { count: models.length }))
   if (efforts.length > 1) problems.push(t('tags.effortCount', { count: efforts.length }))
   if (table) problems.push(...tableProblems(table, models, efforts, file))
+  problems.push(...onTagProblems(data.tags))
   const tagged = (data.tags ?? []).includes(ULTRACODE_TAG)
   const triggered = hasTriggerLine(main)
   if (tagged && !triggered) problems.push(t('tags.ultracodeNoLine'))
@@ -164,15 +177,15 @@ export const tagProblems = (data, main, project) => {
 // model: 태그가 없으면 model 이, effort: 태그가 없으면 effort 가 null 이다. 실행기가 그 값을 넘기지 않아 서비스가 자기 기본값으로 띄운다.
 // ultracode 가 걸리는지는 모델마다 확인한 값이라, 모델을 모르는 기본값으로는 ultracode 카드를 띄우지 않는다.
 // 서비스 카드의 run 값. 모델 값은 services.<이름>.models 에 있고, ultracode 와 Claude Code settings 파일은 쓰지 않는다(tagProblems 가 ultracode 태그를 거른다).
-// profileName 은 uk 프로필 이름(카드의 model: 태그나 route 후보의 model)이고 effort 는 effort 값이다. 없으면 null 이다.
-const serviceSpec = (project, service, profileName, effort) => {
+// profileName 은 uk 프로필 이름(카드의 model: 태그나 route 후보의 model)이고 effort 는 effort 값이다. on 은 세션을 띄울 컴퓨터(on: 태그)다. 없으면 null 이다.
+const serviceSpec = (project, service, profileName, effort, on) => {
   const table = serviceTable(project.profiles, service)
   const entry = profileName == null ? null : table.models[profileName]
   const model = entry?.model ?? null
   const provider = entry?.provider ?? null
   const profile = entry?.profile ?? null
-  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''}${provider ? ` provider=${provider}` : ''}${profile ? ` profile=${profile}` : ''} effort=${effort ?? t('run.default')}`
-  return { service, ultracode: false, model, provider, profile, effort, label, settings: null }
+  const label = `service=${service} model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''}${provider ? ` provider=${provider}` : ''}${profile ? ` profile=${profile}` : ''} effort=${effort ?? t('run.default')}${on ? ` on=${on}` : ''}`
+  return { service, on, ultracode: false, model, provider, profile, effort, label, settings: null }
 }
 
 // Claude Code 카드의 run 값. id 는 ultracode 카드의 메시지에 적는 카드 번호다.
@@ -185,7 +198,7 @@ const claudeSpec = (project, profileName, effort, ultracode, id) => {
   if (ultracode && profile.ultracode != true) throw new ProjectError(t('run.ultracodeUnverified', { profile: profileName, cli: profile.cli, value: profile.ultracode, file }))
   const model = profile?.cli ?? null
   const label = `model=${model ?? t('run.default')}${profileName ? `(model:${profileName})` : ''} effort=${effort ?? t('run.default')}`
-  return { service: null, ultracode, model, provider: null, profile: null, effort, label, settings: profile?.settings ?? null }
+  return { service: null, on: null, ultracode, model, provider: null, profile: null, effort, label, settings: profile?.settings ?? null }
 }
 
 // route 카드가 아닌 카드의 run 값. 카드의 service: · model: · effort: · ultracode 태그로 정한다. route 카드는 candidateSpec 이다.
@@ -193,14 +206,15 @@ export const runSpec = (card, project) => {
   const [profileName = null] = tagValues(card.data.tags, MODEL_TAG)
   const [effort = null] = tagValues(card.data.tags, EFFORT_TAG)
   const service = serviceOf(card)
-  if (service != null) return serviceSpec(project, service, profileName, effort)
+  const [on = null] = tagValues(card.data.tags, ON_TAG)
+  if (service != null) return serviceSpec(project, service, profileName, effort, on)
   return claudeSpec(project, profileName, effort, (card.data.tags ?? []).includes(ULTRACODE_TAG), card.id)
 }
 
 // route 후보 하나의 run 값. candidate 는 { service, model, effort }(service 가 없으면 Claude Code 후보, effort 는 없어도 된다)이다.
 // uk run 은 프로필 표의 후보를, uk recover 는 카드에 적은 기록(choiceOf)을 넘긴다. 값이 표에 맞는지는 먼저 본다(후보는 validateProfiles, 기록은 recover 가 candidateProblems 로).
 // route 카드에는 ultracode 를 달지 않는다(routeTagProblems).
-export const candidateSpec = (project, { service = null, model, effort = null }) => (service == null ? claudeSpec(project, model, effort, false, null) : serviceSpec(project, service, model, effort))
+export const candidateSpec = (project, { service = null, model, effort = null }) => (service == null ? claudeSpec(project, model, effort, false, null) : serviceSpec(project, service, model, effort, null))
 
 // routes.<route 이름>[<차례>] 후보 하나의 키. service 가 없으면(또는 null) Claude Code 후보다.
 const CANDIDATE_KEYS = ['service', 'model', 'effort']

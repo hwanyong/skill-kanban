@@ -95,7 +95,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 | `id` | 정수. 파일 이름의 `k<id>` 와 같다. 아카이브한 카드까지 포함해 가장 큰 id + 1 이 다음 id 다. 그 값이 `config.json` 의 `ids.start`(없으면 1)보다 작으면 `ids.start` 가 다음 id 다 |
 | `type` | `task` · `bug` · `decision` · `milestone` 중 그 열이 허용하는 것 |
 | `priority` | `critical` · `high` · `medium` · `low` |
-| `tags` | 문자열 목록. `model:` · `effort:` · `ultracode` 는 아래 「실행」의 규칙을 따른다 |
+| `tags` | 문자열 목록. `model:` · `effort:` · `ultracode` · `service:` · `on:` 은 아래 「실행」의 규칙을 따른다 |
 | `depends_on` | 기다리는 카드 id 목록. `dependencies.gate` 의 열(`in-progress` · `in-review` · `done`)로 옮길 때 그 카드가 모두 `dependencies.resolved` 의 열(`done`)에 있거나, 그 열에서 아카이브됐어야 한다. 아카이브한 카드는 `status_history` 의 마지막 항목의 열로 판정하고, 그 키가 없는 옛 아카이브 카드는 끝난 것으로 본다. `--force` 로 건너뛴다. `dependencies.abandoned` 의 열(`cancelled`)에 있는 카드는 끝나지 않으므로, 그 카드를 기다리는 카드는 `uk set --remove-depends` 로 의존을 지우거나 함께 그만둔다 |
 | `collection` | 이 카드가 속한 milestone 카드의 id 목록. `uk new --collection` · `uk set --add-collection` 은 milestone 카드만 받는다. 비면 키를 쓰지 않는다. `uk board` 와 보드 모니터 pane 은 이 값으로 카드를 milestone 행에 묶는다 |
 | `completed_at` | `archive.columns` 가운데 `dependencies.resolved` 인 열(`done`)에 들어갈 때 적히고 그 열에서 나가면 지워진다. `cancelled` 는 `archive.columns` 에 넣어도 적히지 않는다 |
@@ -204,6 +204,11 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 
 **`service:` 태그 카드(실행기 카드).** 위 settings 파일 · `--settings` · gateway 검사는 Claude Code 카드 세션에만 쓴다. `service:claude-peer` 카드는 `claude-peer card` 로, `service:agy` · `service:codex` 카드는 `pbridge card launch --service <서비스>` 로 띄운다. `run` · `recover` 는 `run.env` 를 JSON 파일로 써서 `--env-json <경로>` 로 넘긴다(값을 인자로 넘기지 않는다). `run.settings` 와 프로필의 settings 는 이 카드에 쓰지 않는다. 카드 본문 프롬프트도 파일로 `--prompt-file` 에 넘긴다. 두 파일은 0700 임시 디렉터리 안에 0600 으로 쓰고 띄우기 명령이 반환하면 지운다(`lib/executors/contract.mjs`). 턴이 끝날 때마다 실행기가 `uk inbox k<id> --turn` 을 실행해 그 카드 앞으로 온 새 코멘트를 다음 턴으로 넘긴다(`--between-turns`). `[assign]` 코멘트는 넘기지 않는다. `recover` 는 `--resume <이전 sessionId>` 로 이어 가고, 이때 서비스와 codex provider · codex 프로필은 실행기가 이전 세션의 값을 쓴다.
 
+**`on:<컴퓨터>` 태그(다른 컴퓨터에서 실행).** `service:agy` · `service:codex` 카드에 달면 `uk run` 이 `pbridge card launch --on <컴퓨터>` 로 띄운다. 이름은 `pbridge remote add` 로 등록한 것이다(영소문자 · 숫자 · `-`, 32자까지). Claude Code · `claude-peer` · route 카드에 달면 위반이다. 원격 카드를 받는 pbridge 가 필요하다(0.11.11 에는 없다). 0.48.0 까지의 uk 는 이 태그를 무시하고 이 컴퓨터에 띄운다.
+- 보드 폴더와 `uk run` 을 실행한 uk 가 그 컴퓨터에도 같은 경로로 있어야 한다. 세션이 `uk comment` · `uk move` 를 그 컴퓨터에서 실행하기 때문이다. 플러그인 cache 의 uk 는 상대에 없을 수 있다.
+- `uk recover` 는 이전 세션이 돌던 컴퓨터에서 이어 간다. `on:` 태그를 바꿔도 이어 가는 컴퓨터는 바뀌지 않는다. 다른 컴퓨터로 옮기려면 세션을 멈추고 `uk run` 으로 새로 띄운다.
+- 「떴다는 답을 받지 못했다」가 나오면 다시 띄우지 않는다. 세션이 둘이 될 수 있다. 출력에 적힌 `pbridge card wait <id>` 로 확인한다.
+
 ### 동시 실행
 
 카드를 함께 돌릴지는 세 가지로 정한다. 도구가 막는 것은 앞의 두 가지이고, 작업 충돌은 카드를 나누는 쪽(`../delegate/SKILL.md` 「차례」 1)이 판정한다.
@@ -226,7 +231,7 @@ claude --bg 로 시작했다. session=… model=opus(model:deep) effort=high
 |---|---|---|
 | 돈다 | 프로세스가 있고 아래 「멈춤」이 아니다 | 없음 |
 | 다시 뜨는 중 | `pid` 없이 `state working` | 없음. 잠시 뒤 다시 실행한다 |
-| 모르는 state | `pid` 없이 위 · 아래 표에 없는 `state`(예: state 없음), 또는 다른 기계에서 띄운 세션 | 없음. 그 `state` 값을 출력하고 종료 코드 1 로 끝난다. 도는 세션인지 알 수 없으므로 `run.max_parallel` 에 세고, `uk run` 도 그 카드를 새로 띄우지 않는다 |
+| 모르는 state | `pid` 없이 위 · 아래 표에 없는 `state`(예: state 없음), 또는 다른 기계에서 띄운 세션(`on:` 카드는 그 컴퓨터와 연결되지 않은 때) | 없음. 그 `state` 값을 출력하고 종료 코드 1 로 끝난다. 도는 세션인지 알 수 없으므로 `run.max_parallel` 에 세고, `uk run` 도 그 카드를 새로 띄우지 않는다 |
 | 끝남 | `state done`, 또는 `pid` 없이 `state blocked`(세션이 사람의 확인을 기다린다고 적고 턴을 끝냈다. 2026-11-06, Claude Code 2.1.318) | 없음. 카드 세션이 `run.finish` 의 열로 옮기지 않고 끝났으면 결과 코멘트를 보고 메인 세션이 옮긴다. 작업이 남았으면 `uk recover --force k<id>` 가 이어 감과 같이 `claude --bg --resume <session>` 으로 이어 간다 |
 | 이어 감 | 세션이 목록에 없거나 `state stopped`, 또는 `pid` 없이 `state failed` | `claude --bg --resume <session>` |
 | 멈춤 | 데몬이 다시 띄웠고(`startedAt` 이 `session_started_at` 과 다르다) `status idle` 이고 대화 기록의 마지막 줄이 user 이거나 결과 없는 도구 호출(assistant 줄의 `stop_reason` 이 `tool_use`) | `claude stop` 뒤 `claude --bg --resume <session>` |

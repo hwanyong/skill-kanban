@@ -9,6 +9,7 @@ import { isSessionId, sessionById } from '../agents.mjs'
 import { ProjectError } from '../errors.mjs'
 import { sameHost } from '../host.mjs'
 import { t } from '../i18n.mjs'
+import { isObject } from '../profiles.mjs'
 import { runEnv } from '../project.mjs'
 import { recordedServices } from '../services.mjs'
 import { spawnCommand } from '../spawn-target.mjs'
@@ -50,8 +51,14 @@ const fieldChecks = (name) => ({
   costUsd: nullable(Number.isFinite),
 })
 
-// 항목 하나의 틀린 필드 이름. 없는 필드도 틀린 것이다.
-const badFields = (checks, entry) => Object.entries(checks).filter(([key, check]) => !Object.hasOwn(entry, key) || !check(entry[key])).map(([key]) => key)
+// 다른 컴퓨터에 띄운 세션의 항목에만 있는 remote(2.3절). 확인한 적이 없으면 confirmedAt · lastState 가 null 이다.
+const isRemote = (value) => isObject(value) && isText(value.name) && isText(value.cwd) && nullable(Number.isInteger)(value.confirmedAt) && nullable(isText)(value.lastState)
+
+// 항목 하나의 틀린 필드 이름. 없는 필드도 틀린 것이다. remote 는 없어도 된다.
+const badFields = (checks, entry) => [
+  ...Object.entries(checks).filter(([key, check]) => !Object.hasOwn(entry, key) || !check(entry[key])).map(([key]) => key),
+  ...(entry.remote == null || isRemote(entry.remote) ? [] : ['remote']),
+]
 
 // 항목마다 위반 한 줄. schemaVersion 이 다르면 다른 필드는 이 판의 표로 볼 수 없으므로 그 줄만 낸다.
 const entryProblems = (checks, list) => list.flatMap((entry, index) => {
@@ -120,11 +127,12 @@ const launchedOf = (stdout) => {
 // --idle-poll · --idle-timeout · --between-turns-timeout 은 실행기의 기본값을 쓴다. Claude Code settings 파일(run.settings · 프로필의 settings)은 쓰지 않는다.
 // launch · stop 은 띄우기 · 멈추기 하위 명령의 argv 이고, serviceArgs(spec) 는 그 실행기만 받는 띄우기 인자다.
 // resumeProblem(session, list) 는 그 실행기가 --resume 을 거절하는 세션 항목이면 이유를, 아니면 null 을 낸다. list 는 세션 목록 명령이다.
-export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopCommand, serviceArgs, resumeProblem = () => null }) => {
+// reconnect(session) 는 remote 가 있는 세션의 상태를 확인하지 못했을 때 그 컴퓨터에 다시 연결하는 명령이다. 다른 컴퓨터에 띄우지 않는 실행기는 주지 않는다.
+export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopCommand, serviceArgs, resumeProblem = () => null, reconnect = null }) => {
   const list = `${bin} cards --json --all`
   const launchLine = `${bin} ${launchCommand.join(' ')}`
-  // spec: { name, resume, model, effort, settings, turn, service, provider, profile }. settings 는 launchSettings 의 값, turn 은 lib/delivery.mjs 의 turnCommand 값이다.
-  // service · provider · profile 은 run 만 넣는다. recover 는 언제나 resume 이 있어 serviceArgs 가 그 셋을 읽지 않는다.
+  // spec: { name, resume, model, effort, settings, turn, service, on, provider, profile }. settings 는 launchSettings 의 값, turn 은 lib/delivery.mjs 의 turnCommand 값이다.
+  // service · on · provider · profile 은 run 만 넣는다. recover 는 언제나 resume 이 있어 serviceArgs 가 그 값을 읽지 않는다.
   // files: { prompt, env } 는 띄울 때 쓴 파일 경로(env 는 run.env 가 비면 null).
   const launchArgs = (spec, cwd, files) => [
     ...launchCommand, ...serviceArgs(spec), '--name', spec.name, '--prompt-file', files.prompt, '--cwd', cwd,
@@ -142,7 +150,9 @@ export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopC
     sessions: ({ all = false } = {}) => readSessions(name, bin, all),
     classify,
     // 이 기계의 세션과 remote 가 있는 세션에 classify 가 unknown 을 낸 이유. 그 밖의 다른 기계의 세션은 recover 가 cardSession 의 otherHost 로 먼저 가른다.
-    unknownNote: (session) => (session.remote != null ? t('executors.remoteUnconfirmed', { command: list }) : t('executors.unknownState', { state: JSON.stringify(session.state), command: list })),
+    unknownNote: (session) => (session.remote != null ? t('executors.remoteUnconfirmed', { name: session.remote.name, command: reconnect?.(session) ?? list }) : t('executors.unknownState', { state: JSON.stringify(session.state), command: list })),
+    // launch 의 isConfirmed 가 false 일 때 run · recover 가 띄운 카드 줄 다음에 출력하는 글. session 은 spawned 의 값이다.
+    unconfirmedNote: (id, session) => t('executors.launchUnconfirmed', { id, name: session.remote?.name ?? '-', command: reconnect?.(session) ?? list }),
     // 대화 기록(jsonl)의 경로. 세션 항목의 transcriptPath 이고, 항목이 없거나 값이 null 이거나 그 파일이 없으면 null 이다. lists 는 lib/executors/index.mjs 의 sessionLists 값이다.
     transcriptPath: (sessionId, lists) => {
       const path = sessionById(lists(executor), sessionId)?.transcriptPath ?? null
@@ -159,7 +169,7 @@ export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopC
       const files = { prompt: `<${t('run.prompt')}>`, env: hasEnv(spec.settings) ? '<run.env>' : null }
       return `${bin} ${launchArgs(spec, cwd, files).map((arg) => (arg.startsWith('[') ? `'${arg}'` : arg)).join(' ')}`
     },
-    // 띄우기 명령을 실행하고 { shortId, sessionId } 를 돌려준다. 띄우지 못하면 stdout · stderr 를 오류 메시지에 그대로 넣는다.
+    // 띄우기 명령을 실행하고 { shortId, sessionId, isConfirmed } 를 돌려준다. isConfirmed 가 false 면 다른 컴퓨터에 보냈지만 답을 받지 못한 것이다(7절. 종료 코드는 0). 띄우지 못하면 stdout · stderr 를 오류 메시지에 그대로 넣는다.
     // 프롬프트 파일과 env 파일은 0700 임시 디렉터리 안에 0600 으로 쓰고, 성공 · 실패와 상관없이 반환 전에 지운다.
     launch: (spec, prompt, cwd) => {
       const dir = mkdtempSync(join(tmpdir(), 'uhd-kanban-launch-'))
@@ -172,7 +182,7 @@ export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopC
         if (result.error) throw result.error
         const launched = result.status == 0 ? launchedOf(result.stdout) : null
         if (!launched) throw new ProjectError(t('executors.launchFailed', { command: launchLine, status: result.status, output: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim() }))
-        return { sessionId: launched.sessionId, shortId: launched.shortId }
+        return { sessionId: launched.sessionId, shortId: launched.shortId, isConfirmed: launched.confirmed !== false }
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

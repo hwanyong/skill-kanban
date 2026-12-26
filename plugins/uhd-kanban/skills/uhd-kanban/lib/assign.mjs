@@ -9,14 +9,14 @@ import { choiceRecord } from './profiles.mjs'
 import { sessionName } from './sessions.mjs'
 import { now } from './time.mjs'
 
-// 카드 세션을 띄우고, 띄운 세션 항목을 { shortId, session } 으로 돌려준다. 찾지 못하면 session 은 null 이다. launch 의 반환값은 그 실행기의 spawned 만 읽는다.
-// spec 은 실행기의 launch 가 받는 값({ name, resume, model, effort, settings, turn, service, provider, profile }, settings 는 실행기의 launchSettings 값, turn 은 lib/delivery.mjs 의 turnCommand 값)이고 callers 는 CALLER_EXECUTOR 의 세션 목록이다.
+// 카드 세션을 띄우고, 띄운 세션 항목을 { shortId, session, isConfirmed } 로 돌려준다. 찾지 못하면 session 은 null 이다. isConfirmed 는 다른 컴퓨터가 띄웠다고 답했는가이고, 그 값을 내지 않는 실행기(Claude Code)는 true 다.
+// spec 은 실행기의 launch 가 받는 값({ name, resume, model, effort, settings, turn, service, on, provider, profile }, settings 는 실행기의 launchSettings 값, turn 은 lib/delivery.mjs 의 turnCommand 값)이고 callers 는 CALLER_EXECUTOR 의 세션 목록이다.
 // claimMain 은 launch 가 성공한 뒤에만 부른다. 띄우지 못하면 launch 가 던지므로 main.json 이 생기지 않는다.
 // claimMain 이 main.mjs 에 있는 것은 main.mjs 가 sessions.mjs 를 import 하기 때문이다. sessions.mjs 에서 부르면 import 가 순환한다.
 export const launchCard = async (project, callers, executor, spec, prompt, cwd) => {
   const launched = executor.launch(spec, prompt, cwd)
   claimMain(project, callers)
-  return { shortId: launched.shortId, session: await executor.spawned(launched) }
+  return { shortId: launched.shortId, session: await executor.spawned(launched), isConfirmed: launched.isConfirmed ?? true }
 }
 
 // 띄운 세션을 카드에 적는다. [assign] 코멘트를 붙이고, session · session_started_at 을 적고, 카드가 status 열에 없으면 그 열로 옮긴다.

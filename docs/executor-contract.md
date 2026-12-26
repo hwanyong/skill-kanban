@@ -69,10 +69,19 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 
 ### 2.3 원격으로 띄운 세션의 `remote`
 
-peer-bridge 가 다른 컴퓨터에 띄운 세션의 항목에는 2절 표의 필드에 `remote` 객체가 더해진다(2026-12-26 peer-bridge k4 의 결정. 띄우는 기능은 아직 없다). `host` 는 세션이 도는 컴퓨터의 기계 id 다. uk 는 `remote` 가 있는지만 보고 그 안의 값은 읽지 않는다.
+peer-bridge 가 다른 컴퓨터에 띄운 세션(7절의 `--on`)의 항목에는 2절 표의 필드에 `remote` 객체가 더해진다. 원본은 peer-bridge docs/03-interface-spec.md 5.7절이다(2026-12-26 peer-bridge bd0af61). `host` · `pid` 는 세션이 도는 컴퓨터의 값이고, `cwd` · `transcriptPath` 는 띄운 컴퓨터의 경로다. `sessionId` 는 두 컴퓨터의 목록에서 같다.
 
-- 실행기가 그 컴퓨터에 확인한 `state` 를 내므로 uk 는 다른 host 여도 `state` 로 판정한다. 확인하지 못하면 실행기가 `state` 를 `unknown` 으로 내고, 3절 표에 없는 값이라 uk 의 판정도 `unknown` 이다.
-- 이어 가기는 띄운 컴퓨터에서 한다. `transcriptPath` 는 띄운 컴퓨터의 파일이다.
+| 필드 | 형식 | 뜻 |
+|---|---|---|
+| `remote.name` | 문자열 | `pbridge remote add` 로 등록한 컴퓨터 이름 |
+| `remote.cwd` | 문자열 | 그 컴퓨터에서 작업하는 폴더 |
+| `remote.confirmedAt` | 정수(ms) 또는 null | 마지막으로 확인한 시각. 확인한 적이 없으면 null |
+| `remote.lastState` | 문자열 또는 null | 그때의 state |
+
+`remote` 는 없어도 되는 필드다. 있는데 형식이 표와 다르면 uk 는 2절의 다른 필드와 같이 목록을 거절한다. uk 는 `remote.name` 을 메시지에 적고 나머지 값은 쓰지 않는다.
+
+- 실행기가 그 컴퓨터에 확인한 `state` 를 내므로 uk 는 다른 host 여도 `state` 로 판정한다. 확인하지 못하면 실행기가 `state` 를 `unknown` 으로 내고, 3절 표에 없는 값이라 uk 의 판정도 `unknown` 이다. 그때 `uk run` · `uk recover` 는 `pbridge card wait <shortId>` 로 다시 연결하라고 출력한다.
+- `uk recover` 는 띄운 컴퓨터에서 실행한다. pbridge 가 이전 세션이 돌던 컴퓨터에서 이어 간다.
 
 ## 3. state 와 exitReason
 
@@ -120,7 +129,7 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 
 ## 6. between-turns 명령의 종료 코드
 
-`pbridge card launch --between-turns '<JSON 배열 argv>'` 와 `claude-peer card --between-turns '<JSON 배열 argv>'` 로 준 명령은 턴이 끝날 때마다 `--cwd` 디렉터리에서, 서비스 프로세스와 같은 env 로, 셸 없이 실행된다. uk 는 그 cwd 에서 보드를 찾는다(linked worktree 이면 주 worktree 의 보드). uk 는 그 자리에 `uk inbox k<id> --turn` 을 넘기고, argv 의 첫 값은 uk 를 실행한 node 의 절대 경로(`process.execPath`), 둘째 값은 `bin/uhd-kanban.mjs` 의 절대 경로다(`lib/delivery.mjs` 의 `turnCommand`). 두 실행기는 그 명령의 결과를 아래대로 처리한다. 계약 2 의 원본은 peer-bridge 이고, claude-peer 는 2026-12-10 의 k50 · k51 에서 같게 했다.
+`pbridge card launch --between-turns '<JSON 배열 argv>'` 와 `claude-peer card --between-turns '<JSON 배열 argv>'` 로 준 명령은 턴이 끝날 때마다 `--cwd` 디렉터리에서, 서비스 프로세스와 같은 env 로, 셸 없이 실행된다(다른 컴퓨터에 띄운 세션은 7절의 `--on`). uk 는 그 cwd 에서 보드를 찾는다(linked worktree 이면 주 worktree 의 보드). uk 는 그 자리에 `uk inbox k<id> --turn` 을 넘기고, argv 의 첫 값은 uk 를 실행한 node 의 절대 경로(`process.execPath`), 둘째 값은 `bin/uhd-kanban.mjs` 의 절대 경로다(`lib/delivery.mjs` 의 `turnCommand`). 두 실행기는 그 명령의 결과를 아래대로 처리한다. 계약 2 의 원본은 peer-bridge 이고, claude-peer 는 2026-12-10 의 k50 · k51 에서 같게 했다.
 
 | 결과 | 실행기의 처리 |
 |---|---|
@@ -144,11 +153,16 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 
 - `pbridge card launch` · `pbridge card stop` · `pbridge cards` 의 인자와 종료 코드는 peer-bridge 가 원본을 갖는다(계약 2).
 - `claude-peer card` · `claude-peer stop` · `claude-peer cards` 의 인자는 claude-peer 가 원본을 갖는다.
-- 두 실행기의 띄우기 명령은 같은 인자를 받기로 했다(2026-12-10): `--name k<id>` · `--prompt-file` · `--cwd` · `--model` · `--effort` · `--resume` · `--env-json` · `--between-turns` · `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` · `--json`. pbridge 만 `--service` 와 `--provider <id>` · `--profile <이름>`(codex) 를 더 받는다. `--env-json` 은 JSON 객체 하나가 든 파일의 경로이고(값은 문자열 또는 null, null 이면 지운다), 그 파일에 그룹 · 다른 사용자 권한 비트(`mode & 0o077`)가 하나라도 있으면 종료 코드 2 다(0600 · 0400 은 통과, win32 는 검사하지 않는다). `--json` 의 stdout 은 `{"sessionId","shortId","statePath","transcriptPath"}` 한 줄이다.
+- 두 실행기의 띄우기 명령은 같은 인자를 받기로 했다(2026-12-10): `--name k<id>` · `--prompt-file` · `--cwd` · `--model` · `--effort` · `--resume` · `--env-json` · `--between-turns` · `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` · `--json`. pbridge 만 `--service` 와 `--provider <id>` · `--profile <이름>`(codex) · `--on <컴퓨터>` · `--pass-env <이름>` 을 더 받는다(uk 는 `--pass-env` 를 쓰지 않는다). `--env-json` 은 JSON 객체 하나가 든 파일의 경로이고(값은 문자열 또는 null, null 이면 지운다), 그 파일에 그룹 · 다른 사용자 권한 비트(`mode & 0o077`)가 하나라도 있으면 종료 코드 2 다(0600 · 0400 은 통과, win32 는 검사하지 않는다). `--json` 의 stdout 은 `{"sessionId","shortId","statePath","transcriptPath"}` 한 줄이다.
 - `--provider <id>` 는 `peer.spawn` 의 provider 와 같은 규칙이다(2026-12-11 peer-bridge 조율 세션 확정). pbridge 는 codex 를 부르기 전에 세 경우를 종료 코드 2 로 거절한다: codex 가 아닌 service 에 줌, id 가 TOML bare key 글자(영문자 · 숫자 · `_` · `-`) 밖임, `--resume` 과 함께 줌. pbridge 는 launch 때 받은 provider 를 card 상태에 저장하고 `--resume` 이면 그 값을 `codex exec -c model_provider=<id>` 로 다시 넘긴다. codex 가 대화를 시작한 provider 와 다른 provider 로 이어 가는 요청을 `Cannot change this thread's model provider` 로 거절하기 때문이다. 그래서 uk 는 provider 를 카드에 기록하거나 비교하지 않고, 새 세션을 띄울 때만 프로필의 provider 를 넘긴다(`services.codex.models.<프로필>.provider`, `lib/profiles.mjs`).
 - `--profile <이름>` 은 codex 프로필(`codex exec -p <이름>`)이다. peer-bridge 0.11.0 에 들어갔고 규칙의 원본은 peer-bridge docs/03-interface-spec.md 의 peer.spawn `profile` 항목이다(2026-12-16 peer-bridge-main 이 알림). claude-switch 가 oMLX provider 표를 `$CODEX_HOME/ccswitch-omlx.config.toml` 프로필 파일에만 써서 `--provider` 만으로는 codex 가 그 provider 를 찾지 못했기 때문이다. codex 전용이고 모든 턴에 넘긴다. 이름은 영문자 · 숫자 · `_` · `-` 만 받는다. 파일은 감독 프로세스의 env(`--env-json` 을 더한 env)의 `CODEX_HOME` 에서 찾고, 이름 형식이 틀리거나 파일이 없으면 종료 코드 2 다. `--resume` 과 함께 주면 종료 코드 2 이고 이전 세션의 profile 을 다시 쓴다. 상태 파일과 `cards --json` 항목에 `profile` 필드로 적는다. `--provider` 와 함께 주면 `-c model_provider` 가 프로필의 값을 덮어쓴다. `pbridge doctor` 는 `--profile` 을 받지 않는다. uk 는 이 값을 `services.codex.models.<uk 프로필>.profile` 에서 읽어 새 세션에만 넘기고 카드에 기록하지 않는다. 파일이 있는지는 보지 않는다. `run.env` 가 `CODEX_HOME` 을 바꿀 수 있어 그 env 를 받는 pbridge 가 판정한다.
+- `--on <컴퓨터>` 는 `pbridge remote add` 로 등록한 컴퓨터에 세션을 띄운다(peer-bridge bd0af61, 2026-12-26 현재 출시 전. 0.11.11 에는 없다). uk 는 카드의 `on:<컴퓨터>` 태그 값을 새 세션에만 넘긴다. 그 태그는 `service:agy` · `service:codex` 카드에만 달 수 있다(`lib/services.mjs` 의 `REMOTE_SERVICES`). route 카드에 달지 않는 것은 후보를 고르는 `pbridge doctor`(8절)가 이 컴퓨터의 CLI 만 보기 때문이다. 등록하지 않은 이름은 pbridge 가 종료 코드 2 로 거절한다.
+  - stdout 의 JSON 에 `remote`(컴퓨터 이름)와 `confirmed` 가 더 있고, 20초 안에 반환한다. `confirmed` 가 `false` 면 보냈지만 답을 받지 못한 것이고 종료 코드는 0 이다. uk 는 이것을 성공과 같이 카드에 적고, 다시 띄우지 말고 `pbridge card wait` 로 확인하라고 출력한다. 항목은 `unknown` 이라 `uk run` 이 그 카드를 다시 띄우지 않는다.
+  - between-turns 명령은 띄운 컴퓨터의 `--cwd` 에서 실행된다. env 는 그 컴퓨터의 pbridged 의 것에 `UK_SESSION_ID` · `UK_EXECUTOR` 를 더한 것이고 `--env-json` 값은 들어가지 않는다. `uk inbox --turn` 은 `run.env` 를 쓰지 않는다. `--env-json`(`run.env`)의 값은 세션이 도는 컴퓨터의 서비스 프로세스에 들어가므로, `CODEX_HOME` 처럼 경로가 든 값은 그 컴퓨터의 경로여야 한다.
+  - 세션 안에서 실행하는 `uk comment` · `uk move` 는 세션이 도는 컴퓨터의 디스크에서 실행된다. 프롬프트에는 `uk run` 을 실행한 uk 의 절대 경로가 들어가므로, 보드 폴더와 그 uk 가 두 컴퓨터에 같은 경로로 있어야 한다.
+  - `pbridge card wait <id>` 의 종료 코드: 0 세션이 끝남(실패 · 중지도 0) · 3 다른 컴퓨터의 세션이 60초 동안 `unknown` · 4 `--timeout` 이 지남.
 - 실행기 인자 이름은 Node 실행 옵션과 겹치지 않게 한다. 2026-12-10 Node 26.10.0 실측: 스크립트 경로 뒤에 둔 `--env-file <없는 경로>` 를 Node 가 가져가 스크립트가 시작되기 전에 stderr 에 `node: <경로>: not found` 를 내고 종료 코드 9 로 끝났다(shebang 으로 실행해도 같다). 파일이 있으면 스크립트는 돌지만 그 변수는 읽히지 않았다. `--env-file-if-exists <없는 경로>` 는 stderr 에 `<경로> not found. Continuing without it.` 를 내고 스크립트를 실행했다. `--env-json` 은 Node 가 가져가지 않고 스크립트의 argv 에 그대로 있었다.
-- uk 가 두 실행기의 띄우기 명령(`claude-peer card` · `pbridge card launch`)에 넘기는 인자: `--name` · `--prompt-file` · `--cwd` · `--model`(태그가 있을 때) · `--effort`(태그가 있을 때) · `--resume`(recover) · `--env-json`(`run.env` 가 있을 때) · `--between-turns` · `--json`. `pbridge card launch` 에는 새 세션일 때만 `--service` 와 `--provider` · `--profile`(codex 의 uk 프로필에 있을 때)을 더하고, `--resume` 이면 셋 다 넘기지 않는다(이전 세션의 값). `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` 은 실행기의 기본값을 쓴다. `--resume` 으로 띄운 세션은 이전 세션의 between-turns 를 물려받지 않으므로 recover 도 `--between-turns` 를 넘긴다. 프롬프트 파일과 env 파일은 권한 0700 임시 디렉터리 안에 0600 으로 쓰고 띄우기 명령이 반환하면 지운다. 반환값은 `--json` 의 한 줄이고 `plugins/uhd-kanban/skills/uhd-kanban/lib/executors/contract.mjs` 의 `contractExecutor` 한 곳에서만 읽는다. 실행기마다 다른 것(하위 명령 이름, 그 실행기만 받는 인자)은 `lib/executors/claude-peer.mjs` · `lib/executors/peer-bridge.mjs` 에 있다.
+- uk 가 두 실행기의 띄우기 명령(`claude-peer card` · `pbridge card launch`)에 넘기는 인자: `--name` · `--prompt-file` · `--cwd` · `--model`(태그가 있을 때) · `--effort`(태그가 있을 때) · `--resume`(recover) · `--env-json`(`run.env` 가 있을 때) · `--between-turns` · `--json`. `pbridge card launch` 에는 새 세션일 때만 `--service` 와 `--on`(`on:` 태그가 있을 때) · `--provider` · `--profile`(codex 의 uk 프로필에 있을 때)을 더하고, `--resume` 이면 모두 넘기지 않는다(이전 세션의 값). `--idle-poll` · `--idle-timeout` · `--between-turns-timeout` 은 실행기의 기본값을 쓴다. `--resume` 으로 띄운 세션은 이전 세션의 between-turns 를 물려받지 않으므로 recover 도 `--between-turns` 를 넘긴다. 프롬프트 파일과 env 파일은 권한 0700 임시 디렉터리 안에 0600 으로 쓰고 띄우기 명령이 반환하면 지운다. 반환값은 `--json` 의 한 줄이고 `plugins/uhd-kanban/skills/uhd-kanban/lib/executors/contract.mjs` 의 `contractExecutor` 한 곳에서만 읽는다. 실행기마다 다른 것(하위 명령 이름, 그 실행기만 받는 인자)은 `lib/executors/claude-peer.mjs` · `lib/executors/peer-bridge.mjs` 에 있다.
 - pbridge 는 `--service cc` 를 받지 않는다(종료 코드 2). cc 카드는 uk 가 `claude --bg` 로 띄우고, uk 의 항목 검사가 executor `peer-bridge` 의 service 를 `agy` · `codex` 와 지원을 뺀 서비스의 지난 항목으로만 받기 때문이다. pbridge 의 `costUsd` 는 agy · codex 모두 null 이다(2026-12-11 peer-bridge 2f1f697).
 - pbridge 는 `serviceSessionId` 가 null 인 세션의 `--resume` 을 종료 코드 2 로 거절한다. 서비스가 세션을 만들기 전에 끝난 세션이다(예: 서비스 CLI 의 인증 실패). uk recover 는 `pbridge cards` 항목에서 이것을 보고 띄우기 명령을 실행하지 않으며, 그 카드를 「이어 갈 수 없다」로 세고 `uk run k<id>` 로 새 세션을 띄우라고 출력한다(`lib/executors/peer-bridge.mjs` 의 `resumeProblem`). claude-peer 에는 이 규칙이 필요 없다. claude-peer 는 `serviceSessionId` 에 자기 `sessionId` 를 적고 자기 대화 기록 파일을 복사해 이어 가므로, 이어 가지 못하는 경우는 `transcriptPath` 의 파일이 없을 때이고 uk recover 의 대화 기록 검사가 그 경우를 거른다(2026-12-11 피어 세션이 claude-peer 의 커밋 전 작업 트리 `src/card.mjs` 를 읽어 확인).
 - uk recover 는 띄우기 명령이 실패한 카드(실행 파일 없음 · 종료 코드가 0 이 아님 · stdout 이 `--json` 한 줄이 아님)를 그 카드 하나의 실패로 세고 다음 카드로 넘어간다. 실패 이유가 서비스마다 다르기 때문이다(예: 한 서비스의 CLI 만 PATH 에 없음).

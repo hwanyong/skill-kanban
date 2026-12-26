@@ -7,7 +7,7 @@
 // 고를 때와 같은지 다시 본 뒤 그 후보로 띄운다. 고른 후보는 카드 frontmatter 의 session_model · session_effort 에, 고른 후보와 넘어간 후보는 [assign] 코멘트에 적는다.
 // 프롬프트 끝에 그 카드 세션 앞으로 온 코멘트의 번호와 읽을 명령을 적고(lib/prompt.mjs 의 deliveryText), 띄운 뒤 그 카드 세션의 전달 기록을 그 코멘트로 바꾼다(lib/delivery.mjs).
 // 새 대화는 앞 세션이 받은 코멘트를 보지 않았으므로 기록을 이어 쓰지 않는다. 띄우기 전에 남긴 코멘트도 이렇게 전달한다.
-// 카드의 앞 세션이 다른 기계에서 띄운 것이고 그 기계의 상태를 여기서 확인하지 못하면(cardSession 의 otherHost · unknown) 띄우지 않는다. --assume-ended 는 사람이 그 세션이 끝났다고 확인했을 때 이 검사만 건너뛴다.
+// 카드의 앞 세션이 다른 기계에서 띄운 것이고 그 기계의 상태를 여기서 확인하지 못하면(cardSession 의 otherHost 나 항목의 remote 가 있는 unknown) 띄우지 않는다. --assume-ended 는 사람이 그 세션이 끝났다고 확인했을 때 이 검사만 건너뛴다.
 // 그 기계가 꺼졌거나 없어졌을 때 카드를 다시 실행할 방법이 이것이다. --force 에 넣지 않는 것은 의존성을 건너뛰려던 사람이 같은 카드의 세션을 둘 띄우지 않게 하려는 것이다.
 // uhd-kanban run <k id> [--dry-run] [--force] [--assume-ended]   --force 는 의존성 검사를 건너뛴다.
 
@@ -50,8 +50,9 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const lists = sessionLists({ all: true })
     const previous = cardSession(card, lists)
     if (RUNNING_VERDICTS.includes(previous.verdict)) {
-      if (previous.verdict != 'unknown' || previous.otherHost == null) throw new ProjectError(t('run.stillRunning', { id, session: card.data.session, state: previous.session.state }))
-      if (flags['assume-ended'] != true) throw new ProjectError(t('run.otherHost', { id, session: card.data.session, host: previous.otherHost }))
+      const isRemote = previous.session?.remote != null
+      if (previous.verdict != 'unknown' || (previous.otherHost == null && !isRemote)) throw new ProjectError(t('run.stillRunning', { id, session: card.data.session, state: previous.session.state }))
+      if (flags['assume-ended'] != true) throw new ProjectError(isRemote ? t('run.remoteUnconfirmed', { id, session: card.data.session, reason: previous.executor.unknownNote(previous.session) }) : t('run.otherHost', { id, session: card.data.session, host: previous.otherHost }))
     }
     // 이 카드의 앞 세션은 위에서 끝난 것으로 보았으므로 세지 않는다.
     const running = runningCards(project, board, lists).filter((item) => item.id != id)
@@ -61,18 +62,19 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const name = sessionName(id)
     const items = addressed(project, board, name)
     const prompt = startPrompt(project, card, { skillRoot, reportTo: from, service: spec.service, commit: headCommit(project.root), items })
-    const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id), service: spec.service, provider: spec.provider, profile: spec.profile }
+    const launch = { name, resume: null, model: spec.model, effort: spec.effort, settings, turn: turnCommand(skillRoot, id), service: spec.service, on: spec.on, provider: spec.provider, profile: spec.profile }
     if (dryRun) {
       console.log(`(dry-run) ${executor.command(launch, project.root)}${spec.ultracode ? ' (ultracode)' : ''}\n${prompt}`)
       return 0
     }
-    const { shortId, session } = await launchCard(project, callers, executor, launch, prompt, project.root)
+    const { shortId, session, isConfirmed } = await launchCard(project, callers, executor, launch, prompt, project.root)
     if (!session) throw new ProjectError(t('run.notFound', { shortId, list: executor.cli.list, stop: executor.cli.stop }))
     deliver(project, name, items, { replace: true })
     const text = translator(project.locale)('run.assigned', { launch: executor.cli.launch, session: session.sessionId, label: `${spec.label}${settings.source ? ` settings=${settings.source}` : ''}${spec.ultracode ? ' ultracode' : ''}${chosen == null ? '' : ` route=@${chosen.route}: ${routeLines.join('; ')}`}` })
     const moved = assignCard(project, board, card, status, { executor, service: spec.service, choice: chosen?.candidate ?? null, from, text, session, force })
     const path = moved?.path ?? card.path
     console.log(`k${id} ${shortId} ${session.sessionId} ${relative(project.root, path)}${forceNote(blocking)}`)
+    if (!isConfirmed) console.log(executor.unconfirmedNote(id, session))
     return 0
   })
 }

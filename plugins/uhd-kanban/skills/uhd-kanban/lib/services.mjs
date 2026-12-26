@@ -40,6 +40,13 @@ export const serviceTagProblem = (service) => {
 // provider 만으로는 codex 가 그 provider 를 찾지 못했다(2026-12-16 peer-bridge-main 이 알림). pbridge 0.11.0 의 `card launch --profile` 이 받는다.
 export const MODEL_OPTION_SERVICES = ['codex']
 
+// 카드 세션을 띄울 컴퓨터를 고르는 태그(`on:<컴퓨터>`). 값은 `pbridge remote add` 로 등록한 이름이고 `pbridge card launch --on` 으로 넘긴다(docs/executor-contract.md 7절).
+// 등록했는지는 pbridge 가 띄울 때 확인한다(없는 이름은 종료 코드 2). uk 는 이름의 글자만 본다. 글자 규칙은 pbridge 의 것이다(peer-bridge docs/03-interface-spec.md 8절).
+export const ON_TAG = 'on:'
+export const COMPUTER_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/
+// on: 태그를 받는 서비스. 다른 컴퓨터에 띄우는 것은 pbridge 뿐이다.
+export const REMOTE_SERVICES = ['agy', 'codex']
+
 // 실행기 이름. UK_EXECUTOR 와 카드 frontmatter 의 session_executor 값이다.
 export const EXECUTOR_NAMES = [...new Set(Object.values(SERVICE_EXECUTORS))]
 
