@@ -100,7 +100,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
       const card = findCard(current, id)
       const sessionId = card.data.session
       const found = cardSession(card, lists)
-      const { executor, session, transcript } = found
+      const { executor, session, transcript, otherHost } = found
       // 세션이 일하던 디렉터리(worktree)에서 이어 간다. root 에서 이어 가면 대화가 root 로 복사되고 세션이 root 에서 파일을 고친다(sessions.mjs 의 lastTurn).
       const cwd = found.cwd ?? project.root
       const verdict = force && found.verdict == 'done' ? 'resume' : found.verdict
@@ -111,10 +111,11 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
       }
       if (SKIPPED.includes(verdict)) {
         counts[verdict] += 1
-        console.log(`k${card.id} ${verdict == 'unknown' ? executor.unknownNote(session) : t(`recover.${verdict}`)}: ${sessionId} state=${session.state ?? '-'} status=${session.status ?? '-'} pid=${session.pid ?? '-'}`)
+        console.log(`k${card.id} ${verdict != 'unknown' ? t(`recover.${verdict}`) : otherHost && session?.remote == null ? t('recover.otherHost', { host: otherHost }) : executor.unknownNote(session)}: ${sessionId} state=${session?.state ?? '-'} status=${session?.status ?? '-'} pid=${session?.pid ?? '-'}`)
         continue
       }
-      const unresumable = !transcript ? executor.transcriptMissing(sessionId) : session ? executor.resumeProblem(session) : null
+      // 다른 기계의 세션은 끝났어도 대화 기록과 서비스 세션이 그 기계에 있어 여기서 이어 가지 못한다. remote 가 있는 항목은 실행기가 그 기계에서 이어 간다(docs/executor-contract.md 2.3절).
+      const unresumable = otherHost && session?.remote == null ? t('recover.otherHostEnded', { host: otherHost }) : !transcript ? executor.transcriptMissing(sessionId) : session ? executor.resumeProblem(session) : null
       if (unresumable) {
         counts.failed += 1
         console.log(t('recover.unresumable', { id: card.id, reason: unresumable }))

@@ -67,6 +67,13 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 
 - 이어 가기는 새 `sessionId` 로 띄우고 `resumedFrom` 에 이전 id 를 적는다. uk 는 카드의 `session` 을 새 id 로 고쳐 적는다. Claude Code 의 `claude --bg --resume` 과 같은 방식이다.
 
+### 2.3 원격으로 띄운 세션의 `remote`
+
+peer-bridge 가 다른 컴퓨터에 띄운 세션의 항목에는 2절 표의 필드에 `remote` 객체가 더해진다(2026-12-26 peer-bridge k4 의 결정. 띄우는 기능은 아직 없다). `host` 는 세션이 도는 컴퓨터의 기계 id 다. uk 는 `remote` 가 있는지만 보고 그 안의 값은 읽지 않는다.
+
+- 실행기가 그 컴퓨터에 확인한 `state` 를 내므로 uk 는 다른 host 여도 `state` 로 판정한다. 확인하지 못하면 실행기가 `state` 를 `unknown` 으로 내고, 3절 표에 없는 값이라 uk 의 판정도 `unknown` 이다.
+- 이어 가기는 띄운 컴퓨터에서 한다. `transcriptPath` 는 띄운 컴퓨터의 파일이다.
+
 ## 3. state 와 exitReason
 
 | state | 뜻 | 쓰는 exitReason |
@@ -79,7 +86,7 @@ host 는 두 항목이 같은 기계의 것인지 비교하는 데만 쓴다. �
 | `stopped` | stop 명령으로 멈췄다 | `stopped` |
 
 - **감독 프로세스가 사라진 항목.** 감독 프로세스가 강제 종료되면 상태 파일이 `working` · `idle` 로 남는다. `cards` CLI 는 같은 host 의 항목마다 pid 가 살아 있는지 확인한다. state 가 `working` · `idle` 인데 pid 가 살아 있지 않으면 상태 파일을 한 번 더 읽고 판정한다. 다시 읽어도 `working` · `idle` 이면 state `failed` · exitReason `error` · detail `process_gone` 으로 낸다. 다시 읽는 것은 감독 프로세스가 최종 상태를 쓰고 끝나는 순간에 읽으면 실제로는 `blocked` 인 세션을 `failed` · `process_gone` 으로 냈기 때문이다(2026-12-10 claude-peer 의 빨리 끝나는 시험 3회 중 2회 재현, claude-peer k50 에서 고쳤다).
-- **다른 host 의 항목.** 보드는 SMB 로 Mac 두 대가 공유한다. pid 확인은 같은 기계에서만 맞으므로, 2.1절의 같은 기계 판정에 들지 않는 항목은 확인하지 않고 기록 그대로 낸다. uk 는 그 항목을 `unknown` 으로 판정한다.
+- **다른 host 의 항목.** 보드는 SMB 로 Mac 두 대가 공유한다. pid 확인은 같은 기계에서만 맞으므로, 2.1절의 같은 기계 판정에 들지 않는 항목은 확인하지 않고 기록 그대로 낸다. uk 는 그 항목의 state 가 `working` · `idle` 이면 `unknown` 으로, 끝난 state 이면 5절 표대로 판정한다. 끝난 state 는 그 세션의 감독 프로세스나 그 기계의 실행기가 적은 마지막 값이라 pid 를 확인하지 않아도 되기 때문이다.
 - **between-turns 명령 없이 띄운 세션.** 첫 턴이 끝나면 `done` · `finished` 다. between-turns 명령과 함께 띄운 세션은 그 명령이 종료 코드 0 · 빈 stdout 으로 끝나면(6절) 두 실행기(peer-bridge · claude-peer) 모두 state `idle` · status `idle` 로 남는다. 코멘트는 턴이 끝날 때 between-turns 명령으로만 전달되고 턴 도중에는 전달되지 않는다.
 
 ## 4. 대화 기록 JSONL
@@ -103,8 +110,11 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 | state `working` · `idle` | `live` | 센다 |
 | state `done` · `blocked` | `done` | 세지 않는다 |
 | state `failed` · `stopped` | `resume` | 세지 않는다 |
-| 다른 host 의 항목, 표에 없는 state | `unknown` | 센다 |
-| 목록에 없다 | `resume` | 세지 않는다 |
+| 다른 host 의 항목이고 state 가 `working` · `idle`(`remote` 가 있으면 위의 `live`), 표에 없는 state | `unknown` | 센다 |
+| 목록에 없고 카드의 `session_host` 가 다른 기계다 | `unknown` | 센다 |
+| 목록에 없다(그 밖) | `resume` | 세지 않는다 |
+
+`session_host` 는 uk 가 `session` 과 함께 적는 값이다. 항목의 `host`(null 이면 이 기계의 id)의 SHA-256 앞 12자리이고, Claude Code 카드에도 적는다. 카드 파일은 공개 저장소에 올라갈 수 있어 기계 id 를 그대로 적지 않는다. 세션 목록은 기계마다 따로라 다른 기계에서 띄운 세션은 이 기계의 목록에 없다. 0.48.0 까지는 그 카드를 `resume` 으로 판정해 `uk run` 이 같은 카드의 세션을 하나 더 띄울 수 있었다. `session_host` 가 없는 카드는 이 기계의 세션으로 본다. 그 세션이 끝난 것을 사람이 확인했으면 `uk run k<id> --assume-ended` 로 새로 띄운다. 다른 기계에서 끝난 세션은 `uk recover` 가 이어 가지 않는다(`remote` 가 있는 항목은 이어 간다).
 
 `restart` 판정(Claude Code 데몬이 다시 띄운 세션)은 실행기 카드에 생기지 않는다. `unknown` 이면 `uk recover` 가 다른 기계의 항목인지, 3절 표에 없는 state 인지를 출력한다.
 

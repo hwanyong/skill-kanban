@@ -7,7 +7,9 @@
 // 고를 때와 같은지 다시 본 뒤 그 후보로 띄운다. 고른 후보는 카드 frontmatter 의 session_model · session_effort 에, 고른 후보와 넘어간 후보는 [assign] 코멘트에 적는다.
 // 프롬프트 끝에 그 카드 세션 앞으로 온 코멘트의 번호와 읽을 명령을 적고(lib/prompt.mjs 의 deliveryText), 띄운 뒤 그 카드 세션의 전달 기록을 그 코멘트로 바꾼다(lib/delivery.mjs).
 // 새 대화는 앞 세션이 받은 코멘트를 보지 않았으므로 기록을 이어 쓰지 않는다. 띄우기 전에 남긴 코멘트도 이렇게 전달한다.
-// uhd-kanban run <k id> [--dry-run] [--force]   --force 는 의존성 검사를 건너뛴다.
+// 카드의 앞 세션이 다른 기계에서 띄운 것이고 그 기계의 상태를 여기서 확인하지 못하면(cardSession 의 otherHost · unknown) 띄우지 않는다. --assume-ended 는 사람이 그 세션이 끝났다고 확인했을 때 이 검사만 건너뛴다.
+// 그 기계가 꺼졌거나 없어졌을 때 카드를 다시 실행할 방법이 이것이다. --force 에 넣지 않는 것은 의존성을 건너뛰려던 사람이 같은 카드의 세션을 둘 띄우지 않게 하려는 것이다.
+// uhd-kanban run <k id> [--dry-run] [--force] [--assume-ended]   --force 는 의존성 검사를 건너뛴다.
 
 import { relative } from 'node:path'
 import { SWITCH, UsageError, cardId } from '../args.mjs'
@@ -28,7 +30,7 @@ import { headCommit } from '../git.mjs'
 import { RUNNING_VERDICTS, cardSession, hasRoom, runningCards, sessionName } from '../sessions.mjs'
 
 // 받는 플래그와 위치 인자 수(lib/args.mjs 의 parseArgs).
-export const ARGS = { flags: { 'dry-run': SWITCH, force: SWITCH }, positional: 1 }
+export const ARGS = { flags: { 'dry-run': SWITCH, force: SWITCH, 'assume-ended': SWITCH }, positional: 1 }
 
 export const run = async ({ positional, flags }, { skillRoot }) => {
   if (positional[0] == null) throw new UsageError(t('run.usage'))
@@ -47,8 +49,12 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     const blocking = card.status == status ? [] : checkMove(project, board, card, status, { force })
     const lists = sessionLists({ all: true })
     const previous = cardSession(card, lists)
-    if (RUNNING_VERDICTS.includes(previous.verdict)) throw new ProjectError(t('run.stillRunning', { id, session: card.data.session, state: previous.session.state }))
-    const running = runningCards(project, board, lists)
+    if (RUNNING_VERDICTS.includes(previous.verdict)) {
+      if (previous.verdict != 'unknown' || previous.otherHost == null) throw new ProjectError(t('run.stillRunning', { id, session: card.data.session, state: previous.session.state }))
+      if (flags['assume-ended'] != true) throw new ProjectError(t('run.otherHost', { id, session: card.data.session, host: previous.otherHost }))
+    }
+    // 이 카드의 앞 세션은 위에서 끝난 것으로 보았으므로 세지 않는다.
+    const running = runningCards(project, board, lists).filter((item) => item.id != id)
     if (!hasRoom(project, running.length)) throw new ProjectError(t('run.full', { max: maxParallel(project.config), ids: running.map((item) => `k${item.id}`), unlimited: UNLIMITED }))
     const callers = lists(CALLER_EXECUTOR)
     const from = reportName(project, callers) ?? USER

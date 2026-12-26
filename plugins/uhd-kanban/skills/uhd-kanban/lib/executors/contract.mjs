@@ -88,11 +88,16 @@ const readSessions = (name, bin, all) => {
 // 5절 표: state → 판정. 표에 없는 state 는 unknown 이다.
 const VERDICTS = { working: 'live', idle: 'live', done: 'done', blocked: 'done', failed: 'resume', stopped: 'resume' }
 
-// session 은 목록의 항목(없으면 null)이다. 다른 기계의 항목은 pid 를 확인하지 못한 기록이므로 unknown 이다(3절).
+// 감독 프로세스가 있다는 state. pid 를 확인해야 믿을 수 있다.
+const ACTIVE_STATES = ['working', 'idle']
+
+// session 은 목록의 항목(없으면 null)이다. 다른 기계의 항목이 working · idle 이면 pid 를 확인하지 못한 기록이므로 unknown 이다(3절).
+// 끝난 state 는 그 세션의 감독 프로세스나 그 기계의 실행기가 적은 마지막 값이라 다른 기계의 것도 그대로 판정한다.
+// remote 가 있는 항목은 실행기가 그 기계에 확인한 state 를 낸 것이라 working · idle 도 그대로 판정한다. 확인하지 못하면 실행기가 state 를 unknown 으로 내고, 표에 없는 값이라 unknown 이 된다(2.3절).
 // restart · pending 판정은 생기지 않는다. Claude Code 데몬이 다시 띄우는 세션이 없기 때문이다.
 const classify = (session) => {
   if (session == null) return 'resume'
-  if (!sameHost(session.host)) return 'unknown'
+  if (!sameHost(session.host) && session.remote == null && ACTIVE_STATES.includes(session.state)) return 'unknown'
   return Object.hasOwn(VERDICTS, session.state) ? VERDICTS[session.state] : 'unknown'
 }
 
@@ -136,8 +141,8 @@ export const contractExecutor = ({ name, bin, launch: launchCommand, stop: stopC
     cli: { list, launch: launchLine, resume: `${launchLine} --resume`, stop: `${bin} ${stopCommand.join(' ')}` },
     sessions: ({ all = false } = {}) => readSessions(name, bin, all),
     classify,
-    // classify 가 unknown 을 낸 세션을 recover 가 이어 가지 않는 이유. 다른 기계의 항목과 계약에 없는 state 를 가른다.
-    unknownNote: (session) => (sameHost(session.host) ? t('executors.unknownState', { state: JSON.stringify(session.state), command: list }) : t('executors.otherHost', { host: session.host })),
+    // 이 기계의 세션과 remote 가 있는 세션에 classify 가 unknown 을 낸 이유. 그 밖의 다른 기계의 세션은 recover 가 cardSession 의 otherHost 로 먼저 가른다.
+    unknownNote: (session) => (session.remote != null ? t('executors.remoteUnconfirmed', { command: list }) : t('executors.unknownState', { state: JSON.stringify(session.state), command: list })),
     // 대화 기록(jsonl)의 경로. 세션 항목의 transcriptPath 이고, 항목이 없거나 값이 null 이거나 그 파일이 없으면 null 이다. lists 는 lib/executors/index.mjs 의 sessionLists 값이다.
     transcriptPath: (sessionId, lists) => {
       const path = sessionById(lists(executor), sessionId)?.transcriptPath ?? null

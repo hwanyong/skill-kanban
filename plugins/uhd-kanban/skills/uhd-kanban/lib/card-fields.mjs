@@ -35,6 +35,7 @@ const RULES = {
   session: (value) => (isSessionId(value) ? [] : [t('card.session', { value: shown(value) })]),
   session_executor: textRule('session_executor'),
   session_service: textRule('session_service'),
+  session_host: textRule('session_host'),
   session_model: textRule('session_model'),
   session_effort: textRule('session_effort'),
   created_at: timeRule('created_at'),

@@ -129,8 +129,8 @@ export default {
   'executors.cardsFailed': ({ command, status, stderr }) => `${command} ended with exit code ${status}: ${stderr}`,
   'executors.cardsJson': ({ command, message }) => `The stdout of ${command} is not JSON: ${message}`,
   'executors.cardsNotArray': ({ command }) => `The stdout of ${command} is not an array (docs/executor-contract.md section 2)`,
+  'executors.remoteUnconfirmed': ({ command }) => `the executor could not confirm the state of this session on the remote computer (the connection may be down). Not resuming. Run recover again once ${command} reports its state`,
   'executors.unknownState': ({ state, command }) => `state ${state} from ${command} is not in the executor state contract (docs/executor-contract.md section 3). Not resuming`,
-  'executors.otherHost': ({ host }) => `the session was launched on another machine (host ${host}), so this machine cannot check whether its process runs. Not resuming. Run uhd-kanban recover on that machine`,
   'executors.cardsInvalid': ({ command, problems }) => `Entries of ${command} differ from the executor state contract (docs/executor-contract.md section 2):\n${problems.map((problem) => `- ${problem}`).join('\n')}`,
   'executors.entryNotObject': ({ index }) => `[${index}] is not an object`,
   'executors.schemaVersion': ({ index, value, version }) => `schemaVersion of [${index}] is ${value}. This uhd-kanban reads only ${version}`,
@@ -385,6 +385,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'guard.denied': ({ name, path }) => `The main session${name ? ` ${name}` : ''} is about to edit the project file ${path}. Split the work into cards and hand them off with uhd-kanban run (delegate skill). Allow it only when the user asked for this work to be done directly`,
   'run.usage': 'Usage: run <k id> [--dry-run] [--force]',
   'run.stillRunning': ({ id, session, state }) => `The session ${session} of k${id} still exists (state ${state}). Not starting a new one. If it stalled, run uhd-kanban recover k${id}`,
+  'run.otherHost': ({ id, session, host }) => `The session ${session} of k${id} was launched on another machine (session_host ${host}), and this machine cannot check whether it has ended. Not starting a new one. Resume or run the card on that machine. If you have checked that the session ended, start a new one here with uhd-kanban run k${id} --assume-ended`,
   'run.full': ({ max, ids, unlimited }) => `Card sessions running at once reached run.max_parallel (${max}): ${ids.join(', ')}. Run again after one finishes, or change run.max_parallel in .uhd-kanban/config.json (${unlimited} means unlimited)`,
   'run.prompt': 'prompt',
   'run.notFound': ({ shortId, list, stop }) => `Session ${shortId} was started but not found in ${list}, so the card was not changed. Stop it with ${stop} ${shortId} or write session on the card yourself`,
@@ -404,6 +405,8 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   'recover.live': 'running',
   'recover.pending': 'restarting (state working without pid). Run recover again shortly',
   'recover.unknown': 'a state uhd-kanban does not know (no pid). Not resuming. Check the session with claude agents --json --all and decide; the state belongs in EXITED_VERDICTS of lib/executors/claude-code.mjs',
+  'recover.otherHost': ({ host }) => `the session was launched on another machine (session_host ${host}), so this machine cannot check whether its process runs. Not resuming. Run uhd-kanban recover on that machine`,
+  'recover.otherHostEnded': ({ host }) => `the session was launched on another machine (session_host ${host}), and its transcript is there. To resume it, run uhd-kanban recover on that machine`,
   'recover.done': 'the session finished (state done) but the card is still in the column. Read the result comment and move it to its run.finish column (or the column after review), or continue it with --force if work remains',
   'recover.noSession': ({ id }) => `k${id} cannot be resumed: session is empty. Start a new one with uhd-kanban run`,
   'recover.unresumable': ({ id, reason }) => `k${id} cannot be resumed: ${reason}. To start a new session: uhd-kanban run k${id}`,
@@ -446,7 +449,7 @@ Read the last [progress] comment and the comments after it from \`${cli} inbox $
   inbox k<id> --turn [--kind a,b]   between-turns command of an executor. Like --pull, prints the numbers of comments not yet delivered to that card session and the command to read them. Exit code 4 when the card has left the run.status column and there is nothing to print
   main [--set [<name>] [--peer-bridge]]   Show or register the main session that card sessions report to (.uhd-kanban/main.json). With --peer-bridge the main is a peer-bridge peer and the name is its handle. Without a name, this session
   merge <k id> [--worktree <path>] [--dry-run]   Fast-forward the current branch to the worktree branch of a reviewed card session and record the commits on the card. --worktree names the worktree to merge (branch worktree-k<id>-…)
-  run <k id> [--dry-run] [--force]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited)
+  run <k id> [--dry-run] [--force] [--assume-ended]   starts a claude --bg session from the card body. Up to run.max_parallel (${unlimited} means unlimited). --assume-ended treats the previous session, launched on another machine, as ended and starts a new one
   recover [<k id>…] [--dry-run] [--force]   resumes stalled card sessions with claude --bg --resume. --force also resumes finished sessions
   show <k id>           prints one card file as it is (frontmatter, body and ## Comments). Archived cards are found too
   board [--json]        prints card counts per column and the session state of cards in the run.status column

@@ -127,8 +127,8 @@ export default {
   'executors.cardsFailed': ({ command, status, stderr }) => `${command} 가 종료 코드 ${status} 로 끝났다: ${stderr}`,
   'executors.cardsJson': ({ command, message }) => `${command} 의 stdout 이 JSON 이 아니다: ${message}`,
   'executors.cardsNotArray': ({ command }) => `${command} 의 stdout 이 배열이 아니다(docs/executor-contract.md 2절)`,
+  'executors.remoteUnconfirmed': ({ command }) => `실행기가 원격 컴퓨터의 세션 상태를 확인하지 못했다(연결이 끊겼을 수 있다). 이어 가지 않는다. ${command} 가 state 를 다시 내면 recover 를 다시 실행한다`,
   'executors.unknownState': ({ state, command }) => `${command} 가 낸 state ${state} 는 실행기 상태 계약(docs/executor-contract.md 3절)에 없다. 이어 가지 않는다`,
-  'executors.otherHost': ({ host }) => `다른 기계(host ${host})에서 띄운 세션이라 그 프로세스가 도는지 이 기계에서 확인하지 못한다. 이어 가지 않는다. 그 기계에서 uhd-kanban recover 를 실행한다`,
   'executors.cardsInvalid': ({ command, problems }) => `${command} 의 항목이 실행기 상태 계약(docs/executor-contract.md 2절)과 다르다:\n${problems.map((problem) => `- ${problem}`).join('\n')}`,
   'executors.entryNotObject': ({ index }) => `[${index}] 가 객체가 아니다`,
   'executors.schemaVersion': ({ index, value, version }) => `[${index}] 의 schemaVersion 이 ${value} 다. 이 uhd-kanban 은 ${version} 만 읽는다`,
@@ -384,6 +384,7 @@ export default {
   'messageLog.badInput': 'message-log 의 stdin 은 { "to": 문자열, "text": 문자열, "agent_id"?: 문자열 } JSON 이어야 한다',
   'run.usage': 'run <k id> [--dry-run] [--force] 형식이다',
   'run.stillRunning': ({ id, session, state }) => `k${id} 의 세션 ${session} 이 아직 있다(state ${state}). 새로 띄우지 않는다. 멈췄으면 uhd-kanban recover k${id}`,
+  'run.otherHost': ({ id, session, host }) => `k${id} 의 세션 ${session} 은 다른 기계(session_host ${host})에서 띄웠고, 끝났는지 이 기계에서 확인하지 못한다. 새로 띄우지 않는다. 그 기계에서 이어 가거나 다시 띄운다. 그 세션이 끝난 것을 확인했으면 uhd-kanban run k${id} --assume-ended 로 여기서 새로 띄운다`,
   'run.full': ({ max, ids, unlimited }) => `동시에 도는 카드 세션이 run.max_parallel(${max})개에 찼다: ${ids.join(', ')}. 하나가 끝난 뒤 다시 실행하거나 .uhd-kanban/config.json 의 run.max_parallel 을 바꾼다(${unlimited} 은 무제한)`,
   'run.prompt': '프롬프트',
   'run.notFound': ({ shortId, list, stop }) => `세션 ${shortId} 를 띄웠지만 ${list} 에서 찾지 못해 카드를 바꾸지 않았다. ${stop} ${shortId} 로 멈추거나 카드에 session 을 직접 적는다`,
@@ -403,6 +404,8 @@ export default {
   'recover.live': '돈다',
   'recover.pending': '다시 뜨는 중이다(pid 없이 state working). 잠시 뒤 recover 를 다시 실행한다',
   'recover.unknown': 'uhd-kanban 이 모르는 state 다(pid 없음). 이어 가지 않는다. claude agents --json --all 로 그 세션을 보고 정한다. 그 state 를 lib/executors/claude-code.mjs 의 EXITED_VERDICTS 에 더할 일이다',
+  'recover.otherHost': ({ host }) => `다른 기계(session_host ${host})에서 띄운 세션이라 그 프로세스가 도는지 이 기계에서 확인하지 못한다. 이어 가지 않는다. 그 기계에서 uhd-kanban recover 를 실행한다`,
+  'recover.otherHostEnded': ({ host }) => `다른 기계(session_host ${host})에서 띄운 세션이라 대화 기록이 그 기계에 있다. 이어 가려면 그 기계에서 uhd-kanban recover 를 실행한다`,
   'recover.done': '세션이 끝났는데(state done) 카드가 열에 남았다. 결과 코멘트를 보고 run.finish 의 열(없으면 검토 뒤의 열)로 옮기거나, 작업이 남았으면 --force 로 이어 간다',
   'recover.noSession': ({ id }) => `k${id} 이어 갈 수 없다: session 이 비었다. uhd-kanban run 으로 새로 띄운다`,
   'recover.unresumable': ({ id, reason }) => `k${id} 이어 갈 수 없다: ${reason}. 새 세션으로 띄우려면 uhd-kanban run k${id}`,
@@ -445,7 +448,7 @@ export default {
   inbox k<id> --turn [--kind a,b]   실행기의 between-turns 명령. --pull 과 같이 그 카드 세션에 아직 전달하지 않은 코멘트의 번호와 읽을 명령을 낸다. 카드가 run.status 열을 떠났고 낼 것이 없으면 종료 코드 4
   main [--set [<이름>] [--peer-bridge]]   카드 세션이 보고하는 메인 세션(.uhd-kanban/main.json)을 내거나 등록한다. --peer-bridge 는 메인이 peer-bridge 피어이고 이름이 그 handle 이다. 이름이 없으면 이 세션
   merge <k id> [--worktree <path>] [--dry-run]   메인 세션이 검토한 카드 세션의 worktree 브랜치를 지금 브랜치에 fast-forward 로 합치고 카드 commits 에 적는다. --worktree 는 합칠 worktree(브랜치 worktree-k<id>-…)
-  run <k id> [--dry-run] [--force]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지
+  run <k id> [--dry-run] [--force] [--assume-ended]   카드 본문으로 claude --bg 세션을 띄운다. run.max_parallel(${unlimited} 은 무제한)개까지. --assume-ended 는 다른 기계에서 띄운 앞 세션이 끝난 것으로 보고 새로 띄운다
   recover [<k id>…] [--dry-run] [--force]   세션이 멈춘 카드를 claude --bg --resume 으로 이어 간다. --force 는 끝난 세션도
   show <k id>           카드 파일 하나를 그대로 낸다(frontmatter · 본문 · ## Comments). 아카이브한 카드도 찾는다
   board [--json]        열마다 카드 수와 run.status 열 카드의 세션 상태를 낸다

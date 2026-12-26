@@ -129,7 +129,7 @@ export const classify = (session, recorded, turn) => {
   return 'live'
 }
 
-// classify 가 unknown 을 낸 세션을 recover 가 이어 가지 않는 이유.
+// 이 기계의 세션에 classify 가 unknown 을 낸 이유. recover 가 그 세션을 이어 가지 않을 때 출력한다.
 export const unknownNote = () => t('recover.unknown')
 
 // 대화 기록의 기준 디렉터리. 프로젝트마다 그 아래에 디렉터리가 하나씩 있다.

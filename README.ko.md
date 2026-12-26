@@ -169,7 +169,7 @@ frontmatter 값 규칙(아래 표의 「frontmatter 값」 줄)에 걸린 값은
 | 디렉터리 | `kanban/` 아래 디렉터리 · 파일은 모두 `config.json` 의 `columns` 에 있는 열이거나 `archive.dir`(기본 `archived/`)이다 |
 | 열과 `type` | 카드의 `type` 이 그 열의 `types` 에 있다 |
 | 카드 id | 카드 id 하나가 보드의 한 곳에만 있다 |
-| frontmatter 값 | `id` 는 정수다. `title` 은 비지 않았고 제어 문자가 없다. `priority` 는 정해진 값이다. `tags` · `commits` 는 제어 문자가 없는 문자열 목록이다. `depends_on` · `collection` 은 카드 id 목록이다. `session` 은 session id(UUID)다. `type` · `session_executor` · `session_service` · `session_model` · `session_effort` 는 제어 문자가 없는 문자열이다. `created_at` · `updated_at` · `completed_at` · `session_started_at` 은 시각 문자열이다 |
+| frontmatter 값 | `id` 는 정수다. `title` 은 비지 않았고 제어 문자가 없다. `priority` 는 정해진 값이다. `tags` · `commits` 는 제어 문자가 없는 문자열 목록이다. `depends_on` · `collection` 은 카드 id 목록이다. `session` 은 session id(UUID)다. `type` · `session_host` · `session_executor` · `session_service` · `session_model` · `session_effort` 는 제어 문자가 없는 문자열이다. `created_at` · `updated_at` · `completed_at` · `session_started_at` 은 시각 문자열이다 |
 | 코멘트 | `### c<n> [kind]` 의 kind 가 `config.json` 의 `comments.kinds` 에 있다. `from` · `to` 의 이름은 비지 않았고 공백 · `,` · `=` · `[` · `]` · 제어 문자가 없다. `at` 은 시각 문자열이다. 머리 줄에 `re=c<n>[,c<n>…]` 이 있으면 그 번호는 그 코멘트보다 앞 코멘트의 번호이고, 작은 것부터 겹치지 않게 적는다. 본문에는 탭 · 개행 밖의 제어 문자가 없다 |
 | `status_history` | 항목이 `<ISO 8601 UTC> <status>` 형식이고 시각 차례이며, 마지막 항목이 지금 열(아카이브한 카드는 `archive.columns` 의 열)이다. 마지막 항목이 다르면 명령을 거치지 않고 파일을 옮긴 것이다 |
 
@@ -247,7 +247,7 @@ milestone 의 진행 정도는 열로 저장하지 않는다. `uk board` 가 소
 1. 카드의 `model:<프로필>` 태그를 `profiles.json` 의 `models` 로 `--model` 값으로 바꾸고, `effort:<값>` 태그를 `--effort` 로 넘긴다.
 2. `uk move` 와 같은 의존성 검사를 거쳐 카드를 `run.status` 열(`in-progress`)로 옮긴다.
 3. 프로젝트 루트에서 `claude --bg --dangerously-skip-permissions -n k457 --model … <프롬프트>` 를 실행한다. 프롬프트는 카드 본문 뒤에 카드 파일을 읽는 명령(`uk show k457`), `progress` · `question` · `result` 코멘트를 남기는 명령, 결과 뒤에 카드를 옮기는 명령을 붙인 것이다. 띄우기 전에 그 카드 세션 앞으로 남긴 코멘트가 있으면 그 번호와 읽을 명령(`uk inbox k457 --refs …`)도 붙인다.
-4. 카드에 `session` · `session_started_at` 을 적고 `assign` 코멘트를 남긴다.
+4. 카드에 `session` · `session_started_at` · `session_host` 를 적고 `assign` 코멘트를 남긴다.
 
 카드 세션은 확인 창에 답할 사람이 없으므로 권한 확인 없이 돈다. 카드 세션은 모두 같은 작업 트리에서 돌기 때문에, 같은 파일 · 같은 생성물 · 같은 장치를 다루는 카드는 `depends_on` 으로 차례를 정한다.
 
@@ -389,7 +389,7 @@ pane 은 `uk board --json` 이 보드를 찾으면 열린다. 세션 디렉터�
 | 빨강 `↻`. 글자색과 배경색이 프레임마다 바뀐다 | `재시작 대기` | `restart`: 다시 뜬 세션이 idle 이고 대화 기록의 마지막 줄이 user 줄이거나 결과 없는 도구 호출이다. `uk recover` 가 stop 한 뒤 이어 간다 | 250 ms |
 | 빨강 `▨` | `이어 가기 대기` | `resume`: 세션이 멈췄다(재부팅 뒤의 `state failed` 포함). `uk recover` 로 이어 간다 | - |
 | 회색 `✓` | `끝남` | `done`: 끝났다. 프로세스 없이 `state blocked`(사람의 확인을 기다리며 턴을 끝냈다)인 세션도 여기다 | - |
-| 노랑 `?` | `모르는 state` | `unknown`: 프로세스가 없고 uhd-kanban 이 모르는 `state` 다. `uk recover` 가 그 값을 출력하고 이어 가지 않는다. `run.max_parallel` 자리는 차지한다 | - |
+| 노랑 `?` | `모르는 state` | `unknown`: 프로세스가 없고 uhd-kanban 이 모르는 `state` 이거나, 다른 컴퓨터에서 띄운 세션이라 도는지 확인하지 못한다. `uk recover` 가 그 값을 출력하고 이어 가지 않는다. `run.max_parallel` 자리는 차지한다 | - |
 | 열의 색 `▒` | `세션 없음` | `none`: 카드에 세션이 없다 | - |
 
 갱신 주기는 `config.json` 의 `monitor.interval_seconds` 다(10 이상의 정수, 기본 60). 0.8.0 에서 `monitor.cell` 키를 없앴다. 기존 `config.json` 에 남아 있으면 오류 없이 무시한다.

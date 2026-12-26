@@ -71,7 +71,7 @@
 | `depends_on` · `collection` | 정수 목록 | new · set |
 | `status_history` | `lib/history.mjs` 의 `parseHistory` 가 받는 형식 | move · run · recover |
 | `session` | session id(UUID) | run · recover |
-| `session_executor` · `session_service` · `session_model` · `session_effort` | 제어 문자 없는 문자열 | run · recover |
+| `session_host` · `session_executor` · `session_service` · `session_model` · `session_effort` | 제어 문자 없는 문자열 | run · recover |
 | `created_at` · `updated_at` · `completed_at` · `session_started_at` | `timeOf` 가 읽는 시각 문자열 | 쓰는 명령 전부 |
 | `commits` | 문자열 목록 | merge |
 

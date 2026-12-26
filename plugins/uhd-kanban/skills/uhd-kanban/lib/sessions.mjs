@@ -1,9 +1,10 @@
 // 카드 세션의 이름과 판정. 목록을 읽고 상태를 판정하는 것은 그 세션을 띄운 실행기다(lib/executors/index.mjs 의 sessionExecutor).
-// 판정 값: live(돈다) · resume(이어 간다) · restart(stop 한 뒤 이어 간다) · pending(다시 뜨는 중) · done(끝났다) · unknown(실행기가 모르는 state) · none(카드에 session 이 없다).
+// 판정 값: live(돈다) · resume(이어 간다) · restart(stop 한 뒤 이어 간다) · pending(다시 뜨는 중) · done(끝났다) · unknown(실행기가 모르는 state · 다른 기계의 세션이라 도는지 확인하지 못함) · none(카드에 session 이 없다).
 
 import { existsSync, readFileSync } from 'node:fs'
 import { callerSessionId, sessionById } from './agents.mjs'
 import { sessionExecutor } from './executors/index.mjs'
+import { hostKey, sameHost, sameHostKey } from './host.mjs'
 import { UNLIMITED, maxParallel } from './project.mjs'
 
 // 이 프로세스를 띄운 세션의 이름. sessions 는 CALLER_EXECUTOR(lib/executors/index.mjs)의 목록이다. CLAUDE_CODE_SESSION_ID 가 없거나 목록에 없으면 null.
@@ -48,18 +49,27 @@ const lastTurn = (path) => {
 // 카드의 대화 기록 경로. 카드에 session 이 없거나 기록을 찾지 못하면 null. lists 는 lib/executors/index.mjs 의 sessionLists 값이다.
 export const cardTranscript = (card, lists) => (card.data.session ? sessionExecutor(card).transcriptPath(card.data.session, lists) : null)
 
+// 다른 기계에서 도는 세션이면 그 기계의 hostKey, 이 기계의 세션이면 null. 목록에 항목이 있으면 그 host 로, 없으면 카드의 session_host 로 본다.
+const otherHostOf = (card, session) => {
+  if (session != null) return sameHost(session.host) ? null : hostKey(session.host)
+  return sameHostKey(card.data.session_host) ? null : card.data.session_host
+}
+
 // 카드의 session 을 실행기의 세션 목록과 대화 기록으로 판정한다. recover 와 board 가 같은 판정을 쓴다. lists 는 sessionLists 의 값이다.
-// 반환: { verdict, executor, session, transcript, cwd, toolPending }. verdict 는 실행기 classify 의 값이거나, 카드에 session 이 없으면 none(executor 는 null). toolPending 은 lastTurn 의 값이다.
+// 이 기계의 목록에 없고 session_host 가 다른 기계이면 unknown 이다. 세션 목록은 기계마다 따로라, 목록에 없다는 것이 끝났다는 뜻이 아니다. resume 으로 판정하면 uk run 이 같은 카드의 세션을 하나 더 띄운다.
+// 반환: { verdict, executor, session, transcript, cwd, toolPending, otherHost }. otherHost 는 otherHostOf 의 값이다. verdict 는 실행기 classify 의 값이거나, 카드에 session 이 없으면 none(executor 는 null). toolPending 은 lastTurn 의 값이다.
 // cwd 는 대화 기록의 마지막 cwd 이고, 그 디렉터리가 없으면(worktree 를 지웠다) null 이다.
 export const cardSession = (card, lists) => {
   const sessionId = card.data.session
-  if (!sessionId) return { verdict: 'none', executor: null, session: null, transcript: null, cwd: null, toolPending: false }
+  if (!sessionId) return { verdict: 'none', executor: null, session: null, transcript: null, cwd: null, toolPending: false, otherHost: null }
   const executor = sessionExecutor(card)
   const session = sessionById(lists(executor), sessionId)
   const transcript = cardTranscript(card, lists)
   const turn = lastTurn(transcript)
   const cwd = turn.cwd != null && existsSync(turn.cwd) ? turn.cwd : null
-  return { verdict: executor.classify(session, card.data.session_started_at, turn), executor, session, transcript, cwd, toolPending: turn.toolPending }
+  const otherHost = otherHostOf(card, session)
+  const verdict = session == null && otherHost != null ? 'unknown' : executor.classify(session, card.data.session_started_at, turn)
+  return { verdict, executor, session, transcript, cwd, toolPending: turn.toolPending, otherHost }
 }
 
 // 프로세스가 있거나 다시 뜨는 중인 판정. run.max_parallel 이 세는 것과 run 이 새로 띄우지 않는 것이 이 판정이다.

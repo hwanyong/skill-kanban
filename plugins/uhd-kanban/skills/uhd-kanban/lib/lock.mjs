@@ -1,5 +1,7 @@
 // 보드를 바꾸는 명령은 `.uhd-kanban/lock/` 디렉터리를 쥐어 한 번에 한 세션만 바꾸게 한다. lock 안의 owner.json 에 host · pid · 시각을 적는다.
 // 같은 host 에서 pid 가 죽었거나, 잡은 지 STALE_MS 가 지난 lock 은 부수고 다시 잡는다.
+// host 는 기계 id(lib/host.mjs 의 machineId)다. 0.48.0 까지는 os.hostname() 이라, hostname 이 같은 두 기계가 상대의 pid 를 자기 기계에서 찾아 쥐고 있는 lock 을 부술 수 있었다.
+// 두 판이 섞이면 상대 판의 lock 은 다른 host 의 것으로 보여 pid 를 확인하지 않고 STALE_MS 뒤에 부순다. 쥐고 있는 lock 을 먼저 부수는 일은 없다.
 //
 // 2026-11-11 실측: SMB(~/LOCAL, Mac mini 의 smbd) 위에서 8개 프로세스 × 40회를 두 번 돌렸다. 한 프로세스만 성공을 받은 것은 두 가지였다.
 // 같은 경로의 mkdir(40/40)과, 서로 다른 원본을 같은 대상으로 옮기는 rename(40/40. 진 쪽은 ENOTEMPTY 나 EEXIST)이다.
@@ -18,11 +20,15 @@
 // 2026-12-17 Windows 11 ARM64(NTFS) · Node 26.10.0 실측: 같은 rename 을 8개 프로세스 × 40회 돌려 회마다 성공이 하나였고 진 280건은 모두 EPERM 이었다.
 // 대상이 비어 있지 않은 디렉터리여도, 빈 디렉터리여도 EPERM 이다. 옮길 디렉터리 안의 파일을 다른 프로세스가 열고 있어도 rename 이 EPERM 으로 거절된다.
 // 그래서 Windows 에서는 잡기의 EPERM 을 lock 이 있다는 뜻으로 읽고, 놓기의 EPERM 은 기다리는 프로세스가 inspect 에서 owner.json 을 읽는 동안이므로 다시 한다.
+// 2026-12-26 두 Mac 실측: Mac Studio(SMB 클라이언트)와 Mac mini(그 디스크를 가진 서버)에서 프로세스 네 개씩이 한 lock 을 다퉜다.
+// - 임계 구역에서 읽고 1을 더해 쓴 카운터가 성공한 횟수와 늘 같았다(고친 뒤 800/800 세 번). lock 을 빼면 같은 값을 읽은 프로세스가 여럿이었다.
+// - 고치기 전에는 Mac Studio 의 잡기 rename 이 720번 중 29번 ENOENT 로 실패했다. 29번 모두 옮길 디렉터리는 그대로 있었고 lock 은 없거나 남의 것이었다. 그래서 그 ENOENT 는 진 것으로 보고 다시 한다.
+// - Mac Studio 의 existsSync 가, Mac mini 가 방금 지운 파일을 있다고 낸 때가 있었다(2400번 중 8번. 이어서 open 하면 ENOENT 였다). lock 의 승자는 existsSync 로 정하지 않는다.
 
-import { mkdirSync, mkdtempSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
-import { hostname } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { machineId } from './host.mjs'
 import { t } from './i18n.mjs'
 import { ProjectError } from './errors.mjs'
 import { LOCK_NAME, LOCK_SUFFIXES, readJsonOrNull } from './root.mjs'
@@ -66,22 +72,24 @@ const inspect = (dir) => {
 const isStale = ({ owner, mtimeMs }) => {
   if (owner == null) return Date.now() - mtimeMs > STALE_MS
   if (Date.now() - owner.at > STALE_MS) return true
-  return owner.host == hostname() && !isAlive(owner.pid)
+  return owner.host == machineId() && !isAlive(owner.pid)
 }
 
 // 쓴 owner 를 돌려준다. lock 이 이미 있으면 null.
 const tryAcquire = (dir) => {
   const tmp = mkdtempSync(`${dir}.${LOCK_SUFFIXES.acquire}-`)
-  const owner = { host: hostname(), pid: process.pid, at: Date.now() }
+  const owner = { host: machineId(), pid: process.pid, at: Date.now() }
   try {
     writeFileSync(join(tmp, 'owner.json'), JSON.stringify(owner))
     renameSync(tmp, dir)
     return owner
   } catch (error) {
+    // 옮길 것이 그대로 있는데 ENOENT 면 lock 을 놓거나 잡는 다른 기계와 겹쳐 진 것이다(파일 머리의 2026-12-26 실측). 옮길 것이 없어졌으면 다른 원인이므로 던진다.
+    const lostRace = error.code == 'ENOENT' && existsSync(join(tmp, 'owner.json'))
     rmSync(tmp, { recursive: true, force: true })
     // lock 이 파일이면 macOS 는 ENOTDIR 을 낸다. 그 lock 은 inspect 가 mtime 으로 보고 isStale 이 부순다.
     // Windows 는 lock 이 있으면 EPERM 을 낸다. 같은 부모 디렉터리에 mkdtemp 가 방금 성공했으므로 권한 거절이 아니다.
-    if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code) || (IS_WINDOWS && error.code == 'EPERM')) return null
+    if (lostRace || ['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code) || (IS_WINDOWS && error.code == 'EPERM')) return null
     throw error
   }
 }

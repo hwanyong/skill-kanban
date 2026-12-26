@@ -3,6 +3,7 @@
 import { moveCard, updateCard } from './cards.mjs'
 import { appendComment } from './comments.mjs'
 import { ASSIGN_KIND } from './kinds.mjs'
+import { hostKey } from './host.mjs'
 import { claimMain } from './main.mjs'
 import { choiceRecord } from './profiles.mjs'
 import { sessionName } from './sessions.mjs'
@@ -19,15 +20,16 @@ export const launchCard = async (project, callers, executor, spec, prompt, cwd) 
 }
 
 // 띄운 세션을 카드에 적는다. [assign] 코멘트를 붙이고, session · session_started_at 을 적고, 카드가 status 열에 없으면 그 열로 옮긴다.
+// session_host 는 세션이 도는 기계다(lib/host.mjs 의 hostKey). 실행기 항목의 host 이고, 그 값이 없는 Claude Code 세션은 이 기계다. 다른 기계의 uk 가 이 값으로 그 세션을 가른다(lib/sessions.mjs 의 cardSession).
 // session_started_at 은 실행기의 recordedStart 값이다. 실행기로 띄운 카드에는 session_executor · session_service 를 함께 적고,
 // Claude Code 로 띄운 카드에서는 둘을 지운다(lib/services.mjs 의 sessionRecordProblems). service 는 run 값(runSpec · candidateSpec)의 service 다.
 // choice 는 route 카드를 띄운 후보({ service, model, effort })이고 session_model · session_effort 에 적는다. route 카드가 아니면 null 이고 두 키를 지운다(lib/profiles.mjs 의 choiceRecord).
 // route 카드를 다시 띄우면 두 키를 새 후보의 값으로 바꾸므로, effort 가 없는 후보로 띄우면 지난 session_effort 가 남지 않는다.
-// session 이 없으면(recover 가 띄운 세션을 찾지 못한 때) session · session_started_at 은 바꾸지 않는다. 코멘트를 붙이는 것과 열을 옮기는 것은 session 이 있을 때와 같다.
+// session 이 없으면(recover 가 띄운 세션을 찾지 못한 때) session · session_started_at · session_host 는 바꾸지 않는다. 코멘트를 붙이는 것과 열을 옮기는 것은 session 이 있을 때와 같다.
 // 반환: 옮겼으면 moveCard 의 반환값, 옮기지 않았으면 null.
 export const assignCard = (project, board, card, status, { executor, service, choice = null, from, text, session, force = false }) => {
   const record = service == null ? { session_executor: undefined, session_service: undefined } : { session_executor: executor.name, session_service: service }
-  const changes = session ? { session: session.sessionId, session_started_at: executor.recordedStart(session), ...record, ...choiceRecord(choice) } : {}
+  const changes = session ? { session: session.sessionId, session_started_at: executor.recordedStart(session), session_host: hostKey(session.host), ...record, ...choiceRecord(choice) } : {}
   const { body } = appendComment(card.body, { kind: ASSIGN_KIND, from, to: [sessionName(card.id)], at: now(), text })
   if (card.status == status) {
     updateCard(card, changes, body)

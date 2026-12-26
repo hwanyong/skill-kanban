@@ -172,7 +172,7 @@ When a value breaks a frontmatter value rule (the "Frontmatter values" row below
 | Directory | Every directory and file under `kanban/` is a column in `columns` of `config.json` or `archive.dir` (default `archived/`) |
 | Column and `type` | The card `type` is in `types` of its column |
 | Card id | One card id appears in one place on the board |
-| Frontmatter values | `id` is an integer. `title` is not empty and has no control characters. `priority` is a known value. `tags` and `commits` are lists of strings without control characters. `depends_on` and `collection` are lists of card ids. `session` is a session id (UUID). `type`, `session_executor`, `session_service`, `session_model` and `session_effort` are strings without control characters. `created_at`, `updated_at`, `completed_at` and `session_started_at` are time strings |
+| Frontmatter values | `id` is an integer. `title` is not empty and has no control characters. `priority` is a known value. `tags` and `commits` are lists of strings without control characters. `depends_on` and `collection` are lists of card ids. `session` is a session id (UUID). `type`, `session_host`, `session_executor`, `session_service`, `session_model` and `session_effort` are strings without control characters. `created_at`, `updated_at`, `completed_at` and `session_started_at` are time strings |
 | Comments | Each `### c<n> [kind]` kind is in `comments.kinds` of `config.json`. The names in `from` and `to` are not empty and have no space, comma, `=`, `[`, `]` or control character. `at` is a time string. When the header has `re=c<n>[,c<n>…]`, the numbers are numbers of earlier comments, in increasing order without repeats. The text has no control character other than tab and newline |
 | `status_history` | Each entry has the form `<ISO 8601 UTC> <status>`, entries are in time order, and the last entry is the current column (for an archived card, a column of `archive.columns`). A different last entry means the file was moved without a command |
 
@@ -250,7 +250,7 @@ A `doc` card cannot enter the `in-progress` column, so `uk run` does not start i
 1. Converts the card's `model:<profile>` tag to `--model` through `models` in `profiles.json`, and passes an `effort:<value>` tag as `--effort`.
 2. Moves the card to the `run.status` column (`in-progress`) after the same dependency check as `uk move`.
 3. Runs `claude --bg --dangerously-skip-permissions -n k457 --model … <prompt>` in the project root. The prompt is the card body plus the command that prints the card file (`uk show k457`) and instructions for leaving `progress`, `question` and `result` comments and for moving the card after the result. If comments addressed to that card session were left before it started, their numbers and the command to read them (`uk inbox k457 --refs …`) are added too.
-4. Writes `session` and `session_started_at` to the card and adds an `assign` comment.
+4. Writes `session`, `session_started_at` and `session_host` to the card and adds an `assign` comment.
 
 Card sessions run without permission prompts because nobody is present to answer them. They all share the project's working tree, so cards that change the same files, generated files or devices must be ordered with `depends_on`.
 
@@ -392,7 +392,7 @@ The pane opens when `uk board --json` finds a board: first the board above the s
 | Red `↻`, foreground and background swap every frame | `restart` | `restart`: the restarted session is idle and its transcript ends with a user line or with a tool call that has no result. `uk recover` stops it, then resumes it | 250 ms |
 | Red `▨` | `resume` | `resume`: the session stopped (including `state failed` after a reboot). `uk recover` resumes it | - |
 | Gray `✓` | `done` | `done`: finished. A session with no process and `state blocked` (it ended its turn waiting for a human check) is here too | - |
-| Yellow `?` | `unknown` | `unknown`: no process and a `state` uhd-kanban does not know. `uk recover` prints the value and does not resume it. It still takes a `run.max_parallel` slot | - |
+| Yellow `?` | `unknown` | `unknown`: no process and a `state` uhd-kanban does not know, or a session launched on another computer whose process cannot be checked. `uk recover` prints the value and does not resume it. It still takes a `run.max_parallel` slot | - |
 | Column color `▒` | `none` | `none`: the card has no session | - |
 
 The refresh interval is `monitor.interval_seconds` in `config.json` (an integer of at least 10, default 60). Version 0.8.0 removed the `monitor.cell` key. If an existing `config.json` still has it, it is ignored without an error.
