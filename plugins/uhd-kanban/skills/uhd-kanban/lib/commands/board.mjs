@@ -2,7 +2,7 @@
 // swimlane 은 카드마다 collection 이 있어야 하고 끝낸 수는 아카이브까지 세므로 readBoard 로 모든 카드를 읽는다.
 // metrics 는 pane 의 그래프(처리량 · 유입 · 활동)에 쓰는 값이고, lane 의 recent_finished 는 metrics.window_days 안에 끝난 소속 카드 수다. 세는 규칙은 metrics.mjs 가 갖는다.
 // 규칙 검사는 하지 않는다. 위반은 uhd-kanban check 가 알린다.
-// lock 안에서 읽는다. 남이 쓰는 중에 읽으면 renumber 의 임시 이름(.renumber-k<id>.md)과 반쯤 쓴 파일을 위반으로 보고 ENOENT 로 죽었다(2026-11-11 실측: renumber 반복 중 check 80번 중 66번 거짓 위반, board --json 100번 중 2번 ENOENT).
+// lib/edit.mjs 의 viewBoard 로 읽는다. 남이 쓰는 중에 읽은 것을 그대로 쓰면 renumber 의 임시 이름(.renumber-k<id>.md)과 반쯤 쓴 파일을 위반으로 보고 ENOENT 로 죽었다(2026-11-11 실측: renumber 반복 중 check 80번 중 66번 거짓 위반, board --json 100번 중 2번 ENOENT).
 // uhd-kanban board [--json]
 
 import { viewBoard } from '../edit.mjs'

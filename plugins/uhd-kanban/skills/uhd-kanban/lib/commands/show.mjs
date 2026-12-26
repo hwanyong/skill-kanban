@@ -5,14 +5,15 @@
 //    2026-12-17 plugin-pane-grid 보드 사본(SMB 위)의 k5 에서 그 글로브로 부른 `ls` 가 「No such file or directory」 로 끝났다. 같은 파일을 NFC 이름으로 Node statSync · python os.stat 하면
 //    ENOENT 이고 open(readFileSync · python open)은 성공했다. NFD 이름은 둘 다 성공했다. 그래서 실패는 stat 하는 명령(ls · wc · grep)에서 난다.
 //    같은 날 대화 기록에서 카드 경로의 「No such file or directory」 가 doghoodie 57개 중 30개 · poieve 90개 중 37개에 있었고, 그 도구 호출은 모두 Bash 였다.
-// 이 명령은 readdir 이 낸 이름(card.path)으로 연다. 세션이 적는 것은 ASCII 인 카드 id 뿐이다.
-// 다른 읽기 명령과 같이 lock 안에서 읽는다(lib/edit.mjs 의 withBoard). 남이 쓰는 중에 읽으면 renumber 의 임시 이름과 반쯤 쓴 파일을 본다.
+// 이 명령은 readdir 이 낸 이름(lib/board.mjs 의 cardPath)으로 연다. 세션이 적는 것은 ASCII 인 카드 id 뿐이다.
+// 파일 이름으로 그 카드만 찾아 읽는다. 찾기와 읽기를 lib/edit.mjs 의 readSteady 안에서 함께 해야 그 사이 옮긴 카드를 옛 경로로 열지 않는다.
 // uhd-kanban show <k id>
 
 import { readFileSync } from 'node:fs'
 import { UsageError, cardId } from '../args.mjs'
-import { findCard } from '../cards.mjs'
-import { withBoard } from '../edit.mjs'
+import { cardPath } from '../board.mjs'
+import { readSteady } from '../edit.mjs'
+import { ProjectError } from '../errors.mjs'
 import { t } from '../i18n.mjs'
 import { loadProject } from '../project.mjs'
 
@@ -23,7 +24,11 @@ export const run = async ({ positional }) => {
   if (positional[0] == null) throw new UsageError(t('show.usage'))
   const id = cardId(positional[0])
   const project = loadProject()
-  const text = await withBoard(project, (board) => readFileSync(findCard(board, id).path, 'utf8'))
+  const text = await readSteady(project, () => {
+    const path = cardPath(project, id)
+    if (path == null) throw new ProjectError(t('cards.notFound', { id }))
+    return readFileSync(path, 'utf8')
+  })
   process.stdout.write(text)
   return 0
 }

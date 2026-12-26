@@ -28,7 +28,7 @@ import { CALLER_EXECUTOR, callerOf } from '../executors/index.mjs'
 import { commentKey, deliver, isDeliveryName, pending } from '../delivery.mjs'
 import { viewBoard, withBoard } from '../edit.mjs'
 import { kindText, t } from '../i18n.mjs'
-import { NoProjectError, ProjectError } from '../errors.mjs'
+import { LockTimeoutError, NoProjectError, ProjectError } from '../errors.mjs'
 import { USER, guessedReply, isRepliedTo } from '../comments.mjs'
 import { hasReplies } from '../format.mjs'
 import { QUESTION_KIND } from '../kinds.mjs'
@@ -80,20 +80,39 @@ const jsonItem = ({ card, comment, answered }) => ({ card: card.id, path: card.r
 // --pull · --turn 의 공통 절차: lock 안에서 전달할 코멘트를 고르고, 그 알림을 내고, 전달 기록에 더한다.
 // other 는 부른 세션의 디렉터리에서 찾는 보드가 아니면 true 다(읽을 명령에 --board-key 를 붙인다).
 // 반환: { board, printed }. printed 는 stdout 에 낸 것이 있는가.
-const pullComments = (project, skillRoot, name, kinds, other = false) => withBoard(project, (board) => {
-  const found = pending(project, board, name, { kinds })
-  const text = deliveryText(project, skillRoot, name, found, other ? boardKey(project.root) : null)
-  if (text != '') console.log(text)
-  deliver(project, name, [...found.earlier, ...found.items])
-  return { board, printed: text != '' }
-})
+// 전달하는 것은 활성 카드의 코멘트뿐이라(lib/delivery.mjs 의 addressed) 아카이브는 읽지 않는다.
+// 전달할 것도 새로 쓸 기록도 없으면 lock 을 잡지 않는다. 주기마다 도는 명령이라 대부분 이 경우다.
+const pullComments = async (project, skillRoot, name, kinds, other = false) => {
+  const viewed = await viewBoard(project, (board) => ({ board, found: pending(project, board, name, { kinds }) }), { isActiveOnly: true })
+  if (viewed.found.isRecorded && viewed.found.items.length == 0) return { board: viewed.board, printed: false }
+  return withBoard(project, (board) => {
+    const found = pending(project, board, name, { kinds })
+    const text = deliveryText(project, skillRoot, name, found, other ? boardKey(project.root) : null)
+    if (text != '') console.log(text)
+    deliver(project, name, [...found.earlier, ...found.items])
+    return { board, printed: text != '' }
+  }, { isActiveOnly: true })
+}
 
+// lock 을 정한 시간 안에 잡지 못했으면 null. 이유는 stderr 에 낸다.
+const pullOrNull = async (...args) => {
+  try {
+    return await pullComments(...args)
+  } catch (error) {
+    if (!(error instanceof LockTimeoutError)) throw error
+    console.error(error.message)
+    return null
+  }
+}
+
+// lock 시간 초과는 전달할 것이 없는 때와 같이 종료 코드 0 과 빈 stdout 으로 끝낸다. 실행기가 --idle-poll 초 뒤 이 명령을 다시 실행한다(docs/executor-contract.md 6절).
+// 다른 종료 코드로 끝내면 실행기가 그 카드를 failed 로 끝낸다. 0.49.0 까지가 그랬다.
 const runTurn = async (project, skillRoot, name, kinds) => {
   const { executor } = callerOf()
   if (executor == null) throw new UsageError(t('inbox.turnNoSession', { value: executorSessionId() ?? '' }))
-  const { board, printed } = await pullComments(project, skillRoot, name, kinds)
-  if (printed) return 0
-  const card = board.cards.find((item) => item.id == cardId(name))
+  const pulled = await pullOrNull(project, skillRoot, name, kinds)
+  if (pulled == null || pulled.printed) return 0
+  const card = pulled.board.cards.find((item) => item.id == cardId(name))
   return card?.status == project.config.run.status ? 0 : TURN_FINISHED
 }
 

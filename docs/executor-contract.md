@@ -145,9 +145,10 @@ uk 는 실행기로 띄운 카드의 frontmatter 에 `session_executor`(executor
 - stop 명령은 실행 중인 between-turns 명령이 있으면 그 프로세스 그룹에도 SIGTERM 을 보내고, 5초 뒤에도 남아 있으면 SIGKILL 을 보낸다(시간 초과와 같은 단계).
 - 한계: 실행기 프로세스 자체가 SIGKILL 로 끝나면 신호를 보낼 프로세스가 없어 between-turns 명령이 남을 수 있다.
 - `uk inbox k<id> --turn` 은 그 카드 세션에 아직 전달하지 않은 코멘트(`.uhd-kanban/delivered.json` 의 `k<id>` 기록에 없는 것) 중 `[assign]` 과 그 세션이 쓴 것을 뺀 것의 번호와 읽을 명령(`uk inbox k<id> --refs …`)을 낸다. 코멘트 글은 내지 않는다(`docs/comment-delivery.md` 8절 4). `[assign]` 은 run · recover 가 세션을 띄운 기록이라 넘기면 띄울 때마다 그 기록만 든 턴이 한 번 더 돈다.
-- 시간 제한은 명령 한 번의 실행에만 건다. 빈 stdout 뒤 `--idle-poll` 초를 기다리는 시간은 들지 않는다. `uk inbox --turn` 은 보드 lock 을 최대 30초 기다린다(`lib/lock.mjs` 의 `WAIT_MS`).
+- 시간 제한은 명령 한 번의 실행에만 건다. 빈 stdout 뒤 `--idle-poll` 초를 기다리는 시간은 들지 않는다. `uk inbox --turn` 은 전달할 것이 없으면 보드 lock 을 잡지 않고, 있으면 최대 30초 기다린다(`lib/lock.mjs` 의 `WAIT_MS`).
 - 4 를 쓰는 것은 uk 의 기존 종료 코드(0 · 1 위반 · 2 사용법 · 3 보드 없음)와 겹치지 않게 하려는 것이다. 보드 없음(3)이나 `UK_SESSION_ID` 없음(2)이 정상 종료나 무한 재시도로 기록되지 않는다.
-- 보드 lock 대기 시간 초과 같은 일시적 실패도 `failed` 로 끝나고, uk 의 판정(5절)에서 `resume` 이 되어 `uk recover` 가 이어 간다.
+- 보드 lock 대기 시간 초과는 종료 코드 0 과 빈 stdout 이고 stderr 에 이유를 낸다. 실행기는 전달할 것이 없는 때와 같이 `--idle-poll` 초 뒤 다시 실행한다. 0.49.0 까지는 종료 코드 1 이라 그 카드가 `failed` 로 끝났다(2026-12-25 doghoodie k1196).
+- 그 밖의 일시적 실패는 `failed` 로 끝나고, uk 의 판정(5절)에서 `resume` 이 되어 `uk recover` 가 이어 간다.
 
 ## 7. 관련 계약
 

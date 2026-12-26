@@ -56,7 +56,7 @@ findings worktree(커밋하지 않았다)는 run 전 코멘트의 글을 첫 프
 - 키가 session id 가 아니라 받는 이름인 이유가 두 가지다.
   - `uk recover` 로 이어 간 세션은 새 session id 로 뜨지만 같은 대화를 이어받는다(`lib/commands/recover.mjs` 머리 주석의 2026-10-29 실측). 0.38.0 까지의 turns 기록은 session id 가 키라서, 이어 간 세션이 답하지 않은 코멘트를 처음부터 다시 받았다(0.39.0 에서 지운 `lib/turns.mjs` 의 머리 주석).
   - 메인 세션을 바꿔 등록해도 `main` 앞 기록이 이어진다.
-- 쓰기는 보드 lock 안에서만 한다. `uk run` 은 lock 을 쥔 채 세션을 띄우고 그 session id 를 카드에 적는다. 그래서 첫 프롬프트에 넣은 ref 를 같은 lock 안에서 기록할 수 있다.
+- 쓰기는 보드 lock 안에서만 한다. `uk inbox --pull` · `--turn` 은 전달할 것이 있는지 lock 없이 먼저 보고, 있으면 lock 안에서 다시 고르고 기록한다(`lib/commands/inbox.mjs` 의 `pullComments`). `uk run` 은 lock 을 쥔 채 세션을 띄우고 그 session id 를 카드에 적는다. 그래서 첫 프롬프트에 넣은 ref 를 같은 lock 안에서 기록할 수 있다.
 - 받는 이름은 읽을 명령에 들어가므로 `isDeliveryName` 에 맞는 이름만 받는다. 코멘트 받는 이름의 규칙(`lib/comments.mjs` 의 `isName`)은 `;` · `$` · 따옴표를 막지 않는다. 이름 없이 실행한 `--pull` 은 이 세션의 이름을 쓰고, 그 이름이 `main` 이면 받지 않는다(종료 코드 2). 등록된 메인 세션의 이름은 `main` 일 수 없어(`lib/main.mjs` 의 `isMainName`) 그 세션은 등록된 메인 세션이 아니기 때문이다. 이 세션에 이름이 없으면 종료 코드 5 다.
 - 함수는 두 개다.
   - `pending(project, board, name)`: name 앞 코멘트 중 `[assign]` 이 아니고, name 이 쓴 것이 아니고, 기록에 없는 것.

@@ -149,9 +149,9 @@ const chooseCandidate = (project, route, dryRun) => {
   throw new ProjectError(t('routes.none', { route, lines: skipped.map((item) => skippedLine(route, item)) }))
 }
 
-// uk run 이 lock 밖에서 부른다. 보드를 lock 안에서 한 번 읽어 카드의 route 를 보고, lock 을 놓은 뒤 후보를 고른다.
+// uk run 이 lock 밖에서 부른다. 보드를 lock 없이 한 번 읽어 카드의 route 를 보고 후보를 고른다.
 // doctor 는 후보 하나에 0.16 ~ 2.56초 걸렸다(2026-12-16 실측, docs/executor-contract.md 8절). lock 안에서 고르면 그동안 다른 uk 명령이 lock 을 기다리고,
-// 30초(lib/lock.mjs 의 WAIT_MS)를 넘으면 그 명령이 lock.timeout 으로 실패한다. 실행기 카드 세션의 `uk inbox --turn` 도 그 명령 가운데 하나다.
+// 30초(lib/lock.mjs 의 WAIT_MS)를 넘으면 그 명령이 lock.timeout 으로 실패한다.
 // 반환: route 카드가 아니면 null, 맞으면 { route, candidates, index, candidate, status, skipped, spec, settingsPath }. candidates 는 고를 때의 후보 목록이다(assertSameRoute).
 export const chooseRoute = async (id, { dryRun }) => {
   const project = loadProject()

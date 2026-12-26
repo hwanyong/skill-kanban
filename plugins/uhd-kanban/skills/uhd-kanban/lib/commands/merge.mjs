@@ -94,5 +94,5 @@ export const run = async ({ positional, flags }) => {
     console.log(t('merge.done', { id, branch, target, count: commits.length, head: commits.at(-1).slice(0, 7) }))
     console.log(`# ${t('merge.next', { path })}`)
     return 0
-  })
+  }, { fresh: [id] })
 }

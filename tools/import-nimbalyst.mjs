@@ -221,7 +221,7 @@ const run = async ({ positional, flags }) => {
     placed.forEach((card) => writeCard(card.path, card.data, card.body))
     writeFileSync(join(project.settingsPath, 'nimbalyst-ids.tsv'), `k_id\tnimbalyst_id\n${placed.map((card) => `k${card.id}\t${card.row.id}`).join('\n')}\n`)
     writeFileSync(join(project.settingsPath, 'nimbalyst-items.jsonl'), `${placed.map((card) => JSON.stringify({ k: card.id, ...card.row })).join('\n')}\n`)
-    const after = readBoard(project)
+    const after = await readBoard(project)
     console.log(`썼다: 카드 ${after.cards.length}개 · 아카이브 ${after.archived.length}개 · 규칙 위반 ${after.problems.length}건`)
     if (after.problems.length > 0) console.error(`- ${after.problems.join('\n- ')}`)
     return after.problems.length > 0 ? 1 : 0

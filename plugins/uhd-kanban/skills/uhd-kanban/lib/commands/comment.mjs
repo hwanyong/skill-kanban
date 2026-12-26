@@ -134,7 +134,7 @@ export const run = async ({ positional, flags }) => {
     const notifyPeer = peerNames.length > 0 && resolveName(project, from) != peer.name
     const notice = notifyPeer ? { name: peer.name, message: t('comment.peerNotice', { from, ref: commentRef(id, n, kind), inbox: inboxCommand(project.root) }) } : null
     return { notice, root: project.root, listed: listedNames(project, to, peerNames) }
-  })
+  }, { fresh: [id] })
   await listRecipients(listed, root)
   if (notice == null) return 0
   const reason = sendToPeer(notice.name, notice.message)

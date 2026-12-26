@@ -386,6 +386,9 @@ const runSkill = async ($: EngineInterface, argv: string[], timeoutMs: number) =
 // 둘 다 가져올 코멘트가 없는 세션이라 알리지 않는다.
 const QUIET_PULL_EXITS = [3, 5]
 
+// uk 가 보드 lock 을 기다리는 한도(lib/lock.mjs 의 WAIT_MS, 30초)보다 길게 둔다. 같으면 기다리던 uk 가 정리하기 전에 강제로 끝나 .uhd-kanban/lock.new-* 가 남는다.
+const PULL_TIMEOUT_MS = 90000
+
 // 이 세션 앞으로 온 코멘트 중 아직 전달하지 않은 것의 번호와 읽을 명령을 uk inbox --pull 로 가져와 $.prompt.submit 으로 넣는다(docs/comment-delivery.md 5.2).
 // 받는 이름은 그 명령이 이 세션의 이름(claude agents --json)으로 정하고, 등록된 메인 세션이면 main 이다. 전달 기록(.uhd-kanban/delivered.json)도 그 명령이 쓴다.
 // 넣는 글은 그 명령의 stdout 이고 uk 가 검사한 값(카드 id · 코멘트 번호 · kind · 보낸 이름 · 받는 이름)과 읽을 명령만 있다(lib/prompt.mjs 의 deliveryText, 불변식 2).
@@ -398,7 +401,7 @@ const QUIET_PULL_EXITS = [3, 5]
 // 실패(종료 코드가 0 · 3 · 5 가 아니다)는 $.ui.notify 로 알리고, 같은 글은 가져오기가 한 번 성공할 때까지 다시 알리지 않는다.
 const pullComments = async ($: EngineInterface, polling: Polling) => {
   const text = TEXT[polling.locale]
-  const ran = await runSkill($, skillArgv($, ['inbox', '--pull']), 30000).catch((error) => ({ exitCode: -1, stdout: '', stderr: String(error?.message ?? error) }))
+  const ran = await runSkill($, skillArgv($, ['inbox', '--pull']), PULL_TIMEOUT_MS).catch((error) => ({ exitCode: -1, stdout: '', stderr: String(error?.message ?? error) }))
   const notice = ran.stdout.trim()
   if (notice != '') await submitNotice($, polling, notice)
   if (QUIET_PULL_EXITS.includes(ran.exitCode)) return

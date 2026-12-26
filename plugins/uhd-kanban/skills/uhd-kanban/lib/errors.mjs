@@ -3,5 +3,8 @@
 
 export class ProjectError extends Error {}
 
+// 보드 lock 을 정한 시간 안에 잡지 못했다(lock.mjs 의 WAIT_MS). 다시 실행하면 될 수 있는 실패라, 주기마다 다시 실행되는 명령(uk inbox --turn)이 이것을 갈라 본다.
+export class LockTimeoutError extends ProjectError {}
+
 // 부른 디렉터리 위에 보드가 없다. 종료 코드 3 으로 끝나 보드가 있지만 틀린 경우(1)와 갈린다. 보드 모니터 mod 가 이 값으로 pane 을 열지 않는다.
 export class NoProjectError extends ProjectError {}

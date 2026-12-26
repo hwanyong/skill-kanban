@@ -2,7 +2,7 @@
 // 묶음과 차례는 board 명령의 swimlane 과 같은 boardLanes 가 정한다. 묶음의 카드는 아카이브한 소속 카드까지 든다.
 // 세션 판정은 run.status 열 카드에만 붙인다(board 명령과 같다). 나머지 카드는 대화 기록 경로만 낸다.
 // 메시지는 카드 코멘트(머리 줄의 from= · to=)와 message-log(lib/message-log.mjs)를 시각 차례로 합친 최근 MESSAGES 개다.
-// 그리기는 mod 가 하고 이 명령은 값만 낸다. board 명령과 같이 lock 안에서 읽는다.
+// 그리기는 mod 가 하고 이 명령은 값만 낸다. board 명령과 같이 lib/edit.mjs 의 viewBoard 로 읽는다.
 // uhd-kanban flow [--json]   --json 이 없으면 묶음마다 board 명령과 같은 한 줄을 낸다.
 
 import { stripControl, stripOutputControl } from '../control.mjs'

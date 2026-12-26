@@ -96,7 +96,7 @@ export const run = async ({ positional, flags }, { skillRoot }) => {
     let running = runningCards(project, board, lists).length
     for (const id of targets) {
       // 앞 카드를 옮기면서 열을 다시 매겼으면 이 카드의 경로도 바뀌었으므로 차례마다 보드를 다시 읽는다.
-      const current = readBoard(project)
+      const current = await readBoard(project)
       const card = findCard(current, id)
       const sessionId = card.data.session
       const found = cardSession(card, lists)

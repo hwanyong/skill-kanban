@@ -3,7 +3,7 @@
 // 받는 이름마다 파일을 두지 않는 것은 이름을 파일 이름으로 바꾸면 대소문자를 가리지 않는 파일 시스템(macOS 의 APFS · SMB 공유)에서 Foo 와 foo 가 한 파일이 되기 때문이다.
 // 키가 session id 가 아니라 받는 이름이므로 uk recover 로 이어 간 세션(새 session id, 같은 대화)과 다시 등록한 메인 세션이 기록을 이어 쓴다.
 // 기록에 있는 키는 활성 카드의 코멘트뿐이다. uk archive 가 옮긴 카드의 키와 그 카드 세션의 기록을 지운다(forgetCards).
-// 읽고 쓰는 것은 모두 보드 lock 안에서 한다. 전달은 「답함」(lib/commands/inbox.mjs)을 보지 않고 이 기록만 본다.
+// 쓰는 것은 보드 lock 안에서만 한다. uk inbox --pull · --turn 은 전달할 것이 있는지 lock 없이 먼저 보고(readBoard 와 같은 확인, lib/edit.mjs 의 viewBoard), 있으면 lock 안에서 다시 고른다. 전달은 「답함」(lib/commands/inbox.mjs)을 보지 않고 이 기록만 본다.
 // 앞 판의 전달 파일은 uk migrate 가 이 파일에 옮기고 지운다(legacyPlan · clearLegacy, docs/comment-delivery.md 6절 4). 이 판은 그 파일을 읽지 않는다.
 // 옮기지 않은 기록이 남아 있으면 readRecords 가 멈춘다. 읽지 않고 넘어가면 그 이름의 첫 가져가기가 기준선만 적어(pending), 전달하지 않은 코멘트를 전달한 것으로 기록한다.
 
@@ -116,15 +116,16 @@ export const addressed = (project, board, name) => {
     .map((comment) => ({ card, comment })))
 }
 
-// 반환: { items, earlier }. items 는 이번에 전달할 코멘트다. kinds 가 비지 않았으면 그 kind 만 낸다.
+// 반환: { items, earlier, isRecorded }. isRecorded 는 name 의 기록이 있는가다. 기록이 있고 items 가 비었으면 deliver 가 쓸 것이 없다.
+// items 는 이번에 전달할 코멘트다. kinds 가 비지 않았으면 그 kind 만 낸다.
 // 기록이 없으면 지금 있는 코멘트를 하나씩 알리지 않고 earlier 로 낸다. 호출하는 쪽은 그 수와 읽을 명령만 알리고 둘 다 deliver 로 기록한다.
 // 처음 가져가는 메인 세션이 지금까지의 코멘트 수백 개(2026-12-17 doghoodie 보드 사본의 main 앞 809개)를 ref 로 받지 않게 하려는 것이다.
 export const pending = (project, board, name, { kinds = [] } = {}) => {
   const all = addressed(project, board, name)
   const keys = readRecords(project.settingsPath).get(name) ?? null
-  if (keys == null) return { items: [], earlier: all }
+  if (keys == null) return { items: [], earlier: all, isRecorded: false }
   const seen = new Set(keys)
-  return { items: all.filter((item) => !seen.has(itemKey(item)) && (kinds.length == 0 || kinds.includes(item.comment.kind))), earlier: [] }
+  return { items: all.filter((item) => !seen.has(itemKey(item)) && (kinds.length == 0 || kinds.includes(item.comment.kind))), earlier: [], isRecorded: true }
 }
 
 // items 를 name 의 기록에 더한다. 기록이 없으면 더할 것이 없어도 빈 기록을 쓴다. 그래야 다음 코멘트가 earlier 가 아니라 items 로 나온다.
